@@ -10,6 +10,7 @@ export const {
   signIn,
   signOut,
 } = NextAuth({
+  secret: process.env.AUTH_SECRET || (process.env.DEMO_MODE === 'true' ? 'local-only-demo-secret-change-me' : undefined),
   providers: [
     CredentialsProvider({
       name: 'Credentials',

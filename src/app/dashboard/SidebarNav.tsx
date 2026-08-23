@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Receipt, Users, CheckSquare, Zap, HeartHandshake, BarChart3, Settings } from 'lucide-react';
+import { Receipt, Users, CheckSquare, BarChart3, Settings } from 'lucide-react';
 
 type Props = {
   role?: string;
@@ -13,8 +13,6 @@ export function SidebarNav({ role }: Props) {
 
   const navItems = [
     { href: '/dashboard/cobranza', icon: Receipt, label: 'Cobranza' },
-    { href: '/dashboard/caja-rapida', icon: Zap, label: 'Caja Rápida' },
-    { href: '/dashboard/padrinos', icon: HeartHandshake, label: 'Padrinos' },
     { href: '/dashboard/reportes', icon: BarChart3, label: 'Reportes' },
     { href: '/dashboard/conciliacion', icon: CheckSquare, label: 'Conciliación' },
     { href: '/dashboard/pacientes', icon: Users, label: 'Pacientes' },

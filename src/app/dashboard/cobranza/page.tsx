@@ -13,12 +13,30 @@ export const dynamic = 'force-dynamic';
 
 export default async function CobranzaPage() {
   const session = await auth();
-  const [patients, rawSuspendable, servicePrices, settings] = await Promise.all([
-    getPatientsWithPaymentStatus(),
-    getPatientsForSuspension(),
-    getServicePrices(),
-    getSystemSettings()
-  ]);
+  const isDemoMode = process.env.DEMO_MODE === 'true';
+  const demoPatients = [
+    {
+      id: 'demo-patient-1', folio: 'PAC-0001', fullName: 'María González', category: 'FUNDACION', status: 'ACTIVE',
+      serviceName: 'Equinoterapia', frequency: 2, scheduleType: 'A', baseAmount: 1800,
+      hasLateFee: false, totalDebt: 1800, paymentColor: 'red', hasPendingTransfer: false,
+      pendingCharges: [{ id: 'demo-charge-1', patientId: 'demo-patient-1', periodMonth: new Date().getMonth() + 1, periodYear: new Date().getFullYear(), concept: null, baseAmount: 1800, lateFee: 0, dueDate: new Date(), status: 'PENDING', createdAt: new Date(), updatedAt: new Date(), calculatedLateFee: 0 }]
+    },
+    {
+      id: 'demo-patient-2', folio: 'PAC-0002', fullName: 'Carlos Ramírez', category: 'PARTICULAR', status: 'ACTIVE',
+      serviceName: 'Terapia física', frequency: 1, scheduleType: 'B', baseAmount: 1200,
+      hasLateFee: false, totalDebt: 0, paymentColor: 'green', hasPendingTransfer: false, pendingCharges: []
+    }
+  ] as unknown as Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
+  const demoServicePrices = [{ id: 'demo-price-1', serviceId: 'demo-service-1', frequency: 2, scheduleType: 'A', monthlyPrice: 1800, isActive: true, effectiveDate: new Date(), service: { id: 'demo-service-1', name: 'Equinoterapia' } }] as unknown as Awaited<ReturnType<typeof getServicePrices>>;
+  const demoSettings = { patientCategories: ['PARTICULAR', 'FUNDACION'] } as unknown as Awaited<ReturnType<typeof getSystemSettings>>;
+  const [patients, rawSuspendable, servicePrices, settings] = isDemoMode
+    ? [demoPatients, [], demoServicePrices, demoSettings]
+    : await Promise.all([
+        getPatientsWithPaymentStatus(),
+        getPatientsForSuspension(),
+        getServicePrices(),
+        getSystemSettings()
+      ]);
   
   const groupedServices = servicePrices.reduce((acc: Record<string, typeof servicePrices[0][]>, curr: typeof servicePrices[0]) => {
     const sName = curr.service.name;
@@ -27,7 +45,7 @@ export default async function CobranzaPage() {
     return acc;
   }, {} as Record<string, typeof servicePrices>);
   
-  const suspendablePatients = rawSuspendable.map((p: any) => ({
+  const suspendablePatients = rawSuspendable.map((p: Awaited<ReturnType<typeof getPatientsForSuspension>>[number]) => ({
     id: p.id,
     folio: p.folio,
     fullName: p.fullName,
