@@ -4,6 +4,7 @@ import { PaymentMethod } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
+import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
 
 
 type RegisterPaymentInput = {
@@ -21,10 +22,17 @@ type RegisterPaymentInput = {
   quickPaymentName?: string;
   quickPaymentNotes?: string;
   customConcepts?: { chargeId: string, concept: string }[];
+  waivedLateFeeChargeIds?: string[]; // cargos a los que un admin les perdona la mora
 };
 
 export async function registerPayment(data: RegisterPaymentInput) {
   try {
+    // el middleware solo revisa que exista la cookie; aqui se valida la sesion real
+    const session = await auth();
+    if (!session?.user) {
+      return { success: false, error: 'Tu sesión expiró. Vuelve a iniciar sesión.' };
+    }
+
     // si es un cobro rapido sin paciente registrado
     if (data.isQuickPayment) {
       const receiptNumber = `N${Math.floor(10000 + Math.random() * 90000)}`;
@@ -33,7 +41,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
           totalBaseAmount: data.totalBaseAmount,
           finalAmountPaid: data.totalBaseAmount,
           paymentMethod: data.paymentMethod,
-          recordedBy: (await auth())?.user?.name || 'Sistema',
+          recordedBy: session.user.name || 'Sistema',
           isQuickPayment: true,
           quickPaymentName: data.quickPaymentName,
           quickPaymentNotes: data.quickPaymentNotes,
@@ -50,9 +58,65 @@ export async function registerPayment(data: RegisterPaymentInput) {
     if (!data.patientId || !data.chargeIds || data.chargeIds.length === 0) {
       return { success: false, error: 'Datos incompletos para procesar el pago' };
     }
+    const patientId = data.patientId;
+    const chargeIds = data.chargeIds;
 
-    if (data.finalAmountPaid < 0 || isNaN(data.finalAmountPaid)) {
-      return { success: false, error: 'El monto de pago es inválido.' };
+    const waivedIds = data.waivedLateFeeChargeIds ?? [];
+    if (waivedIds.length > 0 && session.user.role !== 'ADMIN') {
+      return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
+    }
+
+    const customDiscount = Number(data.customDiscount) || 0;
+    if (customDiscount < 0) {
+      return { success: false, error: 'El descuento es inválido.' };
+    }
+
+    // los montos se recalculan aqui; no se confia en lo que manda el navegador
+    const [patient, servicePrices, settings, charges] = await Promise.all([
+      prisma.patient.findUnique({
+        where: { id: patientId },
+        include: { services: { include: { service: true } } }
+      }),
+      prisma.servicePrice.findMany(),
+      prisma.systemSettings.findFirst(),
+      prisma.charge.findMany({
+        where: { id: { in: chargeIds }, patientId, status: 'PENDING' }
+      })
+    ]);
+
+    if (!patient) {
+      return { success: false, error: 'Paciente no encontrado.' };
+    }
+    if (charges.length !== chargeIds.length) {
+      return { success: false, error: 'Alguno de los cargos ya fue pagado. Recarga la página.' };
+    }
+
+    const now = new Date();
+    const lateFeePercentage = settings?.lateFeePercentage || 0.10;
+    const isExempt = isPatientLateFeeExempt(patient.services, servicePrices, settings?.exemptDiscountedFromLateFees !== false);
+
+    const lines = charges.map(charge => {
+      const fee = computeLateFee(charge, now, lateFeePercentage, isExempt);
+      const waived = waivedIds.includes(charge.id) ? fee : 0;
+      return { charge, lateFee: fee - waived, waived };
+    });
+
+    const totalBaseAmount = lines.reduce((acc, l) => acc + l.charge.baseAmount, 0);
+    const totalLateFee = lines.reduce((acc, l) => acc + l.lateFee, 0);
+    const lateFeeWaived = lines.reduce((acc, l) => acc + l.waived, 0);
+
+    // descuento trimestral: 3 o mas mensualidades (sin concepto) en el mismo pago
+    const regularCharges = charges.filter(c => c.concept === null);
+    const quarterlyPct = settings?.quarterlyDiscount ?? 0.10;
+    const quarterlyDiscount = regularCharges.length >= 3
+      ? regularCharges.reduce((acc, c) => acc + c.baseAmount, 0) * quarterlyPct
+      : 0;
+
+    const finalAmountPaid = Math.max(totalBaseAmount + totalLateFee - quarterlyDiscount - customDiscount, 0);
+
+    // si lo que vio quien cobra no coincide (ej. un cargo vencio mientras tanto), no se cobra
+    if (Math.abs(finalAmountPaid - data.finalAmountPaid) > 0.01) {
+      return { success: false, error: 'El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo.' };
     }
 
     // Lógica para obtener el número de recibo consecutivo
@@ -79,44 +143,41 @@ export async function registerPayment(data: RegisterPaymentInput) {
       // paso 1: guardar el pago
       const payment = await tx.payment.create({
         data: {
-          patientId: data.patientId,
-          totalBaseAmount: data.totalBaseAmount,
-          totalLateFee: data.totalLateFee || 0,
-          quarterlyDiscount: data.quarterlyDiscount || 0,
-          customDiscount: data.customDiscount || 0,
+          patientId,
+          totalBaseAmount,
+          totalLateFee,
+          quarterlyDiscount,
+          customDiscount,
           customDiscountReason: data.customDiscountReason,
-          finalAmountPaid: data.finalAmountPaid,
+          lateFeeWaived,
+          finalAmountPaid,
           paymentMethod: data.paymentMethod,
-          recordedBy: (await auth())?.user?.name || 'Sistema',
+          recordedBy: session.user.name || 'Sistema',
           receiptNumber,
           status: data.paymentMethod === 'TRANSFER' ? 'PENDING' : 'COMPLETED',
         }
       });
 
       // paso 2: enlazar los cargos y actualizarlos
-      for (const chargeId of data.chargeIds!) {
-        // Verificamos que no se cobre doble si presionan el botón varias veces
+      for (const { charge, lateFee } of lines) {
+        // Verificamos que no se cobre doble si presionan el botón varias veces;
+        // se guarda la mora aplicada para que el ticket la muestre
         const updateResult = await tx.charge.updateMany({
-          where: { id: chargeId, status: 'PENDING' },
-          data: { status: 'PAID' }
+          where: { id: charge.id, status: 'PENDING' },
+          data: { status: 'PAID', lateFee }
         });
 
         if (updateResult.count === 0) {
           throw new Error('El cargo ya fue pagado en otra sesión. Transacción abortada para prevenir cobro doble.');
         }
 
-        // sacamos la info del cargo de la base
-        const charge = await tx.charge.findUniqueOrThrow({
-          where: { id: chargeId }
-        });
-
-        const customConcept = data.customConcepts?.find(c => c.chargeId === chargeId)?.concept;
+        const customConcept = data.customConcepts?.find(c => c.chargeId === charge.id)?.concept;
 
         await tx.paymentCharge.create({
           data: {
             paymentId: payment.id,
             chargeId: charge.id,
-            amountAllocated: charge.baseAmount + charge.lateFee,
+            amountAllocated: charge.baseAmount + lateFee,
             ticketConcept: customConcept || null
           }
         });
@@ -192,9 +253,10 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
         const chargeIds = payment.chargeAllocations.map(ca => ca.chargeId);
         
         if (chargeIds.length > 0) {
+          // la mora se vuelve a calcular cuando se cobre de nuevo
           await tx.charge.updateMany({
             where: { id: { in: chargeIds } },
-            data: { status: 'PENDING' }
+            data: { status: 'PENDING', lateFee: 0 }
           });
         }
       });

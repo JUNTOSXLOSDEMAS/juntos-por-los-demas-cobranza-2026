@@ -7,8 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag, Archive } from 'lucide-react';
-import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice } from '@/lib/actions/service.actions';
+import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption } from '@/lib/actions/service.actions';
 
 type ServicePrice = {
   id: string;
@@ -21,6 +22,7 @@ type ServicePrice = {
 type Service = {
   id: string;
   name: string;
+  exemptFromLateFee: boolean;
   prices: ServicePrice[];
 };
 
@@ -55,6 +57,11 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
       const res = await deleteService(id);
       if (!res.success) alert(res.error);
     }
+  };
+
+  const handleToggleLateFee = async (srv: Service, exempt: boolean) => {
+    const res = await setServiceLateFeeExemption(srv.id, exempt);
+    if (!res.success) alert(res.error);
   };
 
   const openNewPrice = (srv: Service) => {
@@ -121,7 +128,14 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 <Tag className="w-4 h-4 mr-2 text-primary" />
                 {srv.name}
               </h4>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Este servicio nunca genera recargo por mora">
+                  <Checkbox
+                    checked={srv.exemptFromLateFee}
+                    onCheckedChange={(c) => handleToggleLateFee(srv, c as boolean)}
+                  />
+                  Sin mora
+                </label>
                 <Button variant="outline" size="sm" onClick={() => openNewPrice(srv)}>
                   <Plus className="w-4 h-4 mr-1" /> Agregar Tarifa
                 </Button>

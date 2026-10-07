@@ -1,8 +1,9 @@
 "use server";
 
-import { PatientStatus } from '@prisma/client';
+import { PatientStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico } from '@/lib/utils/financial-rules';
 
 
 
@@ -48,6 +49,38 @@ export async function createPatient(data: CreatePatientInput) {
       newFolio = `PAC-${nextNumber.toString().padStart(4, '0')}`;
     }
 
+    const mxNow = nowInMexico();
+    const periodMonth = mxNow.getMonth() + 1;
+    const periodYear = mxNow.getFullYear();
+
+    // la primera mensualidad vence hasta el dia habil limite del mes siguiente,
+    // asi el paciente nuevo no paga mora su primer mes
+    const firstMonthDueDate = getBusinessDays(
+      new Date(periodYear, periodMonth, 1),
+      settings?.holidays || [],
+      settings?.daysBeforeLateFee || 5
+    );
+
+    const charges: Prisma.ChargeCreateWithoutPatientInput[] = [];
+    if (data.chargeInscription) {
+      charges.push({
+        periodMonth,
+        periodYear,
+        concept: "Inscripción Anual",
+        baseAmount: inscriptionFee,
+        dueDate: new Date(),
+        status: 'PENDING'
+      });
+    }
+    // mensualidad del mes en curso con el mismo precio que se mostro en el alta
+    charges.push({
+      periodMonth,
+      periodYear,
+      baseAmount: data.agreedPrice,
+      dueDate: firstMonthDueDate,
+      status: 'PENDING'
+    });
+
     const newPatient = await prisma.patient.create({
       data: {
         folio: newFolio,
@@ -63,16 +96,7 @@ export async function createPatient(data: CreatePatientInput) {
             agreedPrice: data.agreedPrice
           }
         },
-        charges: data.chargeInscription ? {
-          create: {
-            periodMonth: new Date().getMonth() + 1,
-            periodYear: new Date().getFullYear(),
-            concept: "Inscripción Anual",
-            baseAmount: inscriptionFee,
-            dueDate: new Date(),
-            status: 'PENDING'
-          }
-        } : undefined
+        charges: { create: charges }
       }
     });
     
@@ -172,7 +196,7 @@ export async function getPatientsWithPaymentStatus() {
 
   const servicePrices = await prisma.servicePrice.findMany();
   const settings = await prisma.systemSettings.findFirst();
-  const holidays = settings?.holidays || [];
+  const lateFeePercentage = settings?.lateFeePercentage || 0.10;
 
   return patients.map(p => {
     // si el paciente debe dinero y ya paso la fecha de pago lo marcamos como moroso
@@ -180,30 +204,10 @@ export async function getPatientsWithPaymentStatus() {
     let hasLateFee = false;
     let totalDebt = 0;
 
-    const serviceConfig = p.services[0];
-    let hasDirectorDiscount = false;
-    if (serviceConfig) {
-      const standardPriceRecord = servicePrices.find(sp => 
-        sp.serviceId === serviceConfig.serviceId && 
-        sp.frequency === serviceConfig.frequency && 
-        sp.scheduleType === serviceConfig.scheduleType
-      );
-      if (standardPriceRecord && serviceConfig.agreedPrice < standardPriceRecord.monthlyPrice) {
-        hasDirectorDiscount = true;
-      }
-    }
+    const isExempt = isPatientLateFeeExempt(p.services, servicePrices, settings?.exemptDiscountedFromLateFees !== false);
 
     const pendingCharges = p.charges.filter(c => c.status === 'PENDING').map(c => {
-      let currentLateFee = c.lateFee;
-
-      // Verificamos si la fecha límite de pago ha pasado para aplicar el recargo
-      const shouldBypassLateFee = hasDirectorDiscount && (settings?.exemptDiscountedFromLateFees !== false);
-
-      if (c.dueDate < now && currentLateFee === 0 && !shouldBypassLateFee) {
-        // sacamos cuanto le vamos a cobrar de recargo
-        const lateFeePercentage = settings?.lateFeePercentage || 0.10;
-        currentLateFee = c.baseAmount * lateFeePercentage; // Sumamos el recargo dinámico
-      }
+      const currentLateFee = computeLateFee(c, now, lateFeePercentage, isExempt);
       if (currentLateFee > 0) hasLateFee = true;
       totalDebt += (c.baseAmount + currentLateFee);
       

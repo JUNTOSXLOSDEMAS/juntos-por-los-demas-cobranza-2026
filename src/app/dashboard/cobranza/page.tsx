@@ -1,4 +1,5 @@
 import { getPatientsWithPaymentStatus, getPatientsForSuspension, getServicePrices } from '@/lib/actions/patient.actions';
+import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CobrarButton } from './CobrarButton';
@@ -27,13 +28,16 @@ export default async function CobranzaPage() {
     }
   ] as unknown as Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
   const demoServicePrices = [{ id: 'demo-price-1', serviceId: 'demo-service-1', frequency: 2, scheduleType: 'A', monthlyPrice: 1800, isActive: true, effectiveDate: new Date(), service: { id: 'demo-service-1', name: 'Equinoterapia' } }] as unknown as Awaited<ReturnType<typeof getServicePrices>>;
-  const [patients, rawSuspendable, servicePrices] = isDemoMode
-    ? [demoPatients, [], demoServicePrices]
+  const [patients, rawSuspendable, servicePrices, settings] = isDemoMode
+    ? [demoPatients, [], demoServicePrices, null]
     : await Promise.all([
         getPatientsWithPaymentStatus(),
         getPatientsForSuspension(),
-        getServicePrices()
+        getServicePrices(),
+        getSystemSettings()
       ]);
+  const canWaiveLateFee = session?.user?.role === 'ADMIN';
+  const quarterlyDiscountPct = settings?.quarterlyDiscount ?? 0.10;
   
   const groupedServices = servicePrices.reduce((acc: Record<string, typeof servicePrices[0][]>, curr: typeof servicePrices[0]) => {
     const sName = curr.service.name;
@@ -89,6 +93,8 @@ export default async function CobranzaPage() {
                     patient={patient}
                     disabled={patient.status === 'SUSPENDED'}
                     recordedBy={session?.user?.email || 'Desconocido'}
+                    canWaiveLateFee={canWaiveLateFee}
+                    quarterlyDiscountPct={quarterlyDiscountPct}
                   />
                   <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />
                   <EditPatientModal patient={patient} groupedServices={groupedServices} />

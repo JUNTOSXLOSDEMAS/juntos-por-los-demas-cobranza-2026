@@ -50,6 +50,22 @@ export async function updateService(id: string, name: string) {
   }
 }
 
+// marca un servicio para que nunca genere mora (ej. fisioterapia a domicilio)
+export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
+  try {
+    await checkAdmin();
+    await prisma.service.update({
+      where: { id },
+      data: { exemptFromLateFee: exempt }
+    });
+    revalidatePath('/dashboard/configuracion');
+    revalidatePath('/dashboard/cobranza');
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
 export async function deleteService(id: string) {
   try {
     await checkAdmin();

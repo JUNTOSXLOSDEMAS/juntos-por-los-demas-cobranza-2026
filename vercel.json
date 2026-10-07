@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/generate-charges",
-      "schedule": "0 0 1 * *"
+      "schedule": "0 7 1 * *"
     }
   ]
 }

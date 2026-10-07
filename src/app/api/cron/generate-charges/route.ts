@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { getBusinessDays } from '@/lib/utils/financial-rules';
+import { getBusinessDays, nowInMexico } from '@/lib/utils/financial-rules';
 
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +16,7 @@ export async function GET(request: Request) {
     console.log('🔄 Iniciando generación automática de cargos mensuales...');
     
     // Ajustar a la zona horaria de México para evitar errores por diferencias con UTC
-    const mxDateString = new Date().toLocaleString("en-US", { timeZone: "America/Mexico_City" });
-    const mxDate = new Date(mxDateString);
+    const mxDate = nowInMexico();
     const currentMonth = mxDate.getMonth() + 1;
     const currentYear = mxDate.getFullYear();
 
@@ -43,7 +42,8 @@ export async function GET(request: Request) {
         where: {
           patientId: patient.id,
           periodMonth: currentMonth,
-          periodYear: currentYear
+          periodYear: currentYear,
+          concept: null // solo mensualidades; inscripcion o cargos extra no cuentan
         }
       });
 

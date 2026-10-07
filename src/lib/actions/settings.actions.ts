@@ -2,7 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-import { getBusinessDays } from '@/lib/utils/financial-rules';
+import { getBusinessDays, nowInMexico } from '@/lib/utils/financial-rules';
 import { auth } from '@/auth';
 
 const checkAdmin = async () => {
@@ -63,7 +63,7 @@ export async function updateSystemSettings(data: {
 export async function forceGenerateMonthlyCharges() {
   try {
     await checkAdmin();
-    const now = new Date();
+    const now = nowInMexico();
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();
 
@@ -86,7 +86,8 @@ export async function forceGenerateMonthlyCharges() {
         where: {
           patientId: patient.id,
           periodMonth: currentMonth,
-          periodYear: currentYear
+          periodYear: currentYear,
+          concept: null // solo mensualidades; inscripcion o cargos extra no cuentan
         }
       });
 

@@ -105,7 +105,8 @@ async function main() {
   },
   {
     "id": "cmrtujuo6002tdwkd7l91f1b1",
-    "name": "DOMICILIO"
+    "name": "DOMICILIO",
+    "exemptFromLateFee": true
   },
   {
     "id": "cmrtujvj50035dwkdw84oiwk7",
