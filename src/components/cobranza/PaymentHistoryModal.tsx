@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { getPatientRecentPayments, rejectTransfer } from '@/lib/actions/payment.actions';
 import { format } from 'date-fns';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Printer } from 'lucide-react';
 
 const methodEs: Record<string, string> = {
   CASH: 'Efectivo',
@@ -80,7 +80,17 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName }:
                       </div>
                     )}
                   </div>
-                  <div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(`/ticket/${payment.id}`, '_blank')}
+                      title="Reimprimir ticket"
+                      className="flex items-center gap-2"
+                    >
+                      <Printer className="w-4 h-4" />
+                      Reimprimir
+                    </Button>
                     <Button 
                       variant="destructive" 
                       size="sm" 

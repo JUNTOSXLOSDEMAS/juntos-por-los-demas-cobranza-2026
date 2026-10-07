@@ -11,10 +11,9 @@ import { updatePatientStatus } from '@/lib/actions/patient.actions';
 type Props = {
   patients: any[];
   groupedServices: any;
-  patientCategories: string[];
 };
 
-export function PatientList({ patients, groupedServices, patientCategories }: Props) {
+export function PatientList({ patients, groupedServices }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   const handleDelete = async (patient: any) => {
@@ -41,7 +40,6 @@ export function PatientList({ patients, groupedServices, patientCategories }: Pr
             </DialogHeader>
             <PatientForm 
               groupedServices={groupedServices} 
-              patientCategories={patientCategories} 
               onSuccess={() => setIsOpen(false)} 
             />
           </DialogContent>

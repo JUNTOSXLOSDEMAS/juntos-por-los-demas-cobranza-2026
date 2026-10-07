@@ -18,10 +18,9 @@ type ServicePriceData = {
 type Props = {
   patient: any; // tipo que viene de la funcion de pago
   groupedServices: any;
-  patientCategories?: string[];
 };
 
-export function EditPatientModal({ patient, groupedServices, patientCategories }: Props) {
+export function EditPatientModal({ patient, groupedServices }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   // buscar el id del precio del servicio del paciente
@@ -32,7 +31,6 @@ export function EditPatientModal({ patient, groupedServices, patientCategories }
     id: patient.id,
     folio: patient.folio,
     fullName: patient.fullName,
-    category: patient.category,
     serviceName: patient.serviceName,
     priceId: currentPriceObj?.id || '',
     agreedPrice: patient.baseAmount,
@@ -56,7 +54,6 @@ export function EditPatientModal({ patient, groupedServices, patientCategories }
         <div className="mt-4">
           <PatientForm 
             groupedServices={groupedServices} 
-            patientCategories={patientCategories}
             initialData={initialData} 
             onSuccess={() => setIsOpen(false)}
           />

@@ -243,7 +243,7 @@ export function PaymentModal({
           )}
 
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Método</Label>
+            <Label className="text-right">Método de pago</Label>
             <div className="col-span-3">
               <Select 
                 value={paymentMethod} 
@@ -255,7 +255,7 @@ export function PaymentModal({
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar método" />
+                  <SelectValue placeholder="Seleccionar método de pago" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CASH">Efectivo</SelectItem>

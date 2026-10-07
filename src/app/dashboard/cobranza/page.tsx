@@ -1,5 +1,4 @@
 import { getPatientsWithPaymentStatus, getPatientsForSuspension, getServicePrices } from '@/lib/actions/patient.actions';
-import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CobrarButton } from './CobrarButton';
@@ -28,14 +27,12 @@ export default async function CobranzaPage() {
     }
   ] as unknown as Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
   const demoServicePrices = [{ id: 'demo-price-1', serviceId: 'demo-service-1', frequency: 2, scheduleType: 'A', monthlyPrice: 1800, isActive: true, effectiveDate: new Date(), service: { id: 'demo-service-1', name: 'Equinoterapia' } }] as unknown as Awaited<ReturnType<typeof getServicePrices>>;
-  const demoSettings = { patientCategories: ['PARTICULAR', 'FUNDACION'] } as unknown as Awaited<ReturnType<typeof getSystemSettings>>;
-  const [patients, rawSuspendable, servicePrices, settings] = isDemoMode
-    ? [demoPatients, [], demoServicePrices, demoSettings]
+  const [patients, rawSuspendable, servicePrices] = isDemoMode
+    ? [demoPatients, [], demoServicePrices]
     : await Promise.all([
         getPatientsWithPaymentStatus(),
         getPatientsForSuspension(),
-        getServicePrices(),
-        getSystemSettings()
+        getServicePrices()
       ]);
   
   const groupedServices = servicePrices.reduce((acc: Record<string, typeof servicePrices[0][]>, curr: typeof servicePrices[0]) => {
@@ -94,7 +91,7 @@ export default async function CobranzaPage() {
                     recordedBy={session?.user?.email || 'Desconocido'}
                   />
                   <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />
-                  <EditPatientModal patient={patient} groupedServices={groupedServices} patientCategories={settings?.patientCategories || ['PARTICULAR', 'FUNDACION']} />
+                  <EditPatientModal patient={patient} groupedServices={groupedServices} />
                 </TableCell>
               </TableRow>
             ))}

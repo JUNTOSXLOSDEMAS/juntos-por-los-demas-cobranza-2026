@@ -76,7 +76,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             <span className="uppercase">{userNameDisplay}</span>
           </div>
           <div className="flex justify-between">
-            <span className="font-medium">Método:</span>
+            <span className="font-medium">Método de pago:</span>
             <span>{methodEs[payment.paymentMethod] || payment.paymentMethod}</span>
           </div>
         </div>

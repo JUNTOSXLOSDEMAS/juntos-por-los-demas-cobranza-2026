@@ -1,14 +1,12 @@
 import { getPatientsWithPaymentStatus, getServicePrices } from '@/lib/actions/patient.actions';
-import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { PatientList } from './PatientList';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PacientesPage() {
-  const [patients, servicePrices, settings] = await Promise.all([
+  const [patients, servicePrices] = await Promise.all([
     getPatientsWithPaymentStatus(),
-    getServicePrices(),
-    getSystemSettings()
+    getServicePrices()
   ]);
 
   const groupedServices = servicePrices.reduce((acc, curr) => {
@@ -22,7 +20,6 @@ export default async function PacientesPage() {
     <PatientList 
       patients={patients}
       groupedServices={groupedServices} 
-      patientCategories={settings?.patientCategories || ['PARTICULAR', 'FUNDACION']} 
     />
   );
 }

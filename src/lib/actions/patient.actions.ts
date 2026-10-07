@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache';
 type CreatePatientInput = {
   folio?: string;
   fullName: string;
-  category: string;
+  category?: string;
   serviceId: string;
   frequency: number;
   scheduleType: string;
@@ -260,6 +260,7 @@ export async function getPatientsWithPaymentStatus() {
       fullName: p.fullName,
       category: p.category,
       status: p.status,
+      suspensionReason: p.suspensionReason,
       serviceName,
       frequency,
       scheduleType,
