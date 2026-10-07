@@ -33,6 +33,9 @@ export async function registerPayment(data: RegisterPaymentInput) {
   try {
     // si es un cobro rapido sin paciente registrado
     if (data.isQuickPayment) {
+      if (!Number.isFinite(data.totalBaseAmount) || data.totalBaseAmount <= 0) {
+        return { success: false, error: 'El monto debe ser mayor a cero.' };
+      }
       const receiptNumber = `N${Math.floor(10000 + Math.random() * 90000)}`;
       const newPayment = await prisma.payment.create({
         data: {
@@ -64,8 +67,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
       return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
     }
 
-    const customDiscount = Number(data.customDiscount) || 0;
-    if (customDiscount < 0) {
+    const customDiscount = Number(data.customDiscount ?? 0);
+    if (!Number.isFinite(customDiscount) || customDiscount < 0) {
       return { success: false, error: 'El descuento es inválido.' };
     }
 
@@ -109,6 +112,10 @@ export async function registerPayment(data: RegisterPaymentInput) {
     const quarterlyDiscount = regularCharges.length >= 3
       ? regularCharges.reduce((acc, c) => acc + c.baseAmount, 0) * quarterlyPct
       : 0;
+
+    if (customDiscount > totalBaseAmount + totalLateFee - quarterlyDiscount + 0.01) {
+      return { success: false, error: 'El descuento no puede ser mayor al total a cobrar.' };
+    }
 
     const finalAmountPaid = Math.max(totalBaseAmount + totalLateFee - quarterlyDiscount - customDiscount, 0);
 
@@ -313,6 +320,9 @@ export async function voidPayment(paymentId: string) {
 export async function registerExpense(concept: string, amount: number, notes: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  if (!concept?.trim() || !Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: 'Escribe el concepto y un monto mayor a cero.' };
+  }
   try {
     await prisma.expense.create({
       data: { concept, amount, notes, recordedBy: access.user.name }

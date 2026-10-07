@@ -1,5 +1,6 @@
 import { getPatientsWithPaymentStatus, getServicePrices } from '@/lib/actions/patient.actions';
 import { requirePageUser } from '@/lib/auth-guards';
+import { isDemoMode } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
 import { PatientList } from './PatientList';
 
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function PacientesPage() {
   const user = await requirePageUser();
-  const canEdit = process.env.DEMO_MODE === 'true' || canWrite(user?.role);
+  const canEdit = isDemoMode() || canWrite(user?.role);
 
   const [patients, servicePrices] = await Promise.all([
     getPatientsWithPaymentStatus(),

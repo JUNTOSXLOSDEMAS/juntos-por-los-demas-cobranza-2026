@@ -1,19 +1,18 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { isDemoMode } from '@/lib/demo-mode';
 
+// chequeo optimista: solo ve si existe la cookie; cada pagina y accion valida la sesion real
 export async function middleware(request: NextRequest) {
-  const isDemoMode = process.env.DEMO_MODE === 'true';
   const token = request.cookies.get('authjs.session-token')?.value || request.cookies.get('__Secure-authjs.session-token')?.value || request.cookies.get('next-auth.session-token')?.value || request.cookies.get('__Secure-next-auth.session-token')?.value;
-  const session = !!token;
-  
-  const isAuthPage = request.nextUrl.pathname.startsWith('/login');
-  
-  if (!isDemoMode && !session && !isAuthPage) {
-    return NextResponse.redirect(new URL('/login', request.url));
-  }
+  const hasSessionCookie = !!token;
 
-  if (!isDemoMode && session && isAuthPage) {
-    return NextResponse.redirect(new URL('/dashboard/cobranza', request.url));
+  const isAuthPage = request.nextUrl.pathname.startsWith('/login');
+
+  // /login nunca redirige aqui: con una cookie invalida o de un usuario desactivado
+  // se formaria un ciclo; la pagina de login revisa la sesion real
+  if (!isDemoMode() && !hasSessionCookie && !isAuthPage) {
+    return NextResponse.redirect(new URL('/login', request.url));
   }
 
   return NextResponse.next();

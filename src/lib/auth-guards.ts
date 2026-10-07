@@ -1,5 +1,7 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
+import { isDemoMode } from '@/lib/demo-mode';
 import type { Role } from '@/lib/roles';
 
 export type AuthorizedUser = { id: string; name: string; role: string };
@@ -8,9 +10,12 @@ export type AuthResult =
   | { ok: true; user: AuthorizedUser }
   | { ok: false; error: string };
 
+// una sola lectura de sesion (y del rol en la BD) por peticion
+const getSession = cache(() => auth());
+
 // las server actions son endpoints publicos: cada una valida sesion y rol aqui, sin lanzar
 export async function authorize(...roles: Role[]): Promise<AuthResult> {
-  const session = await auth();
+  const session = await getSession();
   const user = session?.user;
   if (!user?.id || !user.role) {
     return { ok: false, error: 'Tu sesión expiró. Vuelve a iniciar sesión.' };
@@ -30,8 +35,8 @@ export async function assertAuthorized(...roles: Role[]): Promise<AuthorizedUser
 
 // el middleware solo ve que exista la cookie; las paginas validan la sesion real
 export async function requirePageUser() {
-  if (process.env.DEMO_MODE === 'true') return null;
-  const session = await auth();
+  if (isDemoMode()) return null;
+  const session = await getSession();
   if (!session?.user?.id) redirect('/login');
   return session.user;
 }

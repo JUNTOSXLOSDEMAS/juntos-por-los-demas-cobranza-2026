@@ -2,6 +2,7 @@ import NextAuth from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt'
+import { isDemoMode } from '@/lib/demo-mode';
 
 
 export const {
@@ -10,7 +11,7 @@ export const {
   signIn,
   signOut,
 } = NextAuth({
-  secret: process.env.AUTH_SECRET || (process.env.DEMO_MODE === 'true' ? 'local-only-demo-secret-change-me' : undefined),
+  secret: process.env.AUTH_SECRET || (isDemoMode() ? 'local-only-demo-secret-change-me' : undefined),
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -49,10 +50,11 @@ export const {
       try {
         const dbUser = await prisma.user.findUnique({
           where: { id: token.sub },
-          select: { role: true, isActive: true }
+          select: { name: true, role: true, isActive: true }
         });
         if (!dbUser || !dbUser.isActive) return null
         token.role = dbUser.role
+        token.name = dbUser.name
       } catch (error) {
         // si la BD no responde se conserva el rol del token para no cerrar todas las sesiones
         console.error('No se pudo refrescar el rol de la sesion:', error)

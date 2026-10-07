@@ -109,9 +109,24 @@ type SponsorPaymentInput = {
 export async function registerSponsorPayment(data: SponsorPaymentInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  if (!Number.isFinite(data.amount) || data.amount <= 0) {
+    return { success: false, error: 'El monto debe ser mayor a cero.' };
+  }
   try {
+    // solo los campos capturables; el estado y los ids los define el servidor
     await prisma.sponsorPayment.create({
-      data
+      data: {
+        sponsorId: data.sponsorId,
+        amount: data.amount,
+        commission: Number.isFinite(data.commission) ? data.commission : 0,
+        paymentDate: data.paymentDate,
+        paymentMethod: data.paymentMethod,
+        receiptNumber: data.receiptNumber,
+        authorizationCode: data.authorizationCode,
+        periodCovered: data.periodCovered,
+        cfdiUse: data.cfdiUse,
+        notes: data.notes
+      }
     });
     revalidatePath('/dashboard/padrinos');
     revalidatePath('/dashboard/reportes');
@@ -140,10 +155,13 @@ export async function cancelSponsorPayment(paymentId: string) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
   try {
-    await prisma.sponsorPayment.update({
-      where: { id: paymentId },
+    const result = await prisma.sponsorPayment.updateMany({
+      where: { id: paymentId, status: { in: ['COMPLETED', 'PENDING'] } },
       data: { status: 'CANCELLED' }
     });
+    if (result.count === 0) {
+      return { success: false, error: 'Este pago ya estaba anulado.' };
+    }
     revalidatePath('/dashboard/padrinos');
     revalidatePath('/dashboard/reportes');
     return { success: true };

@@ -7,6 +7,7 @@ import { ExtraChargeModal } from './ExtraChargeModal';
 import { RevisarBajasButton } from './RevisarBajasButton';
 import { EditPatientModal } from './EditPatientModal';
 import { requirePageUser } from '@/lib/auth-guards';
+import { isDemoMode as demoModeEnabled } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
 import { Users } from 'lucide-react';
 
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function CobranzaPage() {
   const user = await requirePageUser();
-  const isDemoMode = process.env.DEMO_MODE === 'true';
+  const isDemoMode = demoModeEnabled();
   const demoPatients = [
     {
       id: 'demo-patient-1', folio: 'PAC-0001', fullName: 'María González', category: 'FUNDACION', status: 'ACTIVE',
