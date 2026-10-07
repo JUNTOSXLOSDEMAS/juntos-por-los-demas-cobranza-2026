@@ -2,9 +2,11 @@ import type { Prisma } from '@prisma/client';
 import { getBusinessDays } from '../../src/lib/utils/financial-rules';
 
 // Genera los datos de prueba (pacientes ficticios con cargos y pagos) sin tocar la base.
-// Todo lo que crea lleva el prefijo "mock-" en el id para poder quitarlo despues.
+// Cada lote lleva su propio prefijo en el id para poder quitarlo sin afectar a los demas.
 
-export const MOCK_PREFIX = 'mock-';
+export const MOCK_PREFIX = 'mock-'; // lote 1
+// todos los prefijos de prueba; sirve para distinguir un dato de prueba de uno real
+export const MOCK_PREFIXES = ['mock-', 'mock2-'];
 
 export type MockCatalog = {
   services: {
@@ -28,9 +30,17 @@ export type MockData = {
   paymentCharges: Prisma.PaymentChargeCreateManyInput[];
 };
 
-type PayCharge = { id: string; base: number; lateFee: number };
+export type PayCharge = { id: string; base: number; lateFee: number };
 
-export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: string): MockData {
+type Method = 'CASH' | 'CARD' | 'TRANSFER';
+
+// ayudantes para armar pacientes, cargos y pagos con las mismas reglas que usa la app
+export function createMockBuilder(
+  now: Date,
+  catalog: MockCatalog,
+  recordedBy: string,
+  { idPrefix, folioPrefix }: { idPrefix: string; folioPrefix: string }
+) {
   const data: MockData = { patients: [], patientServices: [], charges: [], payments: [], paymentCharges: [] };
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
@@ -77,12 +87,12 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
     } = {}
   ) => {
     const { service, price } = priceOf(serviceName, frequency, scheduleType);
-    const id = `${MOCK_PREFIX}p-${pad(n)}`;
+    const id = `${idPrefix}p-${pad(n)}`;
     const agreedPrice = Math.round(price.monthlyPrice * (opts.priceFactor ?? 1));
     const createdAt = opts.createdAt ?? at(shift(-3).year, shift(-3).month, 5);
     data.patients.push({
       id,
-      folio: `MOCK-${String(n).padStart(3, '0')}`,
+      folio: `${folioPrefix}-${String(n).padStart(3, '0')}`,
       fullName,
       status: opts.status ?? 'ACTIVE',
       suspensionReason: opts.suspensionReason ?? null,
@@ -91,7 +101,7 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
       updatedAt: opts.updatedAt ?? createdAt,
     });
     data.patientServices.push({
-      id: `${MOCK_PREFIX}ps-${pad(n)}`,
+      id: `${idPrefix}ps-${pad(n)}`,
       patientId: id,
       serviceId: service.id,
       frequency: price.frequency,
@@ -111,7 +121,7 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
     status: 'PENDING' | 'PAID',
     lateFee = 0
   ): PayCharge => {
-    const id = `${MOCK_PREFIX}ch-${pad(p.n)}-${period.year}${pad(period.month)}`;
+    const id = `${idPrefix}ch-${pad(p.n)}-${period.year}${pad(period.month)}`;
     data.charges.push({
       id,
       patientId: p.id,
@@ -129,21 +139,29 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
   };
 
   // cargo con concepto (inscripcion o extra); se crea ya vencido, como en la app
-  const addConcept = (p: P, concept: string, base: number, dueDate: Date, status: 'PENDING' | 'PAID'): PayCharge => {
+  const addConcept = (
+    p: P,
+    concept: string,
+    base: number,
+    dueDate: Date,
+    status: 'PENDING' | 'PAID',
+    period: { year: number; month: number } = { year, month },
+    createdAt: Date = now
+  ): PayCharge => {
     chargeExtraCount += 1;
-    const id = `${MOCK_PREFIX}ch-${pad(p.n)}-x${chargeExtraCount}`;
+    const id = `${idPrefix}ch-${pad(p.n)}-x${chargeExtraCount}`;
     data.charges.push({
       id,
       patientId: p.id,
-      periodMonth: month,
-      periodYear: year,
+      periodMonth: period.month,
+      periodYear: period.year,
       concept,
       baseAmount: base,
       lateFee: 0,
       dueDate,
       status,
-      createdAt: now,
-      updatedAt: now,
+      createdAt,
+      updatedAt: createdAt,
     });
     return { id, base, lateFee: 0 };
   };
@@ -152,12 +170,12 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
   const addPayment = (
     p: P,
     date: Date,
-    method: 'CASH' | 'CARD' | 'TRANSFER',
+    method: Method,
     charges: PayCharge[],
     opts: { status?: 'PENDING' | 'COMPLETED'; waived?: number; quarterly?: boolean; custom?: number; customReason?: string } = {}
   ) => {
     paymentCount += 1;
-    const id = `${MOCK_PREFIX}pay-${pad(paymentCount)}`;
+    const id = `${idPrefix}pay-${pad(paymentCount)}`;
     const totalBase = charges.reduce((a, c) => a + c.base, 0);
     const totalLateFee = charges.reduce((a, c) => a + c.lateFee, 0);
     const quarterlyDiscount = opts.quarterly ? Math.round(totalBase * catalog.quarterlyDiscount * 100) / 100 : 0;
@@ -176,13 +194,13 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
       status: opts.status ?? 'COMPLETED',
       paymentDate: notFuture(date),
       recordedBy,
-      receiptNumber: `MOCK-${pad(paymentCount).padStart(4, '0')}`,
+      receiptNumber: `${folioPrefix}-${pad(paymentCount).padStart(4, '0')}`,
       createdAt: notFuture(date),
     });
     for (const c of charges) {
       allocationCount += 1;
       data.paymentCharges.push({
-        id: `${MOCK_PREFIX}pc-${pad(allocationCount)}`,
+        id: `${idPrefix}pc-${pad(allocationCount)}`,
         paymentId: id,
         chargeId: c.id,
         amountAllocated: c.base + c.lateFee,
@@ -190,6 +208,40 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
       });
     }
   };
+
+  // atajo: una mensualidad pagada completa en un dia de su mes
+  const addPaidMonth = (p: P, period: { year: number; month: number }, day: number, method: Method, lateFee = 0) => {
+    const charge = addMonthly(p, period, 'PAID', lateFee);
+    addPayment(p, at(period.year, period.month, day), method, [charge]);
+    return charge;
+  };
+
+  return {
+    data,
+    now,
+    year,
+    month,
+    shift,
+    at,
+    notFuture,
+    dueOf,
+    lateFeeOf,
+    dayOfWeek,
+    addPatient,
+    addMonthly,
+    addConcept,
+    addPayment,
+    addPaidMonth,
+  };
+}
+
+export type MockBuilder = ReturnType<typeof createMockBuilder>;
+export type MockPatient = ReturnType<MockBuilder['addPatient']>;
+
+// ---------- Lote 1: un caso de cada tipo ----------
+export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: string): MockData {
+  const b = createMockBuilder(now, catalog, recordedBy, { idPrefix: MOCK_PREFIX, folioPrefix: 'MOCK' });
+  const { data, year, month, shift, at, dueOf, lateFeeOf, dayOfWeek, addPatient, addMonthly, addConcept, addPayment } = b;
 
   const prev = shift(-1);
   const prev2 = shift(-2);
