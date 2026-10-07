@@ -1,10 +1,10 @@
 "use server";
 
 import prisma from '@/lib/prisma';
-
-
+import { assertAuthorized } from '@/lib/auth-guards';
 
 export async function getAuditReportData(periodMonth: number, periodYear: number) {
+  await assertAuthorized();
   const charges = await prisma.charge.findMany({
     where: {
       periodMonth,

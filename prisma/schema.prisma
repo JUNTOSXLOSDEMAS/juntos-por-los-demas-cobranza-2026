@@ -14,7 +14,7 @@ model User {
   name         String
   username     String   @unique
   passwordHash String
-  role         String   @default("STAFF") // ADMIN | STAFF
+  role         String   @default("STAFF") // ADMIN | STAFF | CONTABILIDAD (solo lectura)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
 }

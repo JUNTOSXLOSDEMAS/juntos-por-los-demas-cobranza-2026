@@ -6,11 +6,14 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
+import { requirePageUser } from '@/lib/auth-guards';
+
 export const dynamic = 'force-dynamic';
 
 
 
 export default async function BajasPage() {
+  await requirePageUser();
   const suspendedPatients = await prisma.patient.findMany({
     where: { status: 'SUSPENDED' },
     include: {

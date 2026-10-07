@@ -2,10 +2,10 @@
 
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-
-
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
 export async function getSponsors() {
+  await assertAuthorized();
   return prisma.sponsor.findMany({
     include: {
       patients: {
@@ -39,6 +39,8 @@ type SponsorInput = {
 };
 
 export async function upsertSponsor(data: SponsorInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     const { patientIds, ...sponsorData } = data;
     if (data.id) {
@@ -69,6 +71,8 @@ export async function upsertSponsor(data: SponsorInput) {
 }
 
 export async function deleteSponsor(id: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.$transaction(async (tx) => {
       await tx.patient.updateMany({
@@ -103,6 +107,8 @@ type SponsorPaymentInput = {
 };
 
 export async function registerSponsorPayment(data: SponsorPaymentInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.sponsorPayment.create({
       data
@@ -116,6 +122,8 @@ export async function registerSponsorPayment(data: SponsorPaymentInput) {
 }
 
 export async function updateSponsorPaymentReceipt(id: string, receiptNumber: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.sponsorPayment.update({
       where: { id },
@@ -129,6 +137,8 @@ export async function updateSponsorPaymentReceipt(id: string, receiptNumber: str
 }
 
 export async function cancelSponsorPayment(paymentId: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.sponsorPayment.update({
       where: { id: paymentId },
@@ -143,6 +153,7 @@ export async function cancelSponsorPayment(paymentId: string) {
 }
 
 export async function getDelayedSponsors() {
+  await assertAuthorized();
   const sponsors = await prisma.sponsor.findMany({
     include: { sponsorPayments: { where: { status: 'COMPLETED' } } }
   });

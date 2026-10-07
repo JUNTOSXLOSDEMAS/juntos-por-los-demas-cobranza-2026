@@ -6,13 +6,14 @@ import { CobrarButton } from './CobrarButton';
 import { ExtraChargeModal } from './ExtraChargeModal';
 import { RevisarBajasButton } from './RevisarBajasButton';
 import { EditPatientModal } from './EditPatientModal';
-import { auth } from '@/auth';
+import { requirePageUser } from '@/lib/auth-guards';
+import { canWrite } from '@/lib/roles';
 import { Users } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
 export default async function CobranzaPage() {
-  const session = await auth();
+  const user = await requirePageUser();
   const isDemoMode = process.env.DEMO_MODE === 'true';
   const demoPatients = [
     {
@@ -36,7 +37,9 @@ export default async function CobranzaPage() {
         getServicePrices(),
         getSystemSettings()
       ]);
-  const canWaiveLateFee = session?.user?.role === 'ADMIN';
+  const role = user?.role;
+  const canEdit = isDemoMode || canWrite(role);
+  const isAdmin = role === 'ADMIN';
   const quarterlyDiscountPct = settings?.quarterlyDiscount ?? 0.10;
   
   const groupedServices = servicePrices.reduce((acc: Record<string, typeof servicePrices[0][]>, curr: typeof servicePrices[0]) => {
@@ -57,7 +60,7 @@ export default async function CobranzaPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 sm:gap-0">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Control de Cobranza</h1>
-        <RevisarBajasButton suspendablePatients={suspendablePatients} />
+        {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} />}
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
@@ -89,15 +92,17 @@ export default async function CobranzaPage() {
                   />
                 </TableCell>
                 <TableCell className="text-right flex items-center justify-end">
-                  <CobrarButton 
+                  <CobrarButton
                     patient={patient}
                     disabled={patient.status === 'SUSPENDED'}
-                    recordedBy={session?.user?.email || 'Desconocido'}
-                    canWaiveLateFee={canWaiveLateFee}
+                    recordedBy={user?.name || 'Desconocido'}
+                    canCharge={canEdit}
+                    canWaiveLateFee={isAdmin}
+                    canVoidPayments={isAdmin}
                     quarterlyDiscountPct={quarterlyDiscountPct}
                   />
-                  <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />
-                  <EditPatientModal patient={patient} groupedServices={groupedServices} />
+                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
+                  {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
                 </TableCell>
               </TableRow>
             ))}

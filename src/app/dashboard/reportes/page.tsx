@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ChevronDown, FileText, UserX, AlertTriangle, Receipt, Stethoscope } from 'lucide-react';
 
+import { requirePageUser } from '@/lib/auth-guards';
+
 export const dynamic = 'force-dynamic';
 
 const methodEs: Record<string, string> = {
@@ -19,6 +21,7 @@ const methodEs: Record<string, string> = {
 };
 
 export default async function ReportesPage() {
+  await requirePageUser();
   // Obtenemos los últimos 50 pagos para optimizar la carga de la página
   const payments = await prisma.payment.findMany({
     take: 50,

@@ -1,9 +1,14 @@
 import { getPatientsWithPaymentStatus, getServicePrices } from '@/lib/actions/patient.actions';
+import { requirePageUser } from '@/lib/auth-guards';
+import { canWrite } from '@/lib/roles';
 import { PatientList } from './PatientList';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PacientesPage() {
+  const user = await requirePageUser();
+  const canEdit = process.env.DEMO_MODE === 'true' || canWrite(user?.role);
+
   const [patients, servicePrices] = await Promise.all([
     getPatientsWithPaymentStatus(),
     getServicePrices()
@@ -17,9 +22,10 @@ export default async function PacientesPage() {
   }, {} as Record<string, typeof servicePrices>);
 
   return (
-    <PatientList 
+    <PatientList
       patients={patients}
-      groupedServices={groupedServices} 
+      groupedServices={groupedServices}
+      canEdit={canEdit}
     />
   );
 }

@@ -39,14 +39,29 @@ export const {
     })
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.role = user.role
+        return token
+      }
+      if (!token.sub) return null
+      // el rol se relee en cada peticion: un cambio de rol o una desactivacion aplica de inmediato
+      try {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.sub },
+          select: { role: true, isActive: true }
+        });
+        if (!dbUser || !dbUser.isActive) return null
+        token.role = dbUser.role
+      } catch (error) {
+        // si la BD no responde se conserva el rol del token para no cerrar todas las sesiones
+        console.error('No se pudo refrescar el rol de la sesion:', error)
       }
       return token
     },
     session({ session, token }) {
       if (session.user) {
+        session.user.id = token.sub as string;
         session.user.role = token.role as string;
       }
       return session

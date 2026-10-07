@@ -4,7 +4,7 @@ import { PatientStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico } from '@/lib/utils/financial-rules';
-
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
 
 type CreatePatientInput = {
@@ -23,6 +23,7 @@ type CreatePatientInput = {
 };
 
 export async function getServicePrices() {
+  await assertAuthorized();
   return prisma.servicePrice.findMany({
     where: { isActive: true },
     include: { service: true },
@@ -31,6 +32,8 @@ export async function getServicePrices() {
 }
 
 export async function createPatient(data: CreatePatientInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     const settings = await prisma.systemSettings.findFirst();
     const inscriptionFee = settings?.inscriptionFee || 1700;
@@ -114,6 +117,8 @@ export async function createPatient(data: CreatePatientInput) {
 }
 
 export async function updatePatient(patientId: string, data: CreatePatientInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     // aqui le movemos a los datos basicos del paciente
     await prisma.patient.update({
@@ -155,6 +160,8 @@ export async function updatePatient(patientId: string, data: CreatePatientInput)
 }
 
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.patient.update({
       where: { id: patientId },
@@ -169,6 +176,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
 }
 
 export async function getPatientsWithPaymentStatus() {
+  await assertAuthorized();
   const patients = await prisma.patient.findMany({
     include: {
       services: { include: { service: true } },
@@ -280,6 +288,7 @@ export async function getPatientsWithPaymentStatus() {
 }
 
 export async function getPatientsForSuspension() {
+  await assertAuthorized();
   const settings = await prisma.systemSettings.findFirst();
   const weeksLimit = settings?.weeksBeforeSuspension || 4;
   
@@ -307,6 +316,8 @@ export async function getPatientsForSuspension() {
 }
 
 export async function suspendPatients(patientIds: string[], reason: string = 'SUSPENSION AUTOMATICA') {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.patient.updateMany({
       where: { id: { in: patientIds } },
@@ -323,14 +334,25 @@ export async function suspendPatients(patientIds: string[], reason: string = 'SU
 }
 
 export async function createExtraordinaryCharge(patientId: string, concept: string, amount: number) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+
+  // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
+  const cleanConcept = typeof concept === 'string' ? concept.trim() : '';
+  if (!cleanConcept) return { success: false, error: 'Escribe el concepto del cargo.' };
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: 'El monto debe ser mayor a cero.' };
+  }
+
   try {
+    const mxNow = nowInMexico();
     await prisma.charge.create({
       data: {
         patientId,
-        periodMonth: new Date().getMonth() + 1,
-        periodYear: new Date().getFullYear(),
-        concept,
-        baseAmount: amount,
+        periodMonth: mxNow.getMonth() + 1,
+        periodYear: mxNow.getFullYear(),
+        concept: cleanConcept,
+        baseAmount: Math.round(amount * 100) / 100,
         dueDate: new Date(),
         status: 'PENDING'
       }
@@ -343,11 +365,17 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
 }
 
 export async function cancelCharge(chargeId: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await prisma.charge.update({
-      where: { id: chargeId },
+    // solo cargos extra pendientes; las mensualidades y los cargos pagados no se cancelan aqui
+    const result = await prisma.charge.updateMany({
+      where: { id: chargeId, status: 'PENDING', concept: { not: null } },
       data: { status: 'CANCELLED' }
     });
+    if (result.count === 0) {
+      return { success: false, error: 'Este cargo ya no se puede cancelar.' };
+    }
     revalidatePath('/dashboard/cobranza');
     return { success: true };
   } catch (error) {

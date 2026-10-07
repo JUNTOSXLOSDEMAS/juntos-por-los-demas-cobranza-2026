@@ -3,10 +3,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ConciliationActions } from './ConciliationActions';
 import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
+import { requirePageUser } from '@/lib/auth-guards';
+import { canWrite } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ConciliacionPage() {
+  const user = await requirePageUser();
+  const canEdit = process.env.DEMO_MODE === 'true' || canWrite(user?.role);
   const { patientTransfers, sponsorTransfers } = await getPendingTransfers();
   const allPayments = [
     ...patientTransfers.map(p => ({ ...p, type: 'PATIENT' as const })),
@@ -60,7 +64,11 @@ export default async function ConciliacionPage() {
                 </TableCell>
                 <TableCell>{(payment as any).recordedBy || 'Sistema'}</TableCell>
                 <TableCell className="text-right">
-                  <ConciliationActions paymentId={payment.id} type={payment.type} />
+                  {canEdit ? (
+                    <ConciliationActions paymentId={payment.id} type={payment.type} />
+                  ) : (
+                    <span className="text-xs text-slate-400">Solo lectura</span>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

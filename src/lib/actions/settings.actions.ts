@@ -3,15 +3,10 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { getBusinessDays, nowInMexico } from '@/lib/utils/financial-rules';
-import { auth } from '@/auth';
-
-const checkAdmin = async () => {
-  const session = await auth();
-  if (session?.user?.role !== 'ADMIN') throw new Error('Acceso denegado: Se requiere rol de Administrador.');
-};
-
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
 export async function getSystemSettings() {
+  await assertAuthorized();
   let settings = await prisma.systemSettings.findUnique({
     where: { id: 1 }
   });
@@ -47,8 +42,9 @@ export async function updateSystemSettings(data: {
   scheduleTypes?: string[];
   exemptDiscountedFromLateFees?: boolean;
 }) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.systemSettings.update({
       where: { id: 1 },
       data
@@ -61,8 +57,9 @@ export async function updateSystemSettings(data: {
 }
 
 export async function forceGenerateMonthlyCharges() {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     const now = nowInMexico();
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();

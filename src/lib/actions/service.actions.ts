@@ -2,16 +2,10 @@
 
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/auth';
-
-const checkAdmin = async () => {
-  const session = await auth();
-  if (session?.user?.role !== 'ADMIN') throw new Error('Acceso denegado: Se requiere rol de Administrador.');
-};
-
-
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
 export async function getServicesWithPrices() {
+  await assertAuthorized();
   return prisma.service.findMany({
     include: {
       prices: {
@@ -24,8 +18,9 @@ export async function getServicesWithPrices() {
 }
 
 export async function createService(name: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.create({
       data: { name: name.trim().toUpperCase() }
     });
@@ -37,8 +32,9 @@ export async function createService(name: string) {
 }
 
 export async function updateService(id: string, name: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.update({
       where: { id },
       data: { name: name.trim().toUpperCase() }
@@ -52,8 +48,9 @@ export async function updateService(id: string, name: string) {
 
 // marca un servicio para que nunca genere mora (ej. fisioterapia a domicilio)
 export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.update({
       where: { id },
       data: { exemptFromLateFee: exempt }
@@ -67,8 +64,9 @@ export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
 }
 
 export async function deleteService(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.delete({
       where: { id }
     });
@@ -89,8 +87,9 @@ export async function upsertServicePrice(data: {
   scheduleType: string;
   monthlyPrice: number;
 }) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     if (data.id) {
       await prisma.servicePrice.update({
         where: { id: data.id },
@@ -118,8 +117,9 @@ export async function upsertServicePrice(data: {
 }
 
 export async function deactivateServicePrice(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.servicePrice.update({
       where: { id },
       data: { isActive: false }
@@ -132,8 +132,9 @@ export async function deactivateServicePrice(id: string) {
 }
 
 export async function deleteServicePrice(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.servicePrice.delete({
       where: { id }
     });

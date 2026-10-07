@@ -4,6 +4,7 @@ import { auth } from '@/auth';
 import { LogoutButton } from '@/components/auth/LogoutButton';
 import { SidebarNav } from './SidebarNav';
 import { MobileNav } from './MobileNav';
+import { roleLabel } from '@/lib/roles';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -25,7 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <p className="text-sm font-semibold text-slate-900 truncate">{session?.user?.name || 'Usuario'}</p>
             <p className="text-xs text-slate-500 truncate">{session?.user?.email}</p>
             <div className="mt-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase tracking-wide">
-              {session?.user?.role}
+              {roleLabel(session?.user?.role)}
             </div>
           </div>
           <LogoutButton />

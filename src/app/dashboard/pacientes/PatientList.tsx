@@ -11,9 +11,10 @@ import { updatePatientStatus } from '@/lib/actions/patient.actions';
 type Props = {
   patients: any[];
   groupedServices: any;
+  canEdit: boolean;
 };
 
-export function PatientList({ patients, groupedServices }: Props) {
+export function PatientList({ patients, groupedServices, canEdit }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   const handleDelete = async (patient: any) => {
@@ -32,18 +33,20 @@ export function PatientList({ patients, groupedServices }: Props) {
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Directorio de Pacientes</h1>
           <p className="text-slate-500">Gestiona los datos de los pacientes inscritos.</p>
         </div>
-        <Dialog open={isOpen} onOpenChange={setIsOpen}>
-          <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Alta de Paciente</DialogTitle>
-            </DialogHeader>
-            <PatientForm 
-              groupedServices={groupedServices} 
-              onSuccess={() => setIsOpen(false)} 
-            />
-          </DialogContent>
-        </Dialog>
+        {canEdit && (
+          <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Alta de Paciente</DialogTitle>
+              </DialogHeader>
+              <PatientForm
+                groupedServices={groupedServices}
+                onSuccess={() => setIsOpen(false)}
+              />
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
@@ -65,9 +68,11 @@ export function PatientList({ patients, groupedServices }: Props) {
                 <TableCell>{patient.category}</TableCell>
                 <TableCell className="text-slate-600">{patient.serviceName} ({patient.frequency}x - {patient.scheduleType})</TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDelete(patient)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {canEdit && (
+                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDelete(patient)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

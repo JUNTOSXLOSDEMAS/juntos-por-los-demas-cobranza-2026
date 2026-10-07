@@ -4,8 +4,10 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { PrintButton } from './PrintButton';
 import { EditableConcept } from './EditableConcept';
+import { requirePageUser } from '@/lib/auth-guards';
 
 export default async function TicketPage({ params }: { params: Promise<{ id: string }> | { id: string } }) {
+  await requirePageUser();
   const resolvedParams = await params;
   const payment = await prisma.payment.findUnique({
     where: { id: resolvedParams.id },

@@ -9,6 +9,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogT
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UserPlus, Edit, UserX, UserCheck } from 'lucide-react';
 import { createUser, updateUser } from '@/lib/actions/user.actions';
+import { roleLabel } from '@/lib/roles';
+
+const ROLE_BADGE: Record<string, string> = {
+  ADMIN: 'bg-purple-100 text-purple-700',
+  STAFF: 'bg-blue-100 text-blue-700',
+  CONTABILIDAD: 'bg-amber-100 text-amber-700',
+};
 
 type User = {
   id: string;
@@ -38,7 +45,8 @@ export function UsersTab({ users }: { users: User[] }) {
 
   const handleToggleActive = async (user: User) => {
     if (confirm(`¿Seguro que deseas ${user.isActive ? 'desactivar' : 'activar'} a ${user.name}?`)) {
-      await updateUser(user.id, { isActive: !user.isActive });
+      const res = await updateUser(user.id, { isActive: !user.isActive });
+      if (!res.success) alert(res.error);
     }
   };
 
@@ -47,7 +55,11 @@ export function UsersTab({ users }: { users: User[] }) {
     setIsSubmitting(true);
 
     if (editingUser) {
-      const res = await updateUser(editingUser.id, formData);
+      const res = await updateUser(editingUser.id, {
+        name: formData.name,
+        role: formData.role,
+        password: formData.password || undefined
+      });
       if (res.success) setIsDialogOpen(false);
       else alert(res.error);
     } else {
@@ -93,8 +105,8 @@ export function UsersTab({ users }: { users: User[] }) {
                 <TableCell className="font-medium">{u.name}</TableCell>
                 <TableCell>{u.username}</TableCell>
                 <TableCell>
-                  <span className={`px-2 py-1 rounded text-xs font-semibold ${u.role === 'ADMIN' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-                    {u.role}
+                  <span className={`px-2 py-1 rounded text-xs font-semibold ${ROLE_BADGE[u.role] ?? 'bg-slate-100 text-slate-700'}`}>
+                    {roleLabel(u.role)}
                   </span>
                 </TableCell>
                 <TableCell>
@@ -138,6 +150,7 @@ export function UsersTab({ users }: { users: User[] }) {
                 <SelectTrigger><SelectValue/></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="STAFF">Staff (Caja/Recepción)</SelectItem>
+                  <SelectItem value="CONTABILIDAD">Contabilidad (solo lectura)</SelectItem>
                   <SelectItem value="ADMIN">Administrador (Todo)</SelectItem>
                 </SelectContent>
               </Select>
@@ -145,7 +158,9 @@ export function UsersTab({ users }: { users: User[] }) {
             <div className="space-y-2">
               <Label>{editingUser ? 'Nueva Contraseña (opcional)' : 'Contraseña'}</Label>
               <Input type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} placeholder="********" />
-              {editingUser && <p className="text-xs text-slate-500">Deja en blanco para mantener la actual.</p>}
+              <p className="text-xs text-slate-500">
+                Mínimo 10 caracteres.{editingUser && ' Deja en blanco para mantener la actual.'}
+              </p>
             </div>
             <DialogFooter className="pt-4">
               <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>Cancelar</Button>
