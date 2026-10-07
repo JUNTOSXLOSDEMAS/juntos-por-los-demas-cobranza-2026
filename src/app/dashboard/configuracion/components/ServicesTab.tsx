@@ -9,13 +9,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag, Archive } from 'lucide-react';
-import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption } from '@/lib/actions/service.actions';
+import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime } from '@/lib/actions/service.actions';
+import { packageLabel } from '@/lib/billing/packages';
 
 type ServicePrice = {
   id: string;
   frequency: number;
   scheduleType: string;
   monthlyPrice: number;
+  label: string | null;
   isActive: boolean;
 };
 
@@ -23,6 +25,7 @@ type Service = {
   id: string;
   name: string;
   exemptFromLateFee: boolean;
+  isOneTime: boolean;
   prices: ServicePrice[];
 };
 
@@ -34,7 +37,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const [isPriceOpen, setIsPriceOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [editingPrice, setEditingPrice] = useState<ServicePrice | null>(null);
-  const [priceForm, setPriceForm] = useState({ frequency: 1, scheduleType: scheduleTypes[0] || 'A', monthlyPrice: 0 });
+  const [priceForm, setPriceForm] = useState({ frequency: 1, scheduleType: scheduleTypes[0] || 'A', monthlyPrice: 0, label: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleAddService = async (e: React.FormEvent) => {
@@ -64,17 +67,26 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
     if (!res.success) alert(res.error);
   };
 
+  const handleToggleOneTime = async (srv: Service, isOneTime: boolean) => {
+    const message = isOneTime
+      ? `¿Marcar ${srv.name} como pago único? Ya no se le generará mensualidad a sus pacientes; se cobra por paquete en el alta o con "Vender paquete".`
+      : `¿Quitar el pago único a ${srv.name}? Sus pacientes activos volverán a recibir mensualidad cada mes.`;
+    if (!confirm(message)) return;
+    const res = await setServiceOneTime(srv.id, isOneTime);
+    if (!res.success) alert(res.error);
+  };
+
   const openNewPrice = (srv: Service) => {
     setSelectedService(srv);
     setEditingPrice(null);
-    setPriceForm({ frequency: 1, scheduleType: 'A', monthlyPrice: 0 });
+    setPriceForm({ frequency: 1, scheduleType: 'A', monthlyPrice: 0, label: '' });
     setIsPriceOpen(true);
   };
 
   const openEditPrice = (srv: Service, price: ServicePrice) => {
     setSelectedService(srv);
     setEditingPrice(price);
-    setPriceForm({ frequency: price.frequency, scheduleType: price.scheduleType, monthlyPrice: price.monthlyPrice });
+    setPriceForm({ frequency: price.frequency, scheduleType: price.scheduleType, monthlyPrice: price.monthlyPrice, label: price.label ?? '' });
     setIsPriceOpen(true);
   };
 
@@ -86,8 +98,10 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
       id: editingPrice?.id,
       serviceId: selectedService.id,
       frequency: priceForm.frequency,
-      scheduleType: priceForm.scheduleType,
+      // los paquetes de pago unico no usan horario
+      scheduleType: selectedService.isOneTime ? 'A' : priceForm.scheduleType,
       monthlyPrice: priceForm.monthlyPrice,
+      label: selectedService.isOneTime ? priceForm.label : null,
     });
     if (res.success) setIsPriceOpen(false);
     else alert(res.error);
@@ -136,6 +150,13 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                   />
                   Sin mora
                 </label>
+                <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Se cobra por paquete de sesiones; no genera mensualidad">
+                  <Checkbox
+                    checked={srv.isOneTime}
+                    onCheckedChange={(c) => handleToggleOneTime(srv, c as boolean)}
+                  />
+                  Pago único
+                </label>
                 <Button variant="outline" size="sm" onClick={() => openNewPrice(srv)}>
                   <Plus className="w-4 h-4 mr-1" /> Agregar Tarifa
                 </Button>
@@ -158,17 +179,17 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Frecuencia</TableHead>
-                      <TableHead>Horario</TableHead>
-                      <TableHead>Precio Mensual</TableHead>
+                      <TableHead>{srv.isOneTime ? 'Paquete' : 'Frecuencia'}</TableHead>
+                      <TableHead>{srv.isOneTime ? 'Sesiones' : 'Horario'}</TableHead>
+                      <TableHead>{srv.isOneTime ? 'Precio del Paquete' : 'Precio Mensual'}</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {srv.prices.map(p => (
                       <TableRow key={p.id}>
-                        <TableCell className="font-medium">{p.frequency}x por semana</TableCell>
-                        <TableCell>Horario {p.scheduleType}</TableCell>
+                        <TableCell className="font-medium">{srv.isOneTime ? packageLabel(p) : `${p.frequency}x por semana`}</TableCell>
+                        <TableCell>{srv.isOneTime ? `${p.frequency} sesión(es)` : `Horario ${p.scheduleType}`}</TableCell>
                         <TableCell>${p.monthlyPrice.toLocaleString()}</TableCell>
                         <TableCell className="text-right">
                           <Button variant="ghost" size="icon" onClick={() => openEditPrice(srv, p)}>
@@ -217,28 +238,41 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
             <DialogTitle>{editingPrice ? 'Editar Tarifa' : 'Nueva Tarifa'} - {selectedService?.name}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSavePrice} className="space-y-4 pt-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Frecuencia (veces x sem)</Label>
-                <Input type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+            {selectedService?.isOneTime ? (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2 col-span-2">
+                  <Label>Nombre del paquete</Label>
+                  <Input required value={priceForm.label} onChange={e => setPriceForm({...priceForm, label: e.target.value})} placeholder="Ej. Bloque 5 sesiones (convenio)" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Sesiones del paquete</Label>
+                  <Input type="number" min="1" max="100" step="1" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>Tipo de Horario</Label>
-                <Select 
-                  value={priceForm.scheduleType} 
-                  onValueChange={v => setPriceForm({...priceForm, scheduleType: (v || '') as string})}
-                >
-                  <SelectTrigger><SelectValue/></SelectTrigger>
-                  <SelectContent>
-                    {scheduleTypes.map(type => (
-                      <SelectItem key={type} value={type}>Horario {type}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Frecuencia (veces x sem)</Label>
+                  <Input type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Tipo de Horario</Label>
+                  <Select
+                    value={priceForm.scheduleType}
+                    onValueChange={v => setPriceForm({...priceForm, scheduleType: (v || '') as string})}
+                  >
+                    <SelectTrigger><SelectValue/></SelectTrigger>
+                    <SelectContent>
+                      {scheduleTypes.map(type => (
+                        <SelectItem key={type} value={type}>Horario {type}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
+            )}
             <div className="space-y-2">
-              <Label>Costo Mensual Base ($)</Label>
+              <Label>{selectedService?.isOneTime ? 'Precio del paquete ($)' : 'Costo Mensual Base ($)'}</Label>
               <Input type="number" min="0" step="0.01" required value={priceForm.monthlyPrice} onChange={e => setPriceForm({...priceForm, monthlyPrice: Number(e.target.value)})} />
             </div>
             <DialogFooter className="pt-4">

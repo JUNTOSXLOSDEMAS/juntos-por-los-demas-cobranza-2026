@@ -3,7 +3,8 @@ import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CobrarButton } from './CobrarButton';
-import { ExtraChargeModal } from './ExtraChargeModal';
+import { ExtraChargeModal, type PackageOption } from './ExtraChargeModal';
+import { formatModality, packageLabel } from '@/lib/billing/packages';
 import { RevisarBajasButton } from './RevisarBajasButton';
 import { EditPatientModal } from './EditPatientModal';
 import { requirePageUser } from '@/lib/auth-guards';
@@ -49,7 +50,18 @@ export default async function CobranzaPage() {
     acc[sName].push(curr);
     return acc;
   }, {} as Record<string, typeof servicePrices>);
-  
+
+  // paquetes de pago unico que se pueden vender desde Cargo Extra
+  const packages: PackageOption[] = servicePrices
+    .filter(sp => sp.service.isOneTime)
+    .map(sp => ({
+      id: sp.id,
+      serviceName: sp.service.name,
+      label: packageLabel(sp),
+      frequency: sp.frequency,
+      price: sp.monthlyPrice
+    }));
+
   const suspendablePatients = rawSuspendable.map((p: Awaited<ReturnType<typeof getPatientsForSuspension>>[number]) => ({
     id: p.id,
     folio: p.folio,
@@ -71,7 +83,7 @@ export default async function CobranzaPage() {
               <TableHead>Folio</TableHead>
               <TableHead>Nombre del Paciente</TableHead>
               <TableHead>Servicio</TableHead>
-              <TableHead>Frecuencia / Horario</TableHead>
+              <TableHead>Modalidad</TableHead>
               <TableHead>Estado de Pago</TableHead>
               <TableHead className="text-right">Acciones</TableHead>
             </TableRow>
@@ -82,7 +94,7 @@ export default async function CobranzaPage() {
                 <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
                 <TableCell className="font-medium">{patient.fullName}</TableCell>
                 <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
-                <TableCell className="text-slate-600">{patient.frequency}x - {patient.scheduleType}</TableCell>
+                <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
                 <TableCell>
                   <PaymentStatusBadge 
                     status={patient.status} 
@@ -102,7 +114,7 @@ export default async function CobranzaPage() {
                     canVoidPayments={isAdmin}
                     quarterlyDiscountPct={quarterlyDiscountPct}
                   />
-                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
+                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} packages={packages} />}
                   {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
                 </TableCell>
               </TableRow>

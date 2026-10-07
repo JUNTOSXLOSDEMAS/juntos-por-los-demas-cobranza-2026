@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Users, Trash2, Plus } from 'lucide-react';
 import { PatientForm } from './PatientForm';
 import { updatePatientStatus } from '@/lib/actions/patient.actions';
+import { formatModality } from '@/lib/billing/packages';
 
 type Props = {
   patients: any[];
@@ -66,7 +67,7 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
                 <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
                 <TableCell className="font-medium">{patient.fullName}</TableCell>
                 <TableCell>{patient.category}</TableCell>
-                <TableCell className="text-slate-600">{patient.serviceName} ({patient.frequency}x - {patient.scheduleType})</TableCell>
+                <TableCell className="text-slate-600">{patient.serviceName} ({formatModality(patient)})</TableCell>
                 <TableCell className="text-right">
                   {canEdit && (
                     <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDelete(patient)}>

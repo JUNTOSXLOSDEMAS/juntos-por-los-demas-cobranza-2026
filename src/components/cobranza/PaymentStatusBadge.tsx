@@ -26,6 +26,7 @@ export function PaymentStatusBadge({ status, hasPendingTransfer, hasLateFee, isS
     purple: { bg: 'bg-purple-500 hover:bg-purple-600 text-white', text: 'Pagado (4ta Sem)' },
     orange: { bg: 'bg-orange-500 hover:bg-orange-600 text-white', text: 'Atraso (>4 Semanas)' },
     red: { bg: 'bg-red-500 hover:bg-red-600 text-white', text: 'Atraso (Mes Actual)' },
+    oneTime: { bg: 'bg-teal-500 hover:bg-teal-600 text-white', text: 'Al Corriente (Pago Único)' },
     gray: { bg: 'bg-slate-400 hover:bg-slate-500 text-white', text: 'Sin Registro / Al Corriente' }
   };
 

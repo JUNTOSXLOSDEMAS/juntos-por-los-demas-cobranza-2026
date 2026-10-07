@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { getBusinessDays } from '../../src/lib/utils/financial-rules';
+import { buildPackageConcept, packageTotal } from '../../src/lib/billing/packages';
 
 // Genera los datos de prueba (pacientes ficticios con cargos y pagos) sin tocar la base.
 // Cada lote lleva su propio prefijo en el id para poder quitarlo sin afectar a los demas.
@@ -13,7 +14,8 @@ export type MockCatalog = {
     id: string;
     name: string;
     exemptFromLateFee: boolean;
-    prices: { frequency: number; scheduleType: string; monthlyPrice: number }[];
+    isOneTime: boolean;
+    prices: { frequency: number; scheduleType: string; monthlyPrice: number; label: string | null }[];
   }[];
   holidays: Date[];
   daysBeforeLateFee: number;
@@ -84,21 +86,25 @@ export function createMockBuilder(
       suspensionReason?: string;
       createdAt?: Date;
       updatedAt?: Date;
+      quantity?: number;
     } = {}
   ) => {
     const { service, price } = priceOf(serviceName, frequency, scheduleType);
     const id = `${idPrefix}p-${pad(n)}`;
     const agreedPrice = Math.round(price.monthlyPrice * (opts.priceFactor ?? 1));
     const createdAt = opts.createdAt ?? at(shift(-3).year, shift(-3).month, 5);
+    const status = opts.status ?? 'ACTIVE';
     data.patients.push({
       id,
       folio: `${folioPrefix}-${String(n).padStart(3, '0')}`,
       fullName,
-      status: opts.status ?? 'ACTIVE',
+      status,
       suspensionReason: opts.suspensionReason ?? null,
       notes: 'MOCK: paciente de prueba',
       createdAt,
       updatedAt: opts.updatedAt ?? createdAt,
+      // la fecha de baja se toma igual que la app: el momento en que dejo de estar activo
+      deactivatedAt: status === 'ACTIVE' ? null : opts.updatedAt ?? createdAt,
     });
     data.patientServices.push({
       id: `${idPrefix}ps-${pad(n)}`,
@@ -107,9 +113,10 @@ export function createMockBuilder(
       frequency: price.frequency,
       scheduleType: price.scheduleType,
       agreedPrice,
+      quantity: opts.quantity ?? 1,
       startDate: createdAt,
     });
-    return { id, n, agreedPrice, exempt: service.exemptFromLateFee };
+    return { id, n, agreedPrice, exempt: service.exemptFromLateFee, isOneTime: service.isOneTime, serviceName: service.name, price };
   };
 
   type P = ReturnType<typeof addPatient>;
@@ -165,6 +172,23 @@ export function createMockBuilder(
     });
     return { id, base, lateFee: 0 };
   };
+
+  // cargo de un paquete de pago unico, con el mismo concepto y monto que arma la app
+  const addPackage = (p: P, quantity: number, status: 'PENDING' | 'PAID', date: Date = now): PayCharge =>
+    addConcept(
+      p,
+      buildPackageConcept(p.serviceName, p.price, quantity),
+      packageTotal(p.agreedPrice, quantity),
+      date,
+      status,
+      { year: date.getFullYear(), month: date.getMonth() + 1 },
+      date
+    );
+
+  // nombre del servicio a domicilio antes y despues del bloque 2 de prisma/sql/002
+  const domicilioName = catalog.services.some(s => s.name === 'FISIOTERAPIA A DOMICILIO')
+    ? 'FISIOTERAPIA A DOMICILIO'
+    : 'DOMICILIO';
 
   // pago con la misma formula que registerPayment: final = base + mora - trimestral - descuento
   const addPayment = (
@@ -230,8 +254,10 @@ export function createMockBuilder(
     addPatient,
     addMonthly,
     addConcept,
+    addPackage,
     addPayment,
     addPaidMonth,
+    domicilioName,
   };
 }
 
@@ -241,7 +267,7 @@ export type MockPatient = ReturnType<MockBuilder['addPatient']>;
 // ---------- Lote 1: un caso de cada tipo ----------
 export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: string): MockData {
   const b = createMockBuilder(now, catalog, recordedBy, { idPrefix: MOCK_PREFIX, folioPrefix: 'MOCK' });
-  const { data, year, month, shift, at, dueOf, lateFeeOf, dayOfWeek, addPatient, addMonthly, addConcept, addPayment } = b;
+  const { data, year, month, shift, at, dueOf, lateFeeOf, dayOfWeek, addPatient, addMonthly, addConcept, addPackage, addPayment, domicilioName } = b;
 
   const prev = shift(-1);
   const prev2 = shift(-2);
@@ -285,10 +311,15 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
   addMonthly(p8, prev, 'PENDING');
   addMonthly(p8, current, 'PENDING');
 
-  // 009 domicilio: servicio exento de mora aunque este vencido
-  const p9 = addPatient(9, 'Elena Patricia Domínguez León', 'DOMICILIO', 1, 'A');
-  addMonthly(p9, prev, 'PENDING');
-  addMonthly(p9, current, 'PENDING');
+  // 009 fisioterapia a domicilio: pago unico de 3 sesiones pendiente (sin mora ni mensualidad);
+  // con el catalogo anterior al bloque 2 sigue siendo mensual y exento de mora
+  const p9 = addPatient(9, 'Elena Patricia Domínguez León', domicilioName, 1, 'A', { quantity: 3 });
+  if (p9.isOneTime) {
+    addPackage(p9, 3, 'PENDING', new Date(now.getTime() - 2 * 24 * 3600 * 1000));
+  } else {
+    addMonthly(p9, prev, 'PENDING');
+    addMonthly(p9, current, 'PENDING');
+  }
 
   // 010 descuento de direccion: precio pactado menor a la lista, exento de mora
   const p10 = addPatient(10, 'Andrés Gael Castillo Rojas', 'CONOCIENDO MI CABALLO', 2, 'A', { priceFactor: 0.8 });
@@ -348,6 +379,13 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
     { quarterly: true, custom: 200, customReason: 'Convenio con dirección' }
   );
   addMonthly(p17, current, 'PENDING');
+
+  // 018 fisioterapia por bloque: alta de este mes con el paquete pagado (solo si ya existe el servicio)
+  if (catalog.services.some(s => s.name === 'FISIOTERAPIA' && s.isOneTime)) {
+    const altaDate = at(year, month, dayOfWeek(1));
+    const p18 = addPatient(18, 'Mariana Itzel Bautista Reyes', 'FISIOTERAPIA', 5, 'A', { createdAt: altaDate });
+    addPayment(p18, altaDate, 'CARD', [addPackage(p18, 1, 'PAID', altaDate)]);
+  }
 
   // cobros de valoracion sueltos (reporte de valoraciones), sin paciente
   const valuations: [string, string, number, 'CASH' | 'CARD' | 'TRANSFER', number][] = [

@@ -10,7 +10,7 @@ export async function getServicesWithPrices() {
     include: {
       prices: {
         where: { isActive: true },
-        orderBy: [{ frequency: 'asc' }, { scheduleType: 'asc' }]
+        orderBy: [{ frequency: 'asc' }, { scheduleType: 'asc' }, { monthlyPrice: 'desc' }]
       }
     },
     orderBy: { name: 'asc' }
@@ -63,6 +63,24 @@ export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
   }
 }
 
+// pago unico: se cobra por paquete en el alta o al vender, y el cron no le genera mensualidad
+export async function setServiceOneTime(id: string, isOneTime: boolean) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+  try {
+    await prisma.service.update({
+      where: { id },
+      data: { isOneTime: Boolean(isOneTime) }
+    });
+    revalidatePath('/dashboard/configuracion');
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Error al actualizar el servicio.' };
+  }
+}
+
 export async function deleteService(id: string) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
@@ -86,9 +104,20 @@ export async function upsertServicePrice(data: {
   frequency: number;
   scheduleType: string;
   monthlyPrice: number;
+  label?: string | null;
 }) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
+
+  // en mensuales es veces por semana; en pago unico son las sesiones del paquete
+  if (!Number.isInteger(data.frequency) || data.frequency < 1 || data.frequency > 100) {
+    return { success: false, error: 'La frecuencia o el número de sesiones no es válido.' };
+  }
+  if (!Number.isFinite(data.monthlyPrice) || data.monthlyPrice < 0) {
+    return { success: false, error: 'El precio no es válido.' };
+  }
+  const label = data.label?.trim() || null;
+
   try {
     if (data.id) {
       await prisma.servicePrice.update({
@@ -97,6 +126,7 @@ export async function upsertServicePrice(data: {
           frequency: data.frequency,
           scheduleType: data.scheduleType,
           monthlyPrice: data.monthlyPrice,
+          label,
         }
       });
     } else {
@@ -106,6 +136,7 @@ export async function upsertServicePrice(data: {
           frequency: data.frequency,
           scheduleType: data.scheduleType,
           monthlyPrice: data.monthlyPrice,
+          label,
         }
       });
     }

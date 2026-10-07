@@ -36,7 +36,12 @@ export function getBusinessDays(targetDate: Date, holidays: Date[] = [], limitDa
  * y sin esto el mes cambia horas antes de tiempo.
  */
 export function nowInMexico(): Date {
-  return new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+  return toMexicoTime(new Date());
+}
+
+// misma conversion para una fecha guardada (ej. la de un pago), para comparar dia y mes en hora local
+export function toMexicoTime(date: Date): Date {
+  return new Date(date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
 }
 
 type LateFeeService = {
