@@ -176,6 +176,10 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
 
+    const nextStatus = data.status ?? current.status;
+    const reason = validateReason(nextStatus, data.suspensionReason);
+    if (!reason.ok) return { success: false, error: reason.error };
+
     // editar no genera cargos; el servicio se reemplaza junto con los datos en una sola transaccion
     await prisma.$transaction([
       prisma.patient.update({
@@ -183,7 +187,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
         data: {
           folio: data.folio || undefined,
           fullName,
-          ...statusChange(current, data.status ?? current.status, data.suspensionReason)
+          ...statusChange(current, nextStatus, reason.reason)
         }
       }),
       prisma.patientService.deleteMany({ where: { patientId } }),
@@ -212,27 +216,38 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   }
 }
 
+const MAX_REASON_LENGTH = 200;
+
+// toda baja lleva motivo (lo agrupa el reporte de bajas); un paciente activo no guarda motivo
+function validateReason(status: PatientStatus, reason: string | null | undefined) {
+  if (status === 'ACTIVE') return { ok: true as const, reason: null };
+  const clean = typeof reason === 'string' ? reason.trim() : '';
+  if (!clean) return { ok: false as const, error: 'Selecciona el motivo de la baja.' };
+  if (clean.length > MAX_REASON_LENGTH) {
+    return { ok: false as const, error: `El motivo no puede pasar de ${MAX_REASON_LENGTH} caracteres.` };
+  }
+  return { ok: true as const, reason: clean };
+}
+
 // fecha y motivo de baja segun la transicion: la fecha se fija al dejar de estar activo y se
 // conserva entre suspendido y baja definitiva; al reactivar se limpian fecha y motivo
 function statusChange(
   current: { status: PatientStatus; deactivatedAt: Date | null },
   nextStatus: PatientStatus,
-  reason: string | null | undefined
+  reason: string | null
 ) {
   if (nextStatus === 'ACTIVE') {
     return { status: nextStatus, deactivatedAt: null, suspensionReason: null };
   }
   const deactivatedAt = current.status === 'ACTIVE' || !current.deactivatedAt ? new Date() : current.deactivatedAt;
-  return {
-    status: nextStatus,
-    deactivatedAt,
-    ...(reason !== undefined ? { suspensionReason: reason } : {})
-  };
+  return { status: nextStatus, deactivatedAt, suspensionReason: reason };
 }
 
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  const validReason = validateReason(status, reason);
+  if (!validReason.ok) return { success: false, error: validReason.error };
   try {
     const current = await prisma.patient.findUnique({
       where: { id: patientId },
@@ -241,7 +256,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
     await prisma.patient.update({
       where: { id: patientId },
-      data: statusChange(current, status, reason)
+      data: statusChange(current, status, validReason.reason)
     });
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
@@ -398,16 +413,18 @@ export async function getPatientsForSuspension() {
   return patients;
 }
 
-export async function suspendPatients(patientIds: string[], reason: string = 'SUSPENSION AUTOMATICA') {
+export async function suspendPatients(patientIds: string[], reason: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  const validReason = validateReason('SUSPENDED', reason);
+  if (!validReason.ok) return { success: false, error: validReason.error };
   try {
     // solo pacientes activos: asi la fecha de baja de quien ya estaba dado de baja no se mueve
     await prisma.patient.updateMany({
       where: { id: { in: patientIds }, status: 'ACTIVE' },
       data: {
         status: 'SUSPENDED',
-        suspensionReason: reason,
+        suspensionReason: validReason.reason,
         deactivatedAt: new Date()
       }
     });

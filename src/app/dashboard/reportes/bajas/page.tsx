@@ -72,7 +72,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
           detail="Suma de las mensualidades de quienes se dieron de baja"
           tone="red"
         />
-        <StatCard label="Deuda pendiente de las bajas" value={formatMXN(totalDebt)} tone="slate" />
+        <StatCard label="Deuda pendiente de las bajas" value={formatMXN(totalDebt)} detail="Cargos pendientes, sin mora" tone="slate" />
       </div>
 
       {churn.length > 0 && (
@@ -113,7 +113,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
               <TableHead>Fecha de Baja</TableHead>
               <TableHead>Motivo</TableHead>
               <TableHead className="text-right">Monto mensual</TableHead>
-              <TableHead className="text-right">Deuda pendiente</TableHead>
+              <TableHead className="text-right">Deuda (sin mora)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

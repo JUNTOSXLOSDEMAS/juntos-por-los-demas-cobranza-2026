@@ -6,6 +6,9 @@
 --   BLOQUE 1 antes de desplegar el codigo nuevo (el codigo actual sigue funcionando).
 --   BLOQUE 2 justo despues del despliegue. Si se corre antes, el codigo viejo trataria
 --   los servicios de pago unico como mensuales y el cron les generaria mensualidad.
+--   Despues del despliegue, volver a correr el BLOQUE 1: le pone fecha a las bajas que se
+--   hayan dado con el codigo viejo entre ambos pasos. Esta consulta debe dar 0:
+--   SELECT count(*) FROM "Patient" WHERE status <> 'ACTIVE' AND "deactivatedAt" IS NULL;
 --
 -- Revision previa (solo lectura). Debe regresar solo DOMICILIO; si aparece otro
 -- servicio con FISIO en el nombre, revisarlo antes de correr el bloque 2.
