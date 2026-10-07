@@ -37,21 +37,8 @@ async function main() {
 }
   });
 
-  // 2. Usuarios
-  await prisma.user.createMany({
-    data: [
-  {
-    "id": "cmshvu7l90000yqy1vgfjpcw5",
-    "name": "Dirección Juntos Por Los Demás",
-    "username": "direccion",
-    "passwordHash": "$2b$10$b9P2j3vA1u7/FcblmIEqmuLC62NE6EljHF4GZ2lUDmugLlED7m6pu",
-    "role": "ADMIN",
-    "isActive": true,
-    "createdAt": "2026-08-06T19:01:58.125Z"
-  }
-],
-    skipDuplicates: true
-  });
+  // 2. Usuarios: no se siembran. El administrador se crea con
+  // `npx tsx prisma/create-admin.ts` para no dejar contrasenas en el repo.
 
   // 3. Servicios
   await prisma.service.createMany({
