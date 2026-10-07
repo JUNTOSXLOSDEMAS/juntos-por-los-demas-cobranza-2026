@@ -40,4 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# archivos locales que no van al repo
+Cronograma.xlsx
+
 
