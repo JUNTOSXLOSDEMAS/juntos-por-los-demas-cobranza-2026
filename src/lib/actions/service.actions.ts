@@ -3,6 +3,7 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { isValidPrice } from '@/lib/billing/packages';
 
 export async function getServicesWithPrices() {
   await assertAuthorized();
@@ -113,7 +114,7 @@ export async function upsertServicePrice(data: {
   if (!Number.isInteger(data.frequency) || data.frequency < 1 || data.frequency > 100) {
     return { success: false, error: 'La frecuencia o el número de sesiones no es válido.' };
   }
-  if (!Number.isFinite(data.monthlyPrice) || data.monthlyPrice < 0) {
+  if (!isValidPrice(data.monthlyPrice)) {
     return { success: false, error: 'El precio no es válido.' };
   }
   const label = data.label?.trim() || null;

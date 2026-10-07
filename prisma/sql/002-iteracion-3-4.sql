@@ -11,6 +11,14 @@
 -- servicio con FISIO en el nombre, revisarlo antes de correr el bloque 2.
 -- SELECT id, name, "exemptFromLateFee" FROM "Service"
 -- WHERE name ILIKE '%FISIO%' OR id = 'cmrtujuo6002tdwkd7l91f1b1';
+--
+-- Pacientes activos de DOMICILIO: con el bloque 2 dejan de recibir mensualidad y su
+-- precio pactado pasa a ser precio por sesion. Revisar con coordinacion como se les cobra
+-- (p. ej. "Vender paquete" desde Cargo Extra) antes de correr el bloque 2.
+-- SELECT p.folio, p."fullName", ps."agreedPrice", ps.frequency
+-- FROM "Patient" p JOIN "PatientService" ps ON ps."patientId" = p.id
+-- WHERE ps."serviceId" = 'cmrtujuo6002tdwkd7l91f1b1' AND p.status = 'ACTIVE'
+-- ORDER BY p."fullName";
 
 
 -- ===== BLOQUE 1: columnas nuevas =====

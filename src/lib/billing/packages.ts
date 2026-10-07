@@ -3,6 +3,13 @@
 
 export const MAX_PACKAGE_QUANTITY = 50;
 
+// tope para cualquier precio capturado; evita totales infinitos o absurdos por error o manipulacion
+export const MAX_PRICE = 1_000_000;
+
+export function isValidPrice(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_PRICE;
+}
+
 type PackagePrice = { frequency: number; label?: string | null };
 
 export function roundMoney(amount: number): number {

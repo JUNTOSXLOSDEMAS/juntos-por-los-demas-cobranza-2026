@@ -119,8 +119,13 @@ export async function registerPayment(data: RegisterPaymentInput) {
 
     const finalAmountPaid = Math.max(totalBaseAmount + totalLateFee - quarterlyDiscount - customDiscount, 0);
 
-    // si lo que vio quien cobra no coincide (ej. un cargo vencio mientras tanto), no se cobra
-    if (Math.abs(finalAmountPaid - data.finalAmountPaid) > 0.01) {
+    // si lo que vio quien cobra no coincide (ej. un cargo vencio mientras tanto), no se cobra;
+    // un NaN haria pasar la comparacion, por eso se exige numero finito en ambos lados
+    if (
+      !Number.isFinite(finalAmountPaid) ||
+      !Number.isFinite(data.finalAmountPaid) ||
+      Math.abs(finalAmountPaid - data.finalAmountPaid) > 0.01
+    ) {
       return { success: false, error: 'El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo.' };
     }
 

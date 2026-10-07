@@ -5,7 +5,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
-import { buildPackageConcept, isValidQuantity, MAX_PACKAGE_QUANTITY, packageTotal, roundMoney } from '@/lib/billing/packages';
+import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 type PatientInput = {
   folio?: string;
@@ -46,7 +46,7 @@ async function resolveServicePrice(data: PatientInput) {
   let agreedPrice = price.monthlyPrice;
   if (data.customPrice !== undefined && data.customPrice !== null) {
     const custom = Number(data.customPrice);
-    if (!Number.isFinite(custom) || custom < 0) {
+    if (!isValidPrice(custom)) {
       return { ok: false as const, error: 'El precio especial no es válido.' };
     }
     agreedPrice = roundMoney(custom);
@@ -425,8 +425,8 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
   // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
   const cleanConcept = typeof concept === 'string' ? concept.trim() : '';
   if (!cleanConcept) return { success: false, error: 'Escribe el concepto del cargo.' };
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-    return { success: false, error: 'El monto debe ser mayor a cero.' };
+  if (!isValidPrice(amount) || amount <= 0) {
+    return { success: false, error: `El monto debe ser mayor a cero y menor a $${MAX_PRICE.toLocaleString('es-MX')}.` };
   }
 
   try {
