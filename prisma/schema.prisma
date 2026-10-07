@@ -24,6 +24,7 @@ model Service {
   id          String         @id @default(cuid())
   name        String         @unique // por ejemplo la equinoterapia
   exemptFromLateFee Boolean    @default(false) // servicios que nunca cobran mora, ej. domicilio
+  isOneTime   Boolean        @default(false) // pago unico por paquete; el cron no genera mensualidad
   prices      ServicePrice[]
   patients    PatientService[]
 }
@@ -33,9 +34,10 @@ model ServicePrice {
   id             String   @id @default(cuid())
   serviceId      String
   service        Service  @relation(fields: [serviceId], references: [id])
-  frequency      Int      // cuantas veces a la semana viene
+  frequency      Int      // veces por semana; en pago unico, sesiones del paquete
   scheduleType   String   // tipo de horario a b o c
-  monthlyPrice   Float    // lo que cuesta al mes
+  monthlyPrice   Float    // lo que cuesta al mes; en pago unico, el precio del paquete
+  label          String?  // nombre del paquete en pago unico, ej. "Bloque 5 sesiones (convenio)"
   effectiveDate  DateTime @default(now()) // guarda el historial para que no se pierda
   isActive       Boolean  @default(true) // apaga los precios viejos
 }
@@ -57,6 +59,7 @@ model Patient {
   charges          Charge[]        // los cargos a pagar
   notes            String?         // notas random
   suspensionReason String?         // por que se dio de baja
+  deactivatedAt    DateTime?       // cuando dejo de estar activo; null si esta activo
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 }
@@ -116,7 +119,8 @@ model PatientService {
   service        Service      @relation(fields: [serviceId], references: [id])
   frequency      Int          // cuantas veces
   scheduleType   String       // que horario es
-  agreedPrice    Float        // precio acordado
+  agreedPrice    Float        // precio acordado; en pago unico, el precio de un paquete
+  quantity       Int          @default(1) // paquetes comprados en el alta (pago unico)
   startDate      DateTime     @default(now())
 }
 
