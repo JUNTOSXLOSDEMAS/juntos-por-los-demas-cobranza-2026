@@ -44,6 +44,23 @@ export function toMexicoTime(date: Date): Date {
   return new Date(date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
 }
 
+// Ciudad de Mexico es UTC-6 todo el año desde 2022 (sin horario de verano)
+const MEXICO_OFFSET_MS = 6 * 3600 * 1000;
+
+// inicio y fin (exclusivo) de un mes calendario de Mexico, como instantes para consultar la BD
+export function mexicoMonthRange(year: number, month: number): { start: Date; end: Date } {
+  return {
+    start: new Date(Date.UTC(year, month - 1, 1) + MEXICO_OFFSET_MS),
+    end: new Date(Date.UTC(year, month, 1) + MEXICO_OFFSET_MS),
+  };
+}
+
+// mes calendario de Mexico al que pertenece un instante guardado en la BD
+export function mexicoYearMonth(date: Date): { year: number; month: number } {
+  const local = new Date(date.getTime() - MEXICO_OFFSET_MS);
+  return { year: local.getUTCFullYear(), month: local.getUTCMonth() + 1 };
+}
+
 type LateFeeService = {
   serviceId: string;
   frequency: number;

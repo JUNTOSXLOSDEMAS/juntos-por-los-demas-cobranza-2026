@@ -1,0 +1,38 @@
+import { MONTH_NAMES } from '@/lib/utils/format';
+
+type Props = {
+  year: number;
+  years: number[];
+  month?: number; // sin mes, solo se elige el año
+};
+
+const selectClass = 'h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700';
+
+// formulario GET sin JavaScript: cambia ?m= y ?y= en la URL
+export function MonthYearPicker({ year, years, month }: Props) {
+  return (
+    <form method="get" className="flex flex-wrap items-end gap-2">
+      {month !== undefined && (
+        <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+          Mes
+          <select name="m" defaultValue={month} className={selectClass}>
+            {MONTH_NAMES.map((name, i) => (
+              <option key={name} value={i + 1}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+        Año
+        <select name="y" defaultValue={year} className={selectClass}>
+          {years.map(y => (
+            <option key={y} value={y}>{y}</option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="h-9 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Ver
+      </button>
+    </form>
+  );
+}

@@ -5,6 +5,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { CobrarButton } from './CobrarButton';
 import { ExtraChargeModal, type PackageOption } from './ExtraChargeModal';
 import { formatModality, packageLabel } from '@/lib/billing/packages';
+import { getChurnForMonth, shiftMonth } from '@/lib/reports/churn';
+import { currentMexicoMonth } from '@/lib/reports/params';
+import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { StatCard } from '@/components/reports/StatCard';
 import { RevisarBajasButton } from './RevisarBajasButton';
 import { EditPatientModal } from './EditPatientModal';
 import { requirePageUser } from '@/lib/auth-guards';
@@ -31,14 +35,18 @@ export default async function CobranzaPage() {
     }
   ] as unknown as Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
   const demoServicePrices = [{ id: 'demo-price-1', serviceId: 'demo-service-1', frequency: 2, scheduleType: 'A', monthlyPrice: 1800, isActive: true, effectiveDate: new Date(), service: { id: 'demo-service-1', name: 'Equinoterapia' } }] as unknown as Awaited<ReturnType<typeof getServicePrices>>;
-  const [patients, rawSuspendable, servicePrices, settings] = isDemoMode
-    ? [demoPatients, [], demoServicePrices, null]
+  // bajas del mes calendario anterior: lo que se deja de cobrar cada mes por ellas
+  const previousMonth = shiftMonth(currentMexicoMonth(), -1);
+  const [patients, rawSuspendable, servicePrices, settings, previousChurn] = isDemoMode
+    ? [demoPatients, [], demoServicePrices, null, []]
     : await Promise.all([
         getPatientsWithPaymentStatus(),
         getPatientsForSuspension(),
         getServicePrices(),
-        getSystemSettings()
+        getSystemSettings(),
+        getChurnForMonth(previousMonth)
       ]);
+  const previousChurnLoss = previousChurn.reduce((acc, r) => acc + r.monthlyLoss, 0);
   const role = user?.role;
   const canEdit = isDemoMode || canWrite(role);
   const isAdmin = role === 'ADMIN';
@@ -75,6 +83,19 @@ export default async function CobranzaPage() {
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Control de Cobranza</h1>
         {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} />}
       </div>
+
+      {!isDemoMode && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <StatCard
+            label={`Ingreso mensual que se deja de percibir por bajas de ${monthLabel(previousMonth.year, previousMonth.month)}`}
+            value={formatMXN(previousChurnLoss)}
+            detail={`${previousChurn.length} ${previousChurn.length === 1 ? 'baja' : 'bajas'}`}
+            tone="orange"
+            href={`/dashboard/reportes/comercial?y=${previousMonth.year}&m=${previousMonth.month}`}
+            hrefLabel="Ver Reporte Área Comercial"
+          />
+        </div>
+      )}
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
         <Table className="min-w-[900px] whitespace-nowrap">

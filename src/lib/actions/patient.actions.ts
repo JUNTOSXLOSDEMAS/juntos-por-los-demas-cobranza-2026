@@ -170,6 +170,12 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     if (!resolved.ok) return { success: false, error: resolved.error };
     const { price, quantity, agreedPrice } = resolved;
 
+    const current = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { status: true, deactivatedAt: true }
+    });
+    if (!current) return { success: false, error: 'Paciente no encontrado.' };
+
     // editar no genera cargos; el servicio se reemplaza junto con los datos en una sola transaccion
     await prisma.$transaction([
       prisma.patient.update({
@@ -177,8 +183,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
         data: {
           folio: data.folio || undefined,
           fullName,
-          status: data.status,
-          suspensionReason: data.suspensionReason
+          ...statusChange(current, data.status ?? current.status, data.suspensionReason)
         }
       }),
       prisma.patientService.deleteMany({ where: { patientId } }),
@@ -207,13 +212,36 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   }
 }
 
+// fecha y motivo de baja segun la transicion: la fecha se fija al dejar de estar activo y se
+// conserva entre suspendido y baja definitiva; al reactivar se limpian fecha y motivo
+function statusChange(
+  current: { status: PatientStatus; deactivatedAt: Date | null },
+  nextStatus: PatientStatus,
+  reason: string | null | undefined
+) {
+  if (nextStatus === 'ACTIVE') {
+    return { status: nextStatus, deactivatedAt: null, suspensionReason: null };
+  }
+  const deactivatedAt = current.status === 'ACTIVE' || !current.deactivatedAt ? new Date() : current.deactivatedAt;
+  return {
+    status: nextStatus,
+    deactivatedAt,
+    ...(reason !== undefined ? { suspensionReason: reason } : {})
+  };
+}
+
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   try {
+    const current = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { status: true, deactivatedAt: true }
+    });
+    if (!current) return { success: false, error: 'Paciente no encontrado.' };
     await prisma.patient.update({
       where: { id: patientId },
-      data: { status, suspensionReason: reason }
+      data: statusChange(current, status, reason)
     });
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
@@ -374,11 +402,13 @@ export async function suspendPatients(patientIds: string[], reason: string = 'SU
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   try {
+    // solo pacientes activos: asi la fecha de baja de quien ya estaba dado de baja no se mueve
     await prisma.patient.updateMany({
-      where: { id: { in: patientIds } },
-      data: { 
-        status: 'SUSPENDED', 
-        suspensionReason: reason 
+      where: { id: { in: patientIds }, status: 'ACTIVE' },
+      data: {
+        status: 'SUSPENDED',
+        suspensionReason: reason,
+        deactivatedAt: new Date()
       }
     });
     revalidatePath('/dashboard/cobranza');

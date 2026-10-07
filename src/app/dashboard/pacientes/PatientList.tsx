@@ -2,12 +2,16 @@
 
 import { useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Users, Trash2, Plus } from 'lucide-react';
 import { PatientForm } from './PatientForm';
 import { updatePatientStatus } from '@/lib/actions/patient.actions';
 import { formatModality } from '@/lib/billing/packages';
+import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 
 type Props = {
   patients: any[];
@@ -17,12 +21,31 @@ type Props = {
 
 export function PatientList({ patients, groupedServices, canEdit }: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
+  const [reasonOption, setReasonOption] = useState('');
+  const [reasonOther, setReasonOther] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleDelete = async (patient: any) => {
-    if (confirm(`¿Estás seguro de que deseas dar de baja definitiva a ${patient.fullName}?`)) {
-      const res = await updatePatientStatus(patient.id, 'INACTIVE', 'Baja solicitada manualmente');
-      if (!res.success) alert(res.error || 'Ocurrió un error al dar de baja.');
+  const openBaja = (patient: { id: string; fullName: string }) => {
+    setBajaPatient(patient);
+    setReasonOption('');
+    setReasonOther('');
+  };
+
+  // la baja definitiva pide motivo para que el reporte de bajas pueda agruparlo
+  const handleBaja = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bajaPatient) return;
+    const reason = joinReason(reasonOption, reasonOther);
+    if (!reason) {
+      alert('Selecciona el motivo de la baja');
+      return;
     }
+    setIsSaving(true);
+    const res = await updatePatientStatus(bajaPatient.id, 'INACTIVE', reason);
+    setIsSaving(false);
+    if (res.success) setBajaPatient(null);
+    else alert(res.error || 'Ocurrió un error al dar de baja.');
   };
 
   const activePatients = patients.filter(p => p.status !== 'INACTIVE');
@@ -70,7 +93,7 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
                 <TableCell className="text-slate-600">{patient.serviceName} ({formatModality(patient)})</TableCell>
                 <TableCell className="text-right">
                   {canEdit && (
-                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDelete(patient)}>
+                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" onClick={() => openBaja(patient)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   )}
@@ -90,6 +113,39 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
           </TableBody>
         </Table>
       </div>
+
+      <Dialog open={!!bajaPatient} onOpenChange={(open) => { if (!open) setBajaPatient(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Baja definitiva</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleBaja} className="space-y-4 pt-2">
+            <p className="text-sm text-slate-600">
+              ¿Dar de baja definitiva a <span className="font-semibold">{bajaPatient?.fullName}</span>? Ya no se le generarán cargos.
+            </p>
+            <div className="space-y-2">
+              <Label>Motivo de la baja</Label>
+              <Select value={reasonOption} onValueChange={(v) => setReasonOption((v as string) || '')}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+                <SelectContent>
+                  {SUSPENSION_REASONS.map(r => (
+                    <SelectItem key={r} value={r}>{r}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {reasonOption === OTHER_REASON && (
+                <Input value={reasonOther} onChange={(e) => setReasonOther(e.target.value)} placeholder="Escribe el motivo" />
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setBajaPatient(null)}>Cancelar</Button>
+              <Button type="submit" variant="destructive" disabled={isSaving}>
+                {isSaving ? 'Guardando...' : 'Dar de baja'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -23,3 +23,11 @@ export function splitReason(saved?: string | null): { option: string; otherText:
 export function joinReason(option: string, otherText: string): string {
   return option === OTHER_REASON ? otherText.trim() : option;
 }
+
+export const NO_REASON = 'Sin motivo';
+
+// agrupa un motivo guardado para los reportes: el texto libre cuenta como "Otro"
+export function normalizeReason(saved?: string | null): string {
+  if (!saved?.trim()) return NO_REASON;
+  return SUSPENSION_REASONS.includes(saved) ? saved : OTHER_REASON;
+}
