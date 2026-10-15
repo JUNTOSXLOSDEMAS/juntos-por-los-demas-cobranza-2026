@@ -42,5 +42,6 @@ next-env.d.ts
 
 # archivos locales que no van al repo
 Cronograma.xlsx
+REVERTIR-DATOS-MOCK.md
 
 

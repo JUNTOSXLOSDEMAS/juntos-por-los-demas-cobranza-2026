@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { suspendPatients } from '@/lib/actions/patient.actions';
+import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 
 type SuspendablePatient = {
   id: string;
@@ -21,7 +24,9 @@ type Props = {
 
 export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [reason, setReason] = useState('');
+  const [reasonOption, setReasonOption] = useState('');
+  const [reasonOther, setReasonOther] = useState('');
+  const reason = joinReason(reasonOption, reasonOther);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleToggle = (id: string, checked: boolean) => {
@@ -42,8 +47,8 @@ export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
 
   const handleSubmit = async () => {
     if (selectedIds.length === 0) return;
-    if (!reason.trim()) {
-      alert('Por favor ingresa un motivo para la baja');
+    if (!reason) {
+      alert('Por favor selecciona un motivo para la baja');
       return;
     }
     setIsSubmitting(true);
@@ -104,13 +109,21 @@ export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
 
         <div className="py-2 px-4 space-y-2">
           <label className="text-sm font-medium">Motivo de la baja (Aplica para todos los seleccionados)</label>
-          <input 
-            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-            placeholder="Ej. Salió del país, Problemas de salud..."
-            value={reason}
-            onChange={e => setReason(e.target.value)}
-            required
-          />
+          <Select value={reasonOption} onValueChange={(v) => setReasonOption((v as string) || '')}>
+            <SelectTrigger><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+            <SelectContent>
+              {SUSPENSION_REASONS.map(r => (
+                <SelectItem key={r} value={r}>{r}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {reasonOption === OTHER_REASON && (
+            <Input
+              placeholder="Escribe el motivo"
+              value={reasonOther}
+              onChange={e => setReasonOther(e.target.value)}
+            />
+          )}
         </div>
 
         <DialogFooter>
@@ -118,7 +131,7 @@ export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
           <Button 
             variant="destructive" 
             onClick={handleSubmit} 
-            disabled={selectedIds.length === 0 || isSubmitting || !reason.trim()}
+            disabled={selectedIds.length === 0 || isSubmitting || !reason}
           >
             {isSubmitting ? 'Suspendiendo...' : `Suspender (${selectedIds.length})`}
           </Button>

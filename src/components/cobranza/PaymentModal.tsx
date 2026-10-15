@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { registerPayment } from '@/lib/actions/payment.actions';
 import { cancelCharge } from '@/lib/actions/patient.actions';
 import { PaymentMethod, Charge } from '@prisma/client';
-import { Trash2 } from 'lucide-react';
+import { Trash2, BadgePercent } from 'lucide-react';
 
 type PendingCharge = Charge & { calculatedLateFee: number };
 
@@ -21,6 +21,9 @@ type Props = {
   patientName: string;
   pendingCharges: PendingCharge[];
   recordedBy: string;
+  canWaiveLateFee?: boolean; // solo admin puede perdonar la mora
+  quarterlyDiscountPct?: number;
+  initialSelectedIds?: string[]; // cargos que abren ya marcados (ej. la compra de sesiones recien generada)
 };
 
 export function PaymentModal({ 
@@ -29,9 +32,12 @@ export function PaymentModal({
   patientId, 
   patientName, 
   pendingCharges,
-  recordedBy
+  recordedBy,
+  canWaiveLateFee = false,
+  quarterlyDiscountPct = 0.10,
+  initialSelectedIds = []
 }: Props) {
-  const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>([]);
+  const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>(initialSelectedIds);
   const [customConcepts, setCustomConcepts] = useState<Record<string, string>>({});
   const [customDiscount, setCustomDiscount] = useState<number | ''>('');
   const [customDiscountReason, setCustomDiscountReason] = useState('');
@@ -39,6 +45,11 @@ export function PaymentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successPaymentId, setSuccessPaymentId] = useState<string | null>(null);
   const [cancellingChargeId, setCancellingChargeId] = useState<string | null>(null);
+  const [waivedChargeIds, setWaivedChargeIds] = useState<string[]>([]);
+
+  const toggleWaive = (id: string) => {
+    setWaivedChargeIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
 
   const handleToggleCharge = (id: string, checked: boolean) => {
     if (checked) {
@@ -55,13 +66,15 @@ export function PaymentModal({
   // Cálculos dinámicos
   const selectedCharges = pendingCharges.filter(c => selectedChargeIds.includes(c.id));
   const totalBaseAmount = selectedCharges.reduce((acc, c) => acc + c.baseAmount, 0);
-  const totalLateFee = selectedCharges.reduce((acc, c) => acc + c.calculatedLateFee, 0);
+  const isWaived = (c: PendingCharge) => canWaiveLateFee && waivedChargeIds.includes(c.id);
+  const totalLateFee = selectedCharges.reduce((acc, c) => acc + (isWaived(c) ? 0 : c.calculatedLateFee), 0);
+  const totalWaived = selectedCharges.reduce((acc, c) => acc + (isWaived(c) ? c.calculatedLateFee : 0), 0);
   
   // Descuento trimestral automático: Solo cuenta los cargos regulares (sin concepto)
   const regularCharges = selectedCharges.filter(c => !c.concept);
   const isQuarterly = regularCharges.length >= 3;
   const regularBaseAmount = regularCharges.reduce((acc, c) => acc + c.baseAmount, 0);
-  const quarterlyDiscountAmount = isQuarterly ? regularBaseAmount * 0.10 : 0;
+  const quarterlyDiscountAmount = isQuarterly ? regularBaseAmount * quarterlyDiscountPct : 0;
   
   const discountValue = Number(customDiscount) || 0;
   const finalAmount = totalBaseAmount + totalLateFee - quarterlyDiscountAmount - discountValue;
@@ -94,7 +107,8 @@ export function PaymentModal({
       finalAmountPaid: Math.max(finalAmount, 0),
       paymentMethod,
       recordedBy,
-      customConcepts: customConceptsArray
+      customConcepts: customConceptsArray,
+      waivedLateFeeChargeIds: selectedCharges.filter(isWaived).map(c => c.id)
     });
 
     setIsSubmitting(false);
@@ -103,6 +117,7 @@ export function PaymentModal({
       setSelectedChargeIds([]);
       setCustomConcepts({});
       setCustomDiscount('');
+      setWaivedChargeIds([]);
     } else {
       alert(res.error || 'Ocurrió un error');
     }
@@ -173,12 +188,26 @@ export function PaymentModal({
                         onCheckedChange={(checked) => handleToggleCharge(c.id, checked as boolean)}
                       />
                       <label htmlFor={`charge-${c.id}`} className="text-sm flex-1 cursor-pointer">
-                        Mes {c.periodMonth}/{c.periodYear} 
+                        {c.concept ? `${c.concept} (${c.periodMonth}/${c.periodYear})` : `Mes ${c.periodMonth}/${c.periodYear}`}
                         <span className="ml-2 font-semibold">${c.baseAmount}</span>
                         {c.calculatedLateFee > 0 && (
-                          <span className="ml-2 text-xs text-orange-600">(+${c.calculatedLateFee} mora)</span>
+                          <span className={`ml-2 text-xs ${isWaived(c) ? 'text-slate-400 line-through' : 'text-orange-600'}`}>(+${c.calculatedLateFee} mora)</span>
                         )}
                       </label>
+                      {canWaiveLateFee && c.calculatedLateFee > 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className={`px-2 ${isWaived(c) ? 'text-green-600 bg-green-50' : 'text-slate-400 hover:text-slate-600'}`}
+                          onClick={() => toggleWaive(c.id)}
+                          title={isWaived(c) ? 'Volver a cobrar la mora' : 'Perdonar la mora'}
+                          aria-label={isWaived(c) ? 'Volver a cobrar la mora' : 'Perdonar la mora'}
+                          aria-pressed={isWaived(c)}
+                        >
+                          <BadgePercent className="w-4 h-4" />
+                        </Button>
+                      )}
                       {c.concept !== null && (
                         <Button
                           type="button"
@@ -243,7 +272,7 @@ export function PaymentModal({
           )}
 
           <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Método</Label>
+            <Label className="text-right">Método de pago</Label>
             <div className="col-span-3">
               <Select 
                 value={paymentMethod} 
@@ -255,7 +284,7 @@ export function PaymentModal({
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar método" />
+                  <SelectValue placeholder="Seleccionar método de pago" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="CASH">Efectivo</SelectItem>
@@ -277,9 +306,15 @@ export function PaymentModal({
                 <span>+${totalLateFee.toFixed(2)}</span>
               </div>
             )}
+            {totalWaived > 0 && (
+              <div className="flex justify-between text-slate-500">
+                <span>Mora perdonada:</span>
+                <span>-${totalWaived.toFixed(2)}</span>
+              </div>
+            )}
             {isQuarterly && (
               <div className="flex justify-between text-green-600">
-                <span>Descuento Trimestral (-10%):</span>
+                <span>Descuento Trimestral (-{Math.round(quarterlyDiscountPct * 100)}%):</span>
                 <span>-${quarterlyDiscountAmount.toFixed(2)}</span>
               </div>
             )}

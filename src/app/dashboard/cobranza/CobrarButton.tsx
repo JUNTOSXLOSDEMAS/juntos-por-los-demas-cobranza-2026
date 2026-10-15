@@ -19,9 +19,13 @@ type Props = {
   patient: PatientData;
   disabled?: boolean;
   recordedBy: string;
+  canCharge?: boolean;
+  canWaiveLateFee?: boolean;
+  canVoidPayments?: boolean;
+  quarterlyDiscountPct?: number;
 };
 
-export function CobrarButton({ patient, disabled, recordedBy }: Props) {
+export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiveLateFee, canVoidPayments, quarterlyDiscountPct }: Props) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
@@ -36,16 +40,18 @@ export function CobrarButton({ patient, disabled, recordedBy }: Props) {
       >
         <History className="w-4 h-4" />
       </Button>
-      <Button 
-        variant="default" 
-        size="sm" 
-        disabled={disabled || patient.pendingCharges.length === 0}
-        onClick={() => setIsModalOpen(true)}
-        className="shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all duration-200 active:scale-95 font-semibold"
-      >
-        Cobrar
-      </Button>
-      {isModalOpen && (
+      {canCharge && (
+        <Button
+          variant="default"
+          size="sm"
+          disabled={disabled || patient.pendingCharges.length === 0}
+          onClick={() => setIsModalOpen(true)}
+          className="shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all duration-200 active:scale-95 font-semibold"
+        >
+          Cobrar
+        </Button>
+      )}
+      {canCharge && isModalOpen && (
         <PaymentModal 
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
@@ -53,6 +59,8 @@ export function CobrarButton({ patient, disabled, recordedBy }: Props) {
           patientName={patient.fullName}
           pendingCharges={patient.pendingCharges}
           recordedBy={recordedBy}
+          canWaiveLateFee={canWaiveLateFee}
+          quarterlyDiscountPct={quarterlyDiscountPct}
         />
       )}
       {isHistoryOpen && (
@@ -61,6 +69,7 @@ export function CobrarButton({ patient, disabled, recordedBy }: Props) {
           onClose={() => setIsHistoryOpen(false)}
           patientId={patient.id}
           patientName={patient.fullName}
+          canVoid={canVoidPayments}
         />
       )}
     </div>

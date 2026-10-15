@@ -2,21 +2,16 @@
 
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/auth';
-
-const checkAdmin = async () => {
-  const session = await auth();
-  if (session?.user?.role !== 'ADMIN') throw new Error('Acceso denegado: Se requiere rol de Administrador.');
-};
-
-
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { isValidPrice } from '@/lib/billing/packages';
 
 export async function getServicesWithPrices() {
+  await assertAuthorized();
   return prisma.service.findMany({
     include: {
       prices: {
         where: { isActive: true },
-        orderBy: [{ frequency: 'asc' }, { scheduleType: 'asc' }]
+        orderBy: [{ frequency: 'asc' }, { scheduleType: 'asc' }, { monthlyPrice: 'desc' }]
       }
     },
     orderBy: { name: 'asc' }
@@ -24,8 +19,9 @@ export async function getServicesWithPrices() {
 }
 
 export async function createService(name: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.create({
       data: { name: name.trim().toUpperCase() }
     });
@@ -37,8 +33,9 @@ export async function createService(name: string) {
 }
 
 export async function updateService(id: string, name: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.service.update({
       where: { id },
       data: { name: name.trim().toUpperCase() }
@@ -50,9 +47,45 @@ export async function updateService(id: string, name: string) {
   }
 }
 
-export async function deleteService(id: string) {
+// marca un servicio para que nunca genere mora (ej. fisioterapia a domicilio)
+export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
+    await prisma.service.update({
+      where: { id },
+      data: { exemptFromLateFee: exempt }
+    });
+    revalidatePath('/dashboard/configuracion');
+    revalidatePath('/dashboard/cobranza');
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+// pago unico: se cobra por paquete en el alta o al vender, y el cron no le genera mensualidad
+export async function setServiceOneTime(id: string, isOneTime: boolean) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+  try {
+    await prisma.service.update({
+      where: { id },
+      data: { isOneTime: Boolean(isOneTime) }
+    });
+    revalidatePath('/dashboard/configuracion');
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Error al actualizar el servicio.' };
+  }
+}
+
+export async function deleteService(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+  try {
     await prisma.service.delete({
       where: { id }
     });
@@ -72,9 +105,21 @@ export async function upsertServicePrice(data: {
   frequency: number;
   scheduleType: string;
   monthlyPrice: number;
+  label?: string | null;
 }) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+
+  // en mensuales es veces por semana; en pago unico son las sesiones del paquete
+  if (!Number.isInteger(data.frequency) || data.frequency < 1 || data.frequency > 100) {
+    return { success: false, error: 'La frecuencia o el número de sesiones no es válido.' };
+  }
+  if (!isValidPrice(data.monthlyPrice)) {
+    return { success: false, error: 'El precio no es válido.' };
+  }
+  const label = data.label?.trim() || null;
+
   try {
-    await checkAdmin();
     if (data.id) {
       await prisma.servicePrice.update({
         where: { id: data.id },
@@ -82,6 +127,7 @@ export async function upsertServicePrice(data: {
           frequency: data.frequency,
           scheduleType: data.scheduleType,
           monthlyPrice: data.monthlyPrice,
+          label,
         }
       });
     } else {
@@ -91,6 +137,7 @@ export async function upsertServicePrice(data: {
           frequency: data.frequency,
           scheduleType: data.scheduleType,
           monthlyPrice: data.monthlyPrice,
+          label,
         }
       });
     }
@@ -102,8 +149,9 @@ export async function upsertServicePrice(data: {
 }
 
 export async function deactivateServicePrice(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.servicePrice.update({
       where: { id },
       data: { isActive: false }
@@ -116,8 +164,9 @@ export async function deactivateServicePrice(id: string) {
 }
 
 export async function deleteServicePrice(id: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await checkAdmin();
     await prisma.servicePrice.delete({
       where: { id }
     });

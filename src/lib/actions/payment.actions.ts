@@ -1,9 +1,11 @@
 "use server";
 
-import { PaymentMethod } from '@prisma/client';
+import { PaymentMethod, PaymentStatus } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/auth';
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
+import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
 
 
 type RegisterPaymentInput = {
@@ -21,19 +23,27 @@ type RegisterPaymentInput = {
   quickPaymentName?: string;
   quickPaymentNotes?: string;
   customConcepts?: { chargeId: string, concept: string }[];
+  waivedLateFeeChargeIds?: string[]; // cargos a los que un admin les perdona la mora
 };
 
 export async function registerPayment(data: RegisterPaymentInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+  const currentUser = access.user;
+
   try {
     // si es un cobro rapido sin paciente registrado
     if (data.isQuickPayment) {
+      if (!Number.isFinite(data.totalBaseAmount) || data.totalBaseAmount <= 0) {
+        return { success: false, error: 'El monto debe ser mayor a cero.' };
+      }
       const receiptNumber = `N${Math.floor(10000 + Math.random() * 90000)}`;
       const newPayment = await prisma.payment.create({
         data: {
           totalBaseAmount: data.totalBaseAmount,
           finalAmountPaid: data.totalBaseAmount,
           paymentMethod: data.paymentMethod,
-          recordedBy: (await auth())?.user?.name || 'Sistema',
+          recordedBy: currentUser.name,
           isQuickPayment: true,
           quickPaymentName: data.quickPaymentName,
           quickPaymentNotes: data.quickPaymentNotes,
@@ -50,9 +60,74 @@ export async function registerPayment(data: RegisterPaymentInput) {
     if (!data.patientId || !data.chargeIds || data.chargeIds.length === 0) {
       return { success: false, error: 'Datos incompletos para procesar el pago' };
     }
+    const patientId = data.patientId;
+    const chargeIds = data.chargeIds;
 
-    if (data.finalAmountPaid < 0 || isNaN(data.finalAmountPaid)) {
-      return { success: false, error: 'El monto de pago es inválido.' };
+    const waivedIds = data.waivedLateFeeChargeIds ?? [];
+    if (waivedIds.length > 0 && currentUser.role !== 'ADMIN') {
+      return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
+    }
+
+    const customDiscount = Number(data.customDiscount ?? 0);
+    if (!Number.isFinite(customDiscount) || customDiscount < 0) {
+      return { success: false, error: 'El descuento es inválido.' };
+    }
+
+    // los montos se recalculan aqui; no se confia en lo que manda el navegador
+    const [patient, servicePrices, settings, charges] = await Promise.all([
+      prisma.patient.findUnique({
+        where: { id: patientId },
+        include: { services: { include: { service: true } } }
+      }),
+      prisma.servicePrice.findMany(),
+      prisma.systemSettings.findFirst(),
+      prisma.charge.findMany({
+        where: { id: { in: chargeIds }, patientId, status: 'PENDING' }
+      })
+    ]);
+
+    if (!patient) {
+      return { success: false, error: 'Paciente no encontrado.' };
+    }
+    if (charges.length !== chargeIds.length) {
+      return { success: false, error: 'Alguno de los cargos ya fue pagado. Recarga la página.' };
+    }
+
+    const now = new Date();
+    const lateFeePercentage = settings?.lateFeePercentage || 0.10;
+    const isExempt = isPatientLateFeeExempt(patient.services, servicePrices, settings?.exemptDiscountedFromLateFees !== false);
+
+    const lines = charges.map(charge => {
+      const fee = computeLateFee(charge, now, lateFeePercentage, isExempt);
+      const waived = waivedIds.includes(charge.id) ? fee : 0;
+      return { charge, lateFee: fee - waived, waived };
+    });
+
+    const totalBaseAmount = lines.reduce((acc, l) => acc + l.charge.baseAmount, 0);
+    const totalLateFee = lines.reduce((acc, l) => acc + l.lateFee, 0);
+    const lateFeeWaived = lines.reduce((acc, l) => acc + l.waived, 0);
+
+    // descuento trimestral: 3 o mas mensualidades (sin concepto) en el mismo pago
+    const regularCharges = charges.filter(c => c.concept === null);
+    const quarterlyPct = settings?.quarterlyDiscount ?? 0.10;
+    const quarterlyDiscount = regularCharges.length >= 3
+      ? regularCharges.reduce((acc, c) => acc + c.baseAmount, 0) * quarterlyPct
+      : 0;
+
+    if (customDiscount > totalBaseAmount + totalLateFee - quarterlyDiscount + 0.01) {
+      return { success: false, error: 'El descuento no puede ser mayor al total a cobrar.' };
+    }
+
+    const finalAmountPaid = Math.max(totalBaseAmount + totalLateFee - quarterlyDiscount - customDiscount, 0);
+
+    // si lo que vio quien cobra no coincide (ej. un cargo vencio mientras tanto), no se cobra;
+    // un NaN haria pasar la comparacion, por eso se exige numero finito en ambos lados
+    if (
+      !Number.isFinite(finalAmountPaid) ||
+      !Number.isFinite(data.finalAmountPaid) ||
+      Math.abs(finalAmountPaid - data.finalAmountPaid) > 0.01
+    ) {
+      return { success: false, error: 'El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo.' };
     }
 
     // Lógica para obtener el número de recibo consecutivo
@@ -79,44 +154,41 @@ export async function registerPayment(data: RegisterPaymentInput) {
       // paso 1: guardar el pago
       const payment = await tx.payment.create({
         data: {
-          patientId: data.patientId,
-          totalBaseAmount: data.totalBaseAmount,
-          totalLateFee: data.totalLateFee || 0,
-          quarterlyDiscount: data.quarterlyDiscount || 0,
-          customDiscount: data.customDiscount || 0,
+          patientId,
+          totalBaseAmount,
+          totalLateFee,
+          quarterlyDiscount,
+          customDiscount,
           customDiscountReason: data.customDiscountReason,
-          finalAmountPaid: data.finalAmountPaid,
+          lateFeeWaived,
+          finalAmountPaid,
           paymentMethod: data.paymentMethod,
-          recordedBy: (await auth())?.user?.name || 'Sistema',
+          recordedBy: currentUser.name,
           receiptNumber,
           status: data.paymentMethod === 'TRANSFER' ? 'PENDING' : 'COMPLETED',
         }
       });
 
       // paso 2: enlazar los cargos y actualizarlos
-      for (const chargeId of data.chargeIds!) {
-        // Verificamos que no se cobre doble si presionan el botón varias veces
+      for (const { charge, lateFee } of lines) {
+        // Verificamos que no se cobre doble si presionan el botón varias veces;
+        // se guarda la mora aplicada para que el ticket la muestre
         const updateResult = await tx.charge.updateMany({
-          where: { id: chargeId, status: 'PENDING' },
-          data: { status: 'PAID' }
+          where: { id: charge.id, status: 'PENDING' },
+          data: { status: 'PAID', lateFee }
         });
 
         if (updateResult.count === 0) {
           throw new Error('El cargo ya fue pagado en otra sesión. Transacción abortada para prevenir cobro doble.');
         }
 
-        // sacamos la info del cargo de la base
-        const charge = await tx.charge.findUniqueOrThrow({
-          where: { id: chargeId }
-        });
-
-        const customConcept = data.customConcepts?.find(c => c.chargeId === chargeId)?.concept;
+        const customConcept = data.customConcepts?.find(c => c.chargeId === charge.id)?.concept;
 
         await tx.paymentCharge.create({
           data: {
             paymentId: payment.id,
             chargeId: charge.id,
-            amountAllocated: charge.baseAmount + charge.lateFee,
+            amountAllocated: charge.baseAmount + lateFee,
             ticketConcept: customConcept || null
           }
         });
@@ -126,6 +198,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
     });
 
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/reportes');
     
     return { success: true, payment: newPayment };
@@ -136,6 +209,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
 }
 
 export async function getPendingTransfers() {
+  await assertAuthorized();
   const patientTransfers = await prisma.payment.findMany({
     where: { status: 'PENDING', paymentMethod: 'TRANSFER' },
     include: { 
@@ -159,18 +233,62 @@ export async function getPendingTransfers() {
   };
 }
 
+// cancela el pago solo si sigue en uno de los estados esperados y regresa sus cargos a pendiente.
+// Si el pago habia comprado sesiones que ya se usaron, no se cancela: el saldo quedaria negativo.
+async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStatus[]): Promise<'ok' | 'stale' | 'sessions-used'> {
+  return prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id: paymentId }, select: { patientId: true } });
+    // el mismo bloqueo que usan las sesiones: un uso en curso no puede leer el saldo a medio cancelar
+    if (payment?.patientId) await lockPatient(tx, payment.patientId);
+
+    const updated = await tx.payment.updateMany({
+      where: { id: paymentId, status: { in: fromStatuses } },
+      data: { status: 'CANCELLED' }
+    });
+    if (updated.count === 0) return 'stale';
+
+    const allocations = await tx.paymentCharge.findMany({
+      where: { paymentId },
+      select: { chargeId: true }
+    });
+    const chargeIds = allocations.map(a => a.chargeId);
+    if (chargeIds.length > 0) {
+      // la mora se vuelve a calcular cuando se cobre de nuevo
+      await tx.charge.updateMany({
+        where: { id: { in: chargeIds }, status: 'PAID' },
+        data: { status: 'PENDING', lateFee: 0 }
+      });
+    }
+
+    if (payment?.patientId && (await availableSessions(tx, payment.patientId)) < 0) {
+      throw new SessionsUsedError();
+    }
+    return 'ok';
+  }).catch((error) => {
+    if (error instanceof SessionsUsedError) return 'sessions-used' as const;
+    throw error;
+  });
+}
+
+class SessionsUsedError extends Error {}
+
+const SESSIONS_USED_MESSAGE = 'Este pago compró sesiones que ya se usaron. No se puede anular sin dejar el saldo negativo.';
+
 export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    if (type === 'PATIENT') {
-      await prisma.payment.update({
-        where: { id: paymentId },
-        data: { status: 'COMPLETED' }
-      });
-    } else {
-      await prisma.sponsorPayment.update({
-        where: { id: paymentId },
-        data: { status: 'COMPLETED' }
-      });
+    const result = type === 'PATIENT'
+      ? await prisma.payment.updateMany({
+          where: { id: paymentId, status: 'PENDING' },
+          data: { status: 'COMPLETED' }
+        })
+      : await prisma.sponsorPayment.updateMany({
+          where: { id: paymentId, status: 'PENDING' },
+          data: { status: 'COMPLETED' }
+        });
+    if (result.count === 0) {
+      return { success: false, error: 'Esta transferencia ya fue procesada.' };
     }
     revalidatePath('/dashboard/conciliacion');
     return { success: true };
@@ -180,41 +298,62 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
 }
 
 export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
+    let rejected: boolean;
     if (type === 'PATIENT') {
-      await prisma.$transaction(async (tx) => {
-        const payment = await tx.payment.update({
-          where: { id: paymentId },
-          data: { status: 'CANCELLED' },
-          include: { chargeAllocations: true }
-        });
-
-        const chargeIds = payment.chargeAllocations.map(ca => ca.chargeId);
-        
-        if (chargeIds.length > 0) {
-          await tx.charge.updateMany({
-            where: { id: { in: chargeIds } },
-            data: { status: 'PENDING' }
-          });
-        }
-      });
+      const outcome = await cancelPatientPayment(paymentId, ['PENDING']);
+      if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
+      rejected = outcome === 'ok';
     } else {
-      await prisma.sponsorPayment.update({
-        where: { id: paymentId },
+      const result = await prisma.sponsorPayment.updateMany({
+        where: { id: paymentId, status: 'PENDING' },
         data: { status: 'CANCELLED' }
       });
+      rejected = result.count > 0;
+    }
+    if (!rejected) {
+      return { success: false, error: 'Esta transferencia ya fue procesada.' };
     }
     revalidatePath('/dashboard/conciliacion');
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch (error) {
     return { success: false, error: 'Error al rechazar la transferencia' };
   }
 }
 
-export async function registerExpense(concept: string, amount: number, notes: string, recordedBy: string) {
+// anular un pago ya registrado solo lo puede hacer un administrador
+export async function voidPayment(paymentId: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+  try {
+    const outcome = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING']);
+    if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
+    if (outcome !== 'ok') {
+      return { success: false, error: 'Este pago ya estaba anulado.' };
+    }
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
+    revalidatePath('/dashboard/conciliacion');
+    revalidatePath('/dashboard/reportes');
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: 'Error al anular el pago' };
+  }
+}
+
+export async function registerExpense(concept: string, amount: number, notes: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+  if (!concept?.trim() || !Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: 'Escribe el concepto y un monto mayor a cero.' };
+  }
   try {
     await prisma.expense.create({
-      data: { concept, amount, notes, recordedBy }
+      data: { concept, amount, notes, recordedBy: access.user.name }
     });
     revalidatePath('/dashboard/caja-rapida');
     revalidatePath('/dashboard/reportes');
@@ -225,6 +364,8 @@ export async function registerExpense(concept: string, amount: number, notes: st
 }
 
 export async function cancelExpense(expenseId: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
     await prisma.expense.delete({
       where: { id: expenseId }
@@ -238,6 +379,7 @@ export async function cancelExpense(expenseId: string) {
 }
 
 export async function getPaymentsForBilling() {
+  await assertAuthorized();
   return prisma.sponsorPayment.findMany({
     where: { 
       OR: [
@@ -253,6 +395,7 @@ export async function getPaymentsForBilling() {
 }
 
 export async function getPatientRecentPayments(patientId: string) {
+  await assertAuthorized();
   return prisma.payment.findMany({
     where: { patientId, status: { in: ['COMPLETED', 'PENDING'] } },
     include: {

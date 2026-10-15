@@ -1,0 +1,207 @@
+"use server";
+
+import prisma from '@/lib/prisma';
+import { revalidatePath } from 'next/cache';
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { availableSessions, lockPatient, ONE_TIME_SERVICE_INCLUDE } from '@/lib/billing/session-balance';
+import { nowInMexico } from '@/lib/utils/financial-rules';
+import { buildPackageConcept, isValidQuantity, MAX_PACKAGE_QUANTITY, packageTotal } from '@/lib/billing/packages';
+import { isValidAdjustment, MAX_SESSION_ADJUSTMENT, MAX_SESSION_NOTE_LENGTH, type SessionBalance } from '@/lib/billing/sessions';
+
+function refreshViews() {
+  revalidatePath('/dashboard/pacientes');
+  revalidatePath('/dashboard/cobranza');
+}
+
+function cleanNote(note: unknown) {
+  const clean = typeof note === 'string' ? note.trim() : '';
+  if (clean.length > MAX_SESSION_NOTE_LENGTH) {
+    return { ok: false as const, error: `La nota no puede pasar de ${MAX_SESSION_NOTE_LENGTH} caracteres.` };
+  }
+  return { ok: true as const, note: clean || null };
+}
+
+export async function getSessionBalances(): Promise<Record<string, SessionBalance>> {
+  await assertAuthorized();
+  const movements = await prisma.sessionMovement.findMany({
+    select: {
+      patientId: true,
+      sessions: true,
+      charge: { select: { status: true, paymentAllocations: { select: { payment: { select: { status: true } } } } } }
+    }
+  });
+
+  const balances: Record<string, SessionBalance> = {};
+  for (const m of movements) {
+    const balance = (balances[m.patientId] ??= { available: 0, pending: 0 });
+    if (!m.charge) balance.available += m.sessions;
+    else if (m.charge.status === 'PAID') {
+      // pagado en caja pero con transferencia sin aprobar: aun no se puede usar
+      const confirmed = m.charge.paymentAllocations.some(a => a.payment.status === 'COMPLETED');
+      if (confirmed) balance.available += m.sessions;
+      else balance.pending += m.sessions;
+    } else if (m.charge.status === 'PENDING') balance.pending += m.sessions;
+  }
+  return balances;
+}
+
+export async function getSessionHistory(patientId: string) {
+  await assertAuthorized();
+  const movements = await prisma.sessionMovement.findMany({
+    where: { patientId },
+    include: { charge: { select: { status: true, concept: true, baseAmount: true } } },
+    orderBy: { createdAt: 'desc' },
+    take: 30
+  });
+  return movements.map(m => ({
+    id: m.id,
+    type: m.type,
+    sessions: m.sessions,
+    notes: m.notes,
+    recordedBy: m.recordedBy,
+    createdAt: m.createdAt,
+    chargeStatus: m.charge?.status ?? null,
+    chargeConcept: m.charge?.concept ?? null
+  }));
+}
+
+// compra de sesiones: el precio sale del paciente en la base de datos, no del navegador.
+// Crea el cargo y el movimiento juntos; las sesiones se suman al saldo cuando el cargo se paga.
+export async function buySessions(patientId: string, quantity: number) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false as const, error: access.error };
+
+  if (!isValidQuantity(quantity)) {
+    return { success: false as const, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
+  }
+
+  try {
+    const patient = await prisma.patient.findUnique({
+      where: { id: patientId },
+      include: { services: ONE_TIME_SERVICE_INCLUDE }
+    });
+    if (!patient) return { success: false as const, error: 'Paciente no encontrado.' };
+    if (patient.status !== 'ACTIVE') {
+      return { success: false as const, error: 'Solo se pueden comprar sesiones para pacientes activos.' };
+    }
+    const enrolled = patient.services[0];
+    if (!enrolled) {
+      return { success: false as const, error: 'Este paciente no tiene un servicio por sesiones.' };
+    }
+
+    const mxNow = nowInMexico();
+    const sessions = enrolled.frequency * quantity;
+    const charge = await prisma.$transaction(async (tx) => {
+      const created = await tx.charge.create({
+        data: {
+          patientId,
+          periodMonth: mxNow.getMonth() + 1,
+          periodYear: mxNow.getFullYear(),
+          concept: buildPackageConcept(enrolled.service.name, { frequency: enrolled.frequency }, quantity),
+          baseAmount: packageTotal(enrolled.agreedPrice, quantity),
+          dueDate: new Date(),
+          status: 'PENDING'
+        }
+      });
+      await tx.sessionMovement.create({
+        data: {
+          patientId,
+          type: 'PURCHASE',
+          sessions,
+          chargeId: created.id,
+          recordedBy: access.user.name
+        }
+      });
+      return created;
+    });
+
+    refreshViews();
+    return { success: true as const, charge };
+  } catch (error) {
+    console.error('Error comprando sesiones:', error);
+    return { success: false as const, error: 'Error al generar el cargo de las sesiones.' };
+  }
+}
+
+// resta una sesion tomada; nunca deja el saldo por debajo de cero
+export async function registerSessionUse(patientId: string, notes?: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false as const, error: access.error };
+
+  const note = cleanNote(notes);
+  if (!note.ok) return { success: false as const, error: note.error };
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockPatient(tx, patientId);
+      const patient = await tx.patient.findUnique({
+        where: { id: patientId },
+        select: { status: true, services: { where: { service: { isOneTime: true } }, select: { id: true }, take: 1 } }
+      });
+      if (!patient) return { ok: false as const, error: 'Paciente no encontrado.' };
+      if (patient.status !== 'ACTIVE') return { ok: false as const, error: 'El paciente no está activo.' };
+      if (patient.services.length === 0) {
+        return { ok: false as const, error: 'Este paciente no tiene un servicio por sesiones.' };
+      }
+
+      const available = await availableSessions(tx, patientId);
+      if (available < 1) return { ok: false as const, error: 'No hay sesiones pagadas disponibles.' };
+
+      await tx.sessionMovement.create({
+        data: { patientId, type: 'USE', sessions: -1, notes: note.note, recordedBy: access.user.name }
+      });
+      return { ok: true as const };
+    });
+
+    if (!result.ok) return { success: false as const, error: result.error };
+    refreshViews();
+    return { success: true as const };
+  } catch (error) {
+    console.error('Error registrando sesion:', error);
+    return { success: false as const, error: 'Error al registrar la sesión.' };
+  }
+}
+
+// ajuste manual del saldo (saldo inicial o correccion de un error): solo administrador y con motivo
+export async function adjustSessions(patientId: string, delta: number, reason: string) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false as const, error: access.error };
+
+  if (!isValidAdjustment(delta)) {
+    return { success: false as const, error: `El ajuste debe ser un entero distinto de cero, hasta ${MAX_SESSION_ADJUSTMENT}.` };
+  }
+  const note = cleanNote(reason);
+  if (!note.ok) return { success: false as const, error: note.error };
+  if (!note.note) return { success: false as const, error: 'Escribe el motivo del ajuste.' };
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await lockPatient(tx, patientId);
+      const patient = await tx.patient.findUnique({
+        where: { id: patientId },
+        select: { services: { where: { service: { isOneTime: true } }, select: { id: true }, take: 1 } }
+      });
+      if (!patient) return { ok: false as const, error: 'Paciente no encontrado.' };
+      if (patient.services.length === 0) {
+        return { ok: false as const, error: 'Este paciente no tiene un servicio por sesiones.' };
+      }
+
+      const available = await availableSessions(tx, patientId);
+      if (available + delta < 0) {
+        return { ok: false as const, error: 'El saldo no puede quedar negativo.' };
+      }
+
+      await tx.sessionMovement.create({
+        data: { patientId, type: 'ADJUSTMENT', sessions: delta, notes: note.note, recordedBy: access.user.name }
+      });
+      return { ok: true as const };
+    });
+
+    if (!result.ok) return { success: false as const, error: result.error };
+    refreshViews();
+    return { success: true as const };
+  } catch (error) {
+    console.error('Error ajustando sesiones:', error);
+    return { success: false as const, error: 'Error al ajustar el saldo.' };
+  }
+}

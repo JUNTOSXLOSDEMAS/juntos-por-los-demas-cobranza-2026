@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { PatientStatus } from '@prisma/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
+import { QuantityStepper } from '@/components/cobranza/QuantityStepper';
 import { createPatient, updatePatient } from '@/lib/actions/patient.actions';
-import { getAllSponsors } from '@/lib/actions/sponsor-helpers.actions';
+import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib/suspension-reasons';
+import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 
 type ServicePriceData = {
   id: string;
@@ -16,73 +19,87 @@ type ServicePriceData = {
   frequency: number;
   scheduleType: string;
   monthlyPrice: number;
+  label?: string | null;
   service: {
     id: string;
     name: string;
+    isOneTime: boolean;
   }
 };
 
 type Props = {
   groupedServices: Record<string, ServicePriceData[]>;
-  patientCategories?: string[];
   initialData?: {
     id: string;
     folio: string | null;
     fullName: string;
-    category: string;
     serviceName: string;
     priceId: string;
     agreedPrice: number;
-    sponsorId?: string | null;
+    quantity?: number;
     status?: string;
     suspensionReason?: string | null;
   };
   onSuccess?: () => void;
 };
 
-export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR', 'FUNDACION'], initialData, onSuccess }: Props) {
+const isOneTimeService = (options?: ServicePriceData[]) => options?.[0]?.service.isOneTime ?? false;
+
+const priceOptionLabel = (sp: ServicePriceData) =>
+  sp.service.isOneTime
+    ? `${packageLabel(sp)} ($${sp.monthlyPrice})`
+    : `${sp.frequency}x sem - Horario ${sp.scheduleType} ($${sp.monthlyPrice})`;
+
+export function PatientForm({ groupedServices, initialData, onSuccess }: Props) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [sponsors, setSponsors] = useState<{id: string, name: string, folio: string | null}[]>([]);
-  
-  useEffect(() => {
-    getAllSponsors().then(setSponsors);
-  }, []);
 
-  const [folio, setFolio] = useState(initialData?.folio || '');
+  const folio = initialData?.folio || '';
   const [fullName, setFullName] = useState(initialData?.fullName || '');
-  const [category, setCategory] = useState<string>(initialData?.category || patientCategories[0] || 'PARTICULAR');
   const [chargeInscription, setChargeInscription] = useState(true);
   const [selectedServiceName, setSelectedServiceName] = useState<string>(initialData?.serviceName || '');
   const [selectedPriceId, setSelectedPriceId] = useState<string>(initialData?.priceId || '');
   const [customPrice, setCustomPrice] = useState<number | ''>(initialData?.agreedPrice || '');
-  const [sponsorId, setSponsorId] = useState<string>(initialData?.sponsorId || 'none');
+  const [quantity, setQuantity] = useState<number | ''>(initialData?.quantity ?? 1);
   const [status, setStatus] = useState<string>(initialData?.status || 'ACTIVE');
-  const [suspensionReason, setSuspensionReason] = useState<string>(initialData?.suspensionReason || '');
+  const initialReason = splitReason(initialData?.suspensionReason);
+  const [reasonOption, setReasonOption] = useState<string>(initialReason.option);
+  const [reasonOther, setReasonOther] = useState<string>(initialReason.otherText);
 
-  const currentServiceOptions = selectedServiceName ? groupedServices[selectedServiceName] : [];
-  const selectedPriceObj = currentServiceOptions?.find(p => p.id === selectedPriceId);
+  const currentServiceOptions = selectedServiceName ? groupedServices[selectedServiceName] ?? [] : [];
+  const isOneTime = isOneTimeService(currentServiceOptions);
+  const selectedPriceObj = currentServiceOptions.find(p => p.id === selectedPriceId);
+  const unitPrice = selectedPriceObj ? (customPrice !== '' ? Number(customPrice) : selectedPriceObj.monthlyPrice) : 0;
+  const quantityValue = quantity === '' ? 0 : Number(quantity);
+  const hasSinglePrice = isOneTime && currentServiceOptions.length === 1;
 
   // Función que se ejecuta al presionar el botón de guardar
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPriceObj) return;
 
-    setIsSubmitting(true);
-    
-    const finalPrice = customPrice !== '' ? Number(customPrice) : selectedPriceObj.monthlyPrice;
+    const isBaja = status === 'SUSPENDED' || status === 'INACTIVE';
+    const suspensionReason = joinReason(reasonOption, reasonOther);
+    if (isBaja && !suspensionReason) {
+      alert('Selecciona el motivo de la baja');
+      return;
+    }
+    if (isOneTime && (!Number.isInteger(quantityValue) || quantityValue < 1 || quantityValue > MAX_PACKAGE_QUANTITY)) {
+      alert(`La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.`);
+      return;
+    }
 
+    setIsSubmitting(true);
+
+    // el servidor toma servicio, modalidad y precio del catalogo con la tarifa elegida
     const dataToSave = {
       folio: folio.trim() || undefined,
       fullName,
-      category,
-      serviceId: selectedPriceObj.serviceId,
-      frequency: selectedPriceObj.frequency,
-      scheduleType: selectedPriceObj.scheduleType,
-      agreedPrice: finalPrice,
-      sponsorId: sponsorId !== 'none' ? sponsorId : null,
+      servicePriceId: selectedPriceObj.id,
+      quantity: isOneTime ? quantityValue : 1,
+      customPrice: customPrice === '' ? null : Number(customPrice),
       chargeInscription,
-      status: status as any,
+      status: status as PatientStatus,
       suspensionReason
     };
 
@@ -109,33 +126,17 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
   // Aquí comienza el código HTML del formulario
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="folio">Folio / Expediente</Label>
-          <Input id="folio" value={folio || 'Autogenerado (PAC-XXXX)'} disabled className="bg-slate-50 text-slate-500" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="category">Categoría</Label>
-          <Select 
-            value={category} 
-            onValueChange={(v) => setCategory(v || '')}
-          >
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {patientCategories.map(cat => (
-                <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="space-y-2">
+        <Label htmlFor="folio">Folio / Expediente</Label>
+        <Input id="folio" value={folio || 'Autogenerado (PAC-XXXX)'} disabled className="bg-slate-50 text-slate-500" />
       </div>
 
       {initialData && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="status">Estado del Paciente</Label>
-            <Select 
-              value={status} 
+            <Select
+              value={status}
               onValueChange={(v) => setStatus(v || 'ACTIVE')}
             >
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -148,13 +149,25 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
           </div>
           {(status === 'SUSPENDED' || status === 'INACTIVE') && (
             <div className="space-y-2">
-              <Label htmlFor="suspensionReason">Motivo de la Baja/Suspensión</Label>
-              <Input 
-                id="suspensionReason" 
-                value={suspensionReason} 
-                onChange={(e) => setSuspensionReason(e.target.value)} 
-                placeholder="Ej. Fuego incosteable, cambio de ciudad..."
-              />
+              <Label>Motivo de la Baja/Suspensión</Label>
+              <Select
+                value={reasonOption}
+                onValueChange={(v) => setReasonOption((v as string) || '')}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+                <SelectContent>
+                  {SUSPENSION_REASONS.map(r => (
+                    <SelectItem key={r} value={r}>{r}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {reasonOption === OTHER_REASON && (
+                <Input
+                  value={reasonOther}
+                  onChange={(e) => setReasonOther(e.target.value)}
+                  placeholder="Escribe el motivo"
+                />
+              )}
             </div>
           )}
         </div>
@@ -165,41 +178,25 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
         <Input id="fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Ej. Juan Pérez López" />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="sponsor">Padrino Asignado</Label>
-        <Select 
-          value={sponsorId} 
-          onValueChange={(v) => setSponsorId(v || 'none')}
-          items={{
-            'none': '-- Sin Padrino --',
-            ...Object.fromEntries(sponsors.map(sp => [sp.id, `${sp.folio ? `${sp.folio} - ` : ''}${sp.name}`]))
-          }}
-        >
-          <SelectTrigger><SelectValue placeholder="Seleccionar Padrino (Opcional)" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">-- Sin Padrino --</SelectItem>
-            {sponsors.map(sp => (
-              <SelectItem key={sp.id} value={sp.id}>
-                {sp.folio ? `${sp.folio} - ` : ''}{sp.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t">
         <div className="space-y-2">
           <Label>Servicio a Inscribir</Label>
-          <Select 
-            value={selectedServiceName} 
-            onValueChange={(v) => { 
-              setSelectedServiceName(v as string);
-              setSelectedPriceId('');
+          <Select
+            value={selectedServiceName}
+            onValueChange={(v) => {
+              const name = v as string;
+              setSelectedServiceName(name);
+              // un servicio por sesiones con una sola tarifa no necesita que se elija paquete
+              const options = groupedServices[name] ?? [];
+              setSelectedPriceId(isOneTimeService(options) && options.length === 1 ? options[0].id : '');
               setCustomPrice('');
+              setQuantity(1);
+              // la inscripcion anual no aplica por defecto a los servicios de pago unico
+              if (!initialData) setChargeInscription(!isOneTimeService(groupedServices[name]));
             }}
             items={Object.fromEntries(Object.keys(groupedServices).map(name => [name, name]))}
           >
-            <SelectTrigger><SelectValue placeholder="Selecciona Servicio" /></SelectTrigger>
+            <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Selecciona Servicio" /></SelectTrigger>
             <SelectContent>
               {Object.keys(groupedServices).map(name => (
                 <SelectItem key={name} value={name}>{name}</SelectItem>
@@ -207,39 +204,43 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
             </SelectContent>
           </Select>
         </div>
-        
+
+        {!hasSinglePrice && (
         <div className="space-y-2">
-          <Label>Frecuencia y Horario</Label>
-          <Select 
-            value={selectedPriceId} 
+          <Label>{isOneTime ? 'Paquete' : 'Frecuencia y Horario'}</Label>
+          <Select
+            value={selectedPriceId}
             onValueChange={(v) => {
               setSelectedPriceId(v as string);
               setCustomPrice('');
             }}
             disabled={!selectedServiceName}
-            items={Object.fromEntries((currentServiceOptions || []).map(sp => [sp.id, `${sp.frequency}x sem - Horario ${sp.scheduleType} ($${sp.monthlyPrice})`]))}
+            items={Object.fromEntries(currentServiceOptions.map(sp => [sp.id, priceOptionLabel(sp)]))}
           >
-            <SelectTrigger><SelectValue placeholder="Selecciona modalidad" /></SelectTrigger>
+            <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={isOneTime ? 'Selecciona paquete' : 'Selecciona modalidad'} /></SelectTrigger>
             <SelectContent>
-              {currentServiceOptions?.map(sp => (
+              {currentServiceOptions.map(sp => (
                 <SelectItem key={sp.id} value={sp.id}>
-                  {sp.frequency}x sem - Horario {sp.scheduleType} (${sp.monthlyPrice})
+                  {priceOptionLabel(sp)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
+        )}
       </div>
 
       {selectedPriceObj && (
         <div className="p-4 bg-blue-50 border border-blue-100 rounded-md space-y-4">
           <div className="flex justify-between items-center">
-            <span className="font-medium text-blue-900">Tarifa Base Sugerida:</span>
+            <span className="font-medium text-blue-900">{isOneTime ? (hasSinglePrice ? 'Precio por sesión:' : 'Precio del paquete:') : 'Tarifa Base Sugerida:'}</span>
             <span className="text-xl font-bold text-blue-900">${selectedPriceObj.monthlyPrice}</span>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="customPrice" className="text-blue-800">Precio Especial Pactado (solo si aplica descuento de dirección)</Label>
-            <Input 
+            <Label htmlFor="customPrice" className="text-blue-800">
+              {isOneTime ? 'Precio especial por sesión (solo si aplica descuento de dirección)' : 'Precio Especial Pactado (solo si aplica descuento de dirección)'}
+            </Label>
+            <Input
               id="customPrice"
               type="number"
               min="0"
@@ -248,16 +249,45 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
               onChange={(e) => setCustomPrice(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <p className="text-xs text-blue-600">
-              El precio que dejes aquí será la base para todos los cobros mensuales futuros.
+              {isOneTime
+                ? 'Pago por sesiones: no genera mensualidades. Se crea un solo cargo por el total y las sesiones se suman al saldo cuando se pague.'
+                : 'El precio que dejes aquí será la base para todos los cobros mensuales futuros.'}
             </p>
           </div>
+
+          {isOneTime && (
+            <div className="flex items-end justify-between gap-4">
+              <div className="space-y-2">
+                <Label className="text-blue-800">{hasSinglePrice ? 'Sesiones a comprar' : 'Cantidad de paquetes'}</Label>
+                <div>
+                  <QuantityStepper
+                    value={quantityValue || 1}
+                    onChange={setQuantity}
+                    max={MAX_PACKAGE_QUANTITY}
+                  />
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-sm text-blue-800">{initialData ? 'Total del alta' : 'Total a cobrar'}</p>
+                <p className="text-2xl font-bold text-blue-900">
+                  ${packageTotal(unitPrice, quantityValue).toLocaleString('es-MX')}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isOneTime && initialData && (
+            <p className="text-xs text-amber-700">
+              Cambiar la cantidad aquí no genera cargos ni modifica el saldo. Para comprar más sesiones usa el botón Sesiones en Pacientes.
+            </p>
+          )}
         </div>
       )}
 
       {!initialData && (
         <div className="flex flex-col space-y-2 p-4 bg-slate-50 border rounded-md">
           <div className="flex items-center space-x-2">
-            <Checkbox 
+            <Checkbox
               id="chargeInscription"
               checked={chargeInscription}
               onCheckedChange={(c) => setChargeInscription(c as boolean)}
@@ -267,7 +297,7 @@ export function PatientForm({ groupedServices, patientCategories = ['PARTICULAR'
             </Label>
           </div>
           <p className="text-xs text-slate-500 pl-6">
-            Se generará automáticamente un recibo pendiente por el concepto de "Inscripción Anual" usando la cuota base configurada.
+            Se generará automáticamente un recibo pendiente por el concepto de &quot;Inscripción Anual&quot; usando la cuota base configurada.
           </p>
         </div>
       )}

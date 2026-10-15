@@ -6,9 +6,12 @@ import { Button } from '@/components/ui/button';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
+import { requirePageUser } from '@/lib/auth-guards';
+
 export const dynamic = 'force-dynamic';
 
 export default async function PadrinosAtrasadosPage() {
+  await requirePageUser();
   const delayedSponsors = await getDelayedSponsors();
 
   const totalOwed = delayedSponsors.reduce((acc, s) => acc + s.debtAmount, 0);

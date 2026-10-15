@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { SidebarNav } from "./SidebarNav";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { roleLabel } from "@/lib/roles";
 
 export function MobileNav({ role, name, email }: { role?: string, name?: string, email?: string }) {
   const [open, setOpen] = useState(false);
@@ -32,7 +33,7 @@ export function MobileNav({ role, name, email }: { role?: string, name?: string,
             <p className="text-sm font-semibold text-slate-900 truncate">{name || 'Usuario'}</p>
             <p className="text-xs text-slate-500 truncate">{email}</p>
             <div className="mt-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase tracking-wide">
-              {role}
+              {roleLabel(role)}
             </div>
           </div>
           <LogoutButton />

@@ -31,6 +31,89 @@ export function getBusinessDays(targetDate: Date, holidays: Date[] = [], limitDa
   return current;
 }
 
+/**
+ * Fecha actual en la zona horaria de Mexico. El servidor (Vercel) corre en UTC,
+ * y sin esto el mes cambia horas antes de tiempo.
+ */
+export function nowInMexico(): Date {
+  return toMexicoTime(new Date());
+}
+
+// misma conversion para una fecha guardada (ej. la de un pago), para comparar dia y mes en hora local
+export function toMexicoTime(date: Date): Date {
+  return new Date(date.toLocaleString('en-US', { timeZone: 'America/Mexico_City' }));
+}
+
+// Ciudad de Mexico es UTC-6 todo el año desde 2022 (sin horario de verano)
+const MEXICO_OFFSET_MS = 6 * 3600 * 1000;
+
+// inicio y fin (exclusivo) de un mes calendario de Mexico, como instantes para consultar la BD
+export function mexicoMonthRange(year: number, month: number): { start: Date; end: Date } {
+  return {
+    start: new Date(Date.UTC(year, month - 1, 1) + MEXICO_OFFSET_MS),
+    end: new Date(Date.UTC(year, month, 1) + MEXICO_OFFSET_MS),
+  };
+}
+
+// mes calendario de Mexico al que pertenece un instante guardado en la BD
+export function mexicoYearMonth(date: Date): { year: number; month: number } {
+  const local = new Date(date.getTime() - MEXICO_OFFSET_MS);
+  return { year: local.getUTCFullYear(), month: local.getUTCMonth() + 1 };
+}
+
+type LateFeeService = {
+  serviceId: string;
+  frequency: number;
+  scheduleType: string;
+  agreedPrice: number;
+  service?: { exemptFromLateFee: boolean } | null;
+};
+
+type StandardPrice = {
+  serviceId: string;
+  frequency: number;
+  scheduleType: string;
+  monthlyPrice: number;
+};
+
+/**
+ * Indica si a un paciente nunca se le cobra mora: porque su servicio esta
+ * exento (ej. domicilio) o porque tiene descuento de direccion y la regla
+ * de exentar descuentos esta activa.
+ */
+export function isPatientLateFeeExempt(
+  services: LateFeeService[],
+  servicePrices: StandardPrice[],
+  exemptDiscountedFromLateFees: boolean
+): boolean {
+  const serviceConfig = services[0];
+  if (!serviceConfig) return false;
+  if (serviceConfig.service?.exemptFromLateFee) return true;
+
+  if (!exemptDiscountedFromLateFees) return false;
+  const standardPrice = servicePrices.find(sp =>
+    sp.serviceId === serviceConfig.serviceId &&
+    sp.frequency === serviceConfig.frequency &&
+    sp.scheduleType === serviceConfig.scheduleType
+  );
+  return !!standardPrice && serviceConfig.agreedPrice < standardPrice.monthlyPrice;
+}
+
+/**
+ * Mora de un cargo pendiente. Solo las mensualidades (sin concepto) generan
+ * mora; inscripciones y cargos extra nunca.
+ */
+export function computeLateFee(
+  charge: { baseAmount: number; concept: string | null; dueDate: Date },
+  now: Date,
+  lateFeePercentage: number,
+  isExempt: boolean
+): number {
+  if (charge.concept !== null || isExempt) return 0;
+  if (charge.dueDate >= now) return 0;
+  return charge.baseAmount * lateFeePercentage;
+}
+
 type CalculatePaymentInput = {
   baseAmount: number;
   currentDate: Date;

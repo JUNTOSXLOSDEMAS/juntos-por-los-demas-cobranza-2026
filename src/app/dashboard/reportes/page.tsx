@@ -5,7 +5,9 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronDown, FileText, UserX, AlertTriangle, Receipt, Stethoscope } from 'lucide-react';
+import { ChevronDown, FileText, UserX, AlertTriangle, Receipt, Stethoscope, TrendingUp } from 'lucide-react';
+
+import { requirePageUser } from '@/lib/auth-guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +21,7 @@ const methodEs: Record<string, string> = {
 };
 
 export default async function ReportesPage() {
+  await requirePageUser();
   // Obtenemos los últimos 50 pagos para optimizar la carga de la página
   const payments = await prisma.payment.findMany({
     take: 50,
@@ -60,6 +63,12 @@ export default async function ReportesPage() {
               <ChevronDown className="w-4 h-4 ml-2 opacity-50" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 font-outfit">
+              <Link href="/dashboard/reportes/comercial">
+                <DropdownMenuItem className="cursor-pointer">
+                  <TrendingUp className="w-4 h-4 mr-2" />
+                  Reporte Área Comercial
+                </DropdownMenuItem>
+              </Link>
               <Link href="/dashboard/reportes/valoraciones">
                 <DropdownMenuItem className="cursor-pointer">
                   <Stethoscope className="w-4 h-4 mr-2" />
@@ -95,7 +104,10 @@ export default async function ReportesPage() {
         </div>
 
         {/* los botones grandotes para la compu */}
-        <div className="hidden xl:flex gap-4">
+        <div className="hidden xl:flex flex-wrap justify-end gap-3">
+          <Link href="/dashboard/reportes/comercial">
+            <Button variant="outline">Reporte Área Comercial</Button>
+          </Link>
           <Link href="/dashboard/reportes/valoraciones">
             <Button variant="outline">Ver Valoraciones Médicas</Button>
           </Link>

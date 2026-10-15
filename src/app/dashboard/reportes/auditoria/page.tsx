@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ExportCsvButton } from './ExportCsvButton';
 
+import { requirePageUser } from '@/lib/auth-guards';
+
 export const dynamic = 'force-dynamic';
 
 export default async function AuditoriaPage({ searchParams }: { searchParams: { m?: string; y?: string } }) {
+  await requirePageUser();
   const now = new Date();
   const month = searchParams.m ? parseInt(searchParams.m) : now.getMonth() + 1;
   const year = searchParams.y ? parseInt(searchParams.y) : now.getFullYear();

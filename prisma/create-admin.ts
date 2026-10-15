@@ -1,29 +1,35 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import readline from 'node:readline';
+import { randomUUID } from 'node:crypto';
 
 // Crea (o actualiza) un usuario ADMIN pidiendo los datos en la terminal,
 // para que ninguna contrasena quede escrita en un archivo.
 // Uso: npx tsx prisma/create-admin.ts
+// Con --sql no se conecta a la base: imprime el INSERT para pegarlo en el SQL Editor de Supabase.
+// Uso: npx tsx prisma/create-admin.ts --sql
 
-const prisma = new PrismaClient();
+const sqlOnly = process.argv.includes('--sql');
+const prisma = sqlOnly ? null : new PrismaClient();
 
-function ask(question: string, hidden = false): Promise<string> {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (hidden) {
-      // Oculta lo que se escribe reemplazando la salida por nada
-      const write = (rl as unknown as { _writeToOutput: (s: string) => void });
-      write._writeToOutput = (s: string) => {
-        if (s.includes(question)) process.stdout.write(s);
-      };
-    }
-    rl.question(question, (answer) => {
-      rl.close();
-      if (hidden) process.stdout.write('\n');
-      resolve(answer.trim());
-    });
-  });
+const sqlText = (value: string) => `'${value.replace(/'/g, "''")}'`;
+
+// una sola interfaz de lectura para todas las preguntas; asi tambien funciona si la entrada no es una terminal
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+const lines = rl[Symbol.asyncIterator]();
+let muted = false;
+(rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = (s: string) => {
+  if (!muted) process.stdout.write(s);
+};
+
+async function ask(question: string, hidden = false): Promise<string> {
+  process.stdout.write(question);
+  // la contrasena no se muestra al escribirla (solo si hay una terminal de verdad)
+  muted = hidden && !!process.stdin.isTTY;
+  const { value } = await lines.next();
+  if (muted) process.stdout.write('\n');
+  muted = false;
+  return String(value ?? '').trim();
 }
 
 async function main() {
@@ -37,6 +43,17 @@ async function main() {
   if (password !== confirm) throw new Error('Las contrasenas no coinciden.');
 
   const passwordHash = await bcrypt.hash(password, 10);
+
+  if (!prisma) {
+    console.log('\n-- Pega esto en el SQL Editor de Supabase y ejecutalo:\n');
+    console.log(
+      `INSERT INTO "User" ("id", "name", "username", "passwordHash", "role", "isActive")\n` +
+      `VALUES (${sqlText(randomUUID())}, ${sqlText(name)}, ${sqlText(username)}, ${sqlText(passwordHash)}, 'ADMIN', true)\n` +
+      `ON CONFLICT ("username") DO UPDATE SET "name" = EXCLUDED."name", ` +
+      `"passwordHash" = EXCLUDED."passwordHash", "role" = 'ADMIN', "isActive" = true;`
+    );
+    return;
+  }
 
   await prisma.user.upsert({
     where: { username },
@@ -52,4 +69,7 @@ main()
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    rl.close();
+    await prisma?.$disconnect();
+  });

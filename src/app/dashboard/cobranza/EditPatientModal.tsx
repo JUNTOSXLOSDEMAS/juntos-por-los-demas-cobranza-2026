@@ -12,30 +12,32 @@ type ServicePriceData = {
   frequency: number;
   scheduleType: string;
   monthlyPrice: number;
-  service: { id: string; name: string; }
+  label?: string | null;
+  service: { id: string; name: string; isOneTime: boolean; }
 };
 
 type Props = {
   patient: any; // tipo que viene de la funcion de pago
-  groupedServices: any;
-  patientCategories?: string[];
+  groupedServices: Record<string, ServicePriceData[]>;
 };
 
-export function EditPatientModal({ patient, groupedServices, patientCategories }: Props) {
+export function EditPatientModal({ patient, groupedServices }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
-  // buscar el id del precio del servicio del paciente
+  // buscar la tarifa del paciente; si hay paquetes con las mismas sesiones (normal y convenio)
+  // se prefiere el que coincide con el precio pactado
   const currentServiceGroup = groupedServices[patient.serviceName] || [];
-  const currentPriceObj = currentServiceGroup.find((p: any) => p.frequency === patient.frequency && p.scheduleType === patient.scheduleType);
+  const candidates = currentServiceGroup.filter(p => p.frequency === patient.frequency && p.scheduleType === patient.scheduleType);
+  const currentPriceObj = candidates.find(p => p.monthlyPrice === patient.baseAmount) ?? candidates[0];
 
   const initialData = {
     id: patient.id,
     folio: patient.folio,
     fullName: patient.fullName,
-    category: patient.category,
     serviceName: patient.serviceName,
     priceId: currentPriceObj?.id || '',
     agreedPrice: patient.baseAmount,
+    quantity: patient.quantity ?? 1,
     status: patient.status,
     suspensionReason: patient.suspensionReason
   };
@@ -56,7 +58,6 @@ export function EditPatientModal({ patient, groupedServices, patientCategories }
         <div className="mt-4">
           <PatientForm 
             groupedServices={groupedServices} 
-            patientCategories={patientCategories}
             initialData={initialData} 
             onSuccess={() => setIsOpen(false)}
           />

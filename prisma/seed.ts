@@ -105,7 +105,9 @@ async function main() {
   },
   {
     "id": "cmrtujuo6002tdwkd7l91f1b1",
-    "name": "DOMICILIO"
+    "name": "FISIOTERAPIA A DOMICILIO",
+    "exemptFromLateFee": true,
+    "isOneTime": true
   },
   {
     "id": "cmrtujvj50035dwkdw84oiwk7",
@@ -563,6 +565,7 @@ async function main() {
     "frequency": 1,
     "scheduleType": "A",
     "monthlyPrice": 935,
+    "label": "1 sesión",
     "effectiveDate": "2026-07-20T23:19:27.265Z",
     "isActive": true
   },
@@ -1348,7 +1351,7 @@ async function main() {
     "monthlyPrice": 2000,
     "effectiveDate": "2026-07-21T01:53:04.061Z",
     "isActive": true
-  }
+  },
 ],
     skipDuplicates: true
   });

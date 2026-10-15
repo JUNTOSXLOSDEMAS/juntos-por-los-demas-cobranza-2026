@@ -21,9 +21,11 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!concept || !amount) return;
+
     setIsSubmitting(true);
     const res = await createExtraordinaryCharge(patientId, concept, Number(amount));
     setIsSubmitting(false);
+
     if (res.success) {
       setIsOpen(false);
       setConcept('');
@@ -40,7 +42,7 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
       </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="sm:max-w-[400px]">
+        <DialogContent className="sm:max-w-110">
           <DialogHeader>
             <DialogTitle>Generar Cargo Extraordinario</DialogTitle>
           </DialogHeader>

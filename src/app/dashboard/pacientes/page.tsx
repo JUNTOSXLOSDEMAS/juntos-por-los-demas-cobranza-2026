@@ -1,14 +1,20 @@
 import { getPatientsWithPaymentStatus, getServicePrices } from '@/lib/actions/patient.actions';
-import { getSystemSettings } from '@/lib/actions/settings.actions';
+import { getSessionBalances } from '@/lib/actions/session.actions';
+import { requirePageUser } from '@/lib/auth-guards';
+import { isDemoMode } from '@/lib/demo-mode';
+import { canWrite } from '@/lib/roles';
 import { PatientList } from './PatientList';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PacientesPage() {
-  const [patients, servicePrices, settings] = await Promise.all([
+  const user = await requirePageUser();
+  const canEdit = isDemoMode() || canWrite(user?.role);
+
+  const [patients, servicePrices, sessionBalances] = await Promise.all([
     getPatientsWithPaymentStatus(),
     getServicePrices(),
-    getSystemSettings()
+    getSessionBalances()
   ]);
 
   const groupedServices = servicePrices.reduce((acc, curr) => {
@@ -19,10 +25,13 @@ export default async function PacientesPage() {
   }, {} as Record<string, typeof servicePrices>);
 
   return (
-    <PatientList 
+    <PatientList
       patients={patients}
-      groupedServices={groupedServices} 
-      patientCategories={settings?.patientCategories || ['PARTICULAR', 'FUNDACION']} 
+      groupedServices={groupedServices}
+      canEdit={canEdit}
+      isAdmin={user?.role === 'ADMIN'}
+      recordedBy={user?.name || 'Desconocido'}
+      sessionBalances={sessionBalances}
     />
   );
 }

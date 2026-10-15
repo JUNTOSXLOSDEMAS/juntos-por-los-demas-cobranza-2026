@@ -1,36 +1,72 @@
 "use server";
 
-import { PatientStatus } from '@prisma/client';
+import { PatientStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
+import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
-
-
-type CreatePatientInput = {
+type PatientInput = {
   folio?: string;
   fullName: string;
-  category: string;
-  serviceId: string;
-  frequency: number;
-  scheduleType: string;
-  agreedPrice: number;
-  notes?: string;
-  sponsorId?: string | null;
+  servicePriceId: string;
+  quantity?: number;
+  customPrice?: number | null; // precio especial pactado; null usa el del catalogo
   chargeInscription?: boolean;
   status?: PatientStatus;
   suspensionReason?: string | null;
 };
 
 export async function getServicePrices() {
+  await assertAuthorized();
   return prisma.servicePrice.findMany({
     where: { isActive: true },
     include: { service: true },
-    orderBy: { service: { name: 'asc' } }
+    orderBy: [{ service: { name: 'asc' } }, { frequency: 'asc' }, { scheduleType: 'asc' }, { monthlyPrice: 'desc' }]
   });
 }
 
-export async function createPatient(data: CreatePatientInput) {
+// el servicio, la modalidad y el precio salen del catalogo; del navegador solo se toma la tarifa elegida
+async function resolveServicePrice(data: PatientInput) {
+  const price = await prisma.servicePrice.findFirst({
+    where: { id: data.servicePriceId, isActive: true },
+    include: { service: true }
+  });
+  if (!price) {
+    return { ok: false as const, error: 'La tarifa seleccionada ya no está disponible. Recarga la página.' };
+  }
+
+  const isOneTime = price.service.isOneTime;
+  const quantity = isOneTime ? Number(data.quantity ?? 1) : 1;
+  if (!isValidQuantity(quantity)) {
+    return { ok: false as const, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
+  }
+
+  let agreedPrice = price.monthlyPrice;
+  if (data.customPrice !== undefined && data.customPrice !== null) {
+    const custom = Number(data.customPrice);
+    if (!isValidPrice(custom)) {
+      return { ok: false as const, error: 'El precio especial no es válido.' };
+    }
+    agreedPrice = roundMoney(custom);
+  }
+
+  return { ok: true as const, price, isOneTime, quantity, agreedPrice };
+}
+
+export async function createPatient(data: PatientInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+
+  const fullName = data.fullName?.trim();
+  if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
+
   try {
+    const resolved = await resolveServicePrice(data);
+    if (!resolved.ok) return { success: false, error: resolved.error };
+    const { price, isOneTime, quantity, agreedPrice } = resolved;
+
     const settings = await prisma.systemSettings.findFirst();
     const inscriptionFee = settings?.inscriptionFee || 1700;
 
@@ -48,32 +84,83 @@ export async function createPatient(data: CreatePatientInput) {
       newFolio = `PAC-${nextNumber.toString().padStart(4, '0')}`;
     }
 
-    const newPatient = await prisma.patient.create({
-      data: {
-        folio: newFolio,
-        fullName: data.fullName,
-        category: data.category,
-        notes: data.notes,
-        sponsorId: data.sponsorId,
-        services: {
-          create: {
-            serviceId: data.serviceId,
-            frequency: data.frequency,
-            scheduleType: data.scheduleType,
-            agreedPrice: data.agreedPrice
-          }
-        },
-        charges: data.chargeInscription ? {
-          create: {
-            periodMonth: new Date().getMonth() + 1,
-            periodYear: new Date().getFullYear(),
-            concept: "Inscripción Anual",
-            baseAmount: inscriptionFee,
+    const mxNow = nowInMexico();
+    const periodMonth = mxNow.getMonth() + 1;
+    const periodYear = mxNow.getFullYear();
+
+    // la primera mensualidad vence hasta el dia habil limite del mes siguiente,
+    // asi el paciente nuevo no paga mora su primer mes
+    const firstMonthDueDate = getBusinessDays(
+      new Date(periodYear, periodMonth, 1),
+      settings?.holidays || [],
+      settings?.daysBeforeLateFee || 5
+    );
+
+    const charges: Prisma.ChargeCreateWithoutPatientInput[] = [];
+    if (data.chargeInscription) {
+      charges.push({
+        periodMonth,
+        periodYear,
+        concept: "Inscripción Anual",
+        baseAmount: inscriptionFee,
+        dueDate: new Date(),
+        status: 'PENDING'
+      });
+    }
+    if (!isOneTime) {
+      // mensualidad del mes en curso con el mismo precio que se mostro en el alta
+      charges.push({
+        periodMonth,
+        periodYear,
+        baseAmount: agreedPrice,
+        dueDate: firstMonthDueDate,
+        status: 'PENDING'
+      });
+    }
+
+    const newPatient = await prisma.$transaction(async (tx) => {
+      const created = await tx.patient.create({
+        data: {
+          folio: newFolio,
+          fullName,
+          services: {
+            create: {
+              serviceId: price.serviceId,
+              frequency: price.frequency,
+              scheduleType: price.scheduleType,
+              agreedPrice,
+              quantity
+            }
+          },
+          charges: { create: charges }
+        }
+      });
+
+      if (isOneTime) {
+        // pago unico: un solo cargo por las sesiones; lleva concepto, asi que no genera mora ni mensualidad.
+        // Las sesiones se suman al saldo cuando el cargo se paga.
+        const packageCharge = await tx.charge.create({
+          data: {
+            patientId: created.id,
+            periodMonth,
+            periodYear,
+            concept: buildPackageConcept(price.service.name, price, quantity),
+            baseAmount: packageTotal(agreedPrice, quantity),
             dueDate: new Date(),
             status: 'PENDING'
           }
-        } : undefined
+        });
+        await tx.sessionMovement.create({
+          data: {
+            patientId: created.id,
+            type: 'PURCHASE',
+            sessions: price.frequency * quantity,
+            chargeId: packageCharge.id,
+            recordedBy: access.user.name
+          }
+        });
       }
+      return created;
     });
     
     revalidatePath('/dashboard/pacientes');
@@ -89,33 +176,50 @@ export async function createPatient(data: CreatePatientInput) {
   }
 }
 
-export async function updatePatient(patientId: string, data: CreatePatientInput) {
-  try {
-    // aqui le movemos a los datos basicos del paciente
-    await prisma.patient.update({
-      where: { id: patientId },
-      data: {
-        folio: data.folio || undefined,
-        fullName: data.fullName,
-        category: data.category,
-        notes: data.notes,
-        sponsorId: data.sponsorId,
-        status: data.status,
-        suspensionReason: data.suspensionReason
-      }
-    });
+export async function updatePatient(patientId: string, data: PatientInput) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
 
-    // quitamos el servicio viejo y metemos el nuevo para que funcione
-    await prisma.patientService.deleteMany({ where: { patientId } });
-    await prisma.patientService.create({
-      data: {
-        patientId,
-        serviceId: data.serviceId,
-        frequency: data.frequency,
-        scheduleType: data.scheduleType,
-        agreedPrice: data.agreedPrice
-      }
+  const fullName = data.fullName?.trim();
+  if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
+
+  try {
+    const resolved = await resolveServicePrice(data);
+    if (!resolved.ok) return { success: false, error: resolved.error };
+    const { price, quantity, agreedPrice } = resolved;
+
+    const current = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { status: true, deactivatedAt: true }
     });
+    if (!current) return { success: false, error: 'Paciente no encontrado.' };
+
+    const nextStatus = data.status ?? current.status;
+    const reason = validateReason(nextStatus, data.suspensionReason);
+    if (!reason.ok) return { success: false, error: reason.error };
+
+    // editar no genera cargos; el servicio se reemplaza junto con los datos en una sola transaccion
+    await prisma.$transaction([
+      prisma.patient.update({
+        where: { id: patientId },
+        data: {
+          folio: data.folio || undefined,
+          fullName,
+          ...statusChange(current, nextStatus, reason.reason)
+        }
+      }),
+      prisma.patientService.deleteMany({ where: { patientId } }),
+      prisma.patientService.create({
+        data: {
+          patientId,
+          serviceId: price.serviceId,
+          frequency: price.frequency,
+          scheduleType: price.scheduleType,
+          agreedPrice,
+          quantity
+        }
+      })
+    ]);
 
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
@@ -130,11 +234,47 @@ export async function updatePatient(patientId: string, data: CreatePatientInput)
   }
 }
 
+const MAX_REASON_LENGTH = 200;
+
+// toda baja lleva motivo (lo agrupa el reporte de bajas); un paciente activo no guarda motivo
+function validateReason(status: PatientStatus, reason: string | null | undefined) {
+  if (status === 'ACTIVE') return { ok: true as const, reason: null };
+  const clean = typeof reason === 'string' ? reason.trim() : '';
+  if (!clean) return { ok: false as const, error: 'Selecciona el motivo de la baja.' };
+  if (clean.length > MAX_REASON_LENGTH) {
+    return { ok: false as const, error: `El motivo no puede pasar de ${MAX_REASON_LENGTH} caracteres.` };
+  }
+  return { ok: true as const, reason: clean };
+}
+
+// fecha y motivo de baja segun la transicion: la fecha se fija al dejar de estar activo y se
+// conserva entre suspendido y baja definitiva; al reactivar se limpian fecha y motivo
+function statusChange(
+  current: { status: PatientStatus; deactivatedAt: Date | null },
+  nextStatus: PatientStatus,
+  reason: string | null
+) {
+  if (nextStatus === 'ACTIVE') {
+    return { status: nextStatus, deactivatedAt: null, suspensionReason: null };
+  }
+  const deactivatedAt = current.status === 'ACTIVE' || !current.deactivatedAt ? new Date() : current.deactivatedAt;
+  return { status: nextStatus, deactivatedAt, suspensionReason: reason };
+}
+
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+  const validReason = validateReason(status, reason);
+  if (!validReason.ok) return { success: false, error: validReason.error };
   try {
+    const current = await prisma.patient.findUnique({
+      where: { id: patientId },
+      select: { status: true, deactivatedAt: true }
+    });
+    if (!current) return { success: false, error: 'Paciente no encontrado.' };
     await prisma.patient.update({
       where: { id: patientId },
-      data: { status, suspensionReason: reason }
+      data: statusChange(current, status, validReason.reason)
     });
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
@@ -145,6 +285,11 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
 }
 
 export async function getPatientsWithPaymentStatus() {
+  await assertAuthorized();
+  const mxNow = nowInMexico();
+  const currentMonth = mxNow.getMonth() + 1;
+  const currentYear = mxNow.getFullYear();
+
   const patients = await prisma.patient.findMany({
     include: {
       services: { include: { service: true } },
@@ -152,9 +297,9 @@ export async function getPatientsWithPaymentStatus() {
         where: {
           OR: [
             { status: 'PENDING' },
-            { 
-              periodMonth: new Date().getMonth() + 1,
-              periodYear: new Date().getFullYear(),
+            {
+              periodMonth: currentMonth,
+              periodYear: currentYear,
               concept: null
             }
           ]
@@ -172,7 +317,7 @@ export async function getPatientsWithPaymentStatus() {
 
   const servicePrices = await prisma.servicePrice.findMany();
   const settings = await prisma.systemSettings.findFirst();
-  const holidays = settings?.holidays || [];
+  const lateFeePercentage = settings?.lateFeePercentage || 0.10;
 
   return patients.map(p => {
     // si el paciente debe dinero y ya paso la fecha de pago lo marcamos como moroso
@@ -180,30 +325,10 @@ export async function getPatientsWithPaymentStatus() {
     let hasLateFee = false;
     let totalDebt = 0;
 
-    const serviceConfig = p.services[0];
-    let hasDirectorDiscount = false;
-    if (serviceConfig) {
-      const standardPriceRecord = servicePrices.find(sp => 
-        sp.serviceId === serviceConfig.serviceId && 
-        sp.frequency === serviceConfig.frequency && 
-        sp.scheduleType === serviceConfig.scheduleType
-      );
-      if (standardPriceRecord && serviceConfig.agreedPrice < standardPriceRecord.monthlyPrice) {
-        hasDirectorDiscount = true;
-      }
-    }
+    const isExempt = isPatientLateFeeExempt(p.services, servicePrices, settings?.exemptDiscountedFromLateFees !== false);
 
     const pendingCharges = p.charges.filter(c => c.status === 'PENDING').map(c => {
-      let currentLateFee = c.lateFee;
-
-      // Verificamos si la fecha límite de pago ha pasado para aplicar el recargo
-      const shouldBypassLateFee = hasDirectorDiscount && (settings?.exemptDiscountedFromLateFees !== false);
-
-      if (c.dueDate < now && currentLateFee === 0 && !shouldBypassLateFee) {
-        // sacamos cuanto le vamos a cobrar de recargo
-        const lateFeePercentage = settings?.lateFeePercentage || 0.10;
-        currentLateFee = c.baseAmount * lateFeePercentage; // Sumamos el recargo dinámico
-      }
+      const currentLateFee = computeLateFee(c, now, lateFeePercentage, isExempt);
       if (currentLateFee > 0) hasLateFee = true;
       totalDebt += (c.baseAmount + currentLateFee);
       
@@ -214,18 +339,18 @@ export async function getPatientsWithPaymentStatus() {
     const serviceName = p.services[0]?.service?.name || 'N/A';
     const frequency = p.services[0]?.frequency || 0;
     const scheduleType = p.services[0]?.scheduleType || 'N/A';
+    const isOneTime = p.services[0]?.service?.isOneTime ?? false;
+    const quantity = p.services[0]?.quantity ?? 1;
 
-    const currentMonth = new Date().getMonth() + 1;
-    const currentYear = new Date().getFullYear();
     const currentMonthCharge = p.charges.find(c => c.periodMonth === currentMonth && c.periodYear === currentYear && c.concept === null);
-    
+
     let paymentColor = 'gray';
-    
+
     if (currentMonthCharge) {
       if (currentMonthCharge.status === 'PAID' && currentMonthCharge.paymentAllocations.length > 0) {
         const dates = currentMonthCharge.paymentAllocations.map(pa => pa.payment.paymentDate.getTime());
-        const maxDate = new Date(Math.max(...dates));
-        
+        const maxDate = toMexicoTime(new Date(Math.max(...dates)));
+
         if (maxDate.getMonth() + 1 < currentMonth || maxDate.getFullYear() < currentYear) {
           paymentColor = 'green';
         } else {
@@ -244,13 +369,14 @@ export async function getPatientsWithPaymentStatus() {
          }
       }
     } else {
-      // Si no hay cargo del mes actual (aún no se genera), checamos si debe meses anteriores
+      // sin mensualidad del mes (aun no se genera, o es de pago unico): se ve lo que tenga pendiente
       const hasOldDebt = p.charges.some(c => c.status === 'PENDING' && (c.periodYear < currentYear || (c.periodYear === currentYear && c.periodMonth < currentMonth)));
       if (hasOldDebt) {
         paymentColor = 'orange';
+      } else if (pendingCharges.length > 0) {
+        paymentColor = 'red';
       } else {
-        // No tiene cargo actual y no debe nada anterior = Al corriente (verde)
-        paymentColor = 'green';
+        paymentColor = isOneTime ? 'oneTime' : 'green';
       }
     }
 
@@ -260,9 +386,12 @@ export async function getPatientsWithPaymentStatus() {
       fullName: p.fullName,
       category: p.category,
       status: p.status,
+      suspensionReason: p.suspensionReason,
       serviceName,
       frequency,
       scheduleType,
+      isOneTime,
+      quantity,
       baseAmount,
       hasLateFee,
       totalDebt,
@@ -275,6 +404,7 @@ export async function getPatientsWithPaymentStatus() {
 }
 
 export async function getPatientsForSuspension() {
+  await assertAuthorized();
   const settings = await prisma.systemSettings.findFirst();
   const weeksLimit = settings?.weeksBeforeSuspension || 4;
   
@@ -301,13 +431,19 @@ export async function getPatientsForSuspension() {
   return patients;
 }
 
-export async function suspendPatients(patientIds: string[], reason: string = 'SUSPENSION AUTOMATICA') {
+export async function suspendPatients(patientIds: string[], reason: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+  const validReason = validateReason('SUSPENDED', reason);
+  if (!validReason.ok) return { success: false, error: validReason.error };
   try {
+    // solo pacientes activos: asi la fecha de baja de quien ya estaba dado de baja no se mueve
     await prisma.patient.updateMany({
-      where: { id: { in: patientIds } },
-      data: { 
-        status: 'SUSPENDED', 
-        suspensionReason: reason 
+      where: { id: { in: patientIds }, status: 'ACTIVE' },
+      data: {
+        status: 'SUSPENDED',
+        suspensionReason: validReason.reason,
+        deactivatedAt: new Date()
       }
     });
     revalidatePath('/dashboard/cobranza');
@@ -318,14 +454,25 @@ export async function suspendPatients(patientIds: string[], reason: string = 'SU
 }
 
 export async function createExtraordinaryCharge(patientId: string, concept: string, amount: number) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
+
+  // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
+  const cleanConcept = typeof concept === 'string' ? concept.trim() : '';
+  if (!cleanConcept) return { success: false, error: 'Escribe el concepto del cargo.' };
+  if (!isValidPrice(amount) || amount <= 0) {
+    return { success: false, error: `El monto debe ser mayor a cero y menor a $${MAX_PRICE.toLocaleString('es-MX')}.` };
+  }
+
   try {
+    const mxNow = nowInMexico();
     await prisma.charge.create({
       data: {
         patientId,
-        periodMonth: new Date().getMonth() + 1,
-        periodYear: new Date().getFullYear(),
-        concept,
-        baseAmount: amount,
+        periodMonth: mxNow.getMonth() + 1,
+        periodYear: mxNow.getFullYear(),
+        concept: cleanConcept,
+        baseAmount: Math.round(amount * 100) / 100,
         dueDate: new Date(),
         status: 'PENDING'
       }
@@ -338,12 +485,19 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
 }
 
 export async function cancelCharge(chargeId: string) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false, error: access.error };
   try {
-    await prisma.charge.update({
-      where: { id: chargeId },
+    // solo cargos extra pendientes; las mensualidades y los cargos pagados no se cancelan aqui
+    const result = await prisma.charge.updateMany({
+      where: { id: chargeId, status: 'PENDING', concept: { not: null } },
       data: { status: 'CANCELLED' }
     });
+    if (result.count === 0) {
+      return { success: false, error: 'Este cargo ya no se puede cancelar.' };
+    }
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch (error) {
     return { success: false, error: 'Error al cancelar cargo' };

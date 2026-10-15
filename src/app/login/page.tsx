@@ -1,6 +1,13 @@
+import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/LoginForm';
+import { auth } from '@/auth';
 
-export default function LoginPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function LoginPage() {
+  const session = await auth();
+  if (session?.user?.id) redirect('/dashboard/cobranza');
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md flex flex-col items-center">

@@ -6,11 +6,14 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
+import { requirePageUser } from '@/lib/auth-guards';
+
 export const dynamic = 'force-dynamic';
 
 
 
 export default async function ValoracionesPage() {
+  await requirePageUser();
   const valuations = await prisma.payment.findMany({
     where: { isQuickPayment: true },
     orderBy: { paymentDate: 'desc' }

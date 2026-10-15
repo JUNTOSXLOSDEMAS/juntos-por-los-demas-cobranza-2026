@@ -3,9 +3,9 @@
 import { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { getPatientRecentPayments, rejectTransfer } from '@/lib/actions/payment.actions';
+import { getPatientRecentPayments, voidPayment } from '@/lib/actions/payment.actions';
 import { format } from 'date-fns';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Printer } from 'lucide-react';
 
 const methodEs: Record<string, string> = {
   CASH: 'Efectivo',
@@ -21,9 +21,10 @@ type Props = {
   onClose: () => void;
   patientId: string;
   patientName: string;
+  canVoid?: boolean;
 };
 
-export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName }: Props) {
+export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, canVoid }: Props) {
   const [payments, setPayments] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName }:
     if (!confirm('¿Estás seguro de anular este pago? Los cargos asociados regresarán a estado PENDIENTE.')) return;
     
     setCancellingId(paymentId);
-    const res = await rejectTransfer(paymentId, 'PATIENT');
+    const res = await voidPayment(paymentId);
     setCancellingId(null);
     
     if (res.success) {
@@ -80,17 +81,29 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName }:
                       </div>
                     )}
                   </div>
-                  <div>
-                    <Button 
-                      variant="destructive" 
-                      size="sm" 
-                      onClick={() => handleCancel(payment.id)}
-                      disabled={cancellingId === payment.id}
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(`/ticket/${payment.id}`, '_blank')}
+                      title="Reimprimir ticket"
                       className="flex items-center gap-2"
                     >
-                      <Trash2 className="w-4 h-4" />
-                      {cancellingId === payment.id ? 'Anulando...' : 'Anular Pago'}
+                      <Printer className="w-4 h-4" />
+                      Reimprimir
                     </Button>
+                    {canVoid && (
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => handleCancel(payment.id)}
+                        disabled={cancellingId === payment.id}
+                        className="flex items-center gap-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        {cancellingId === payment.id ? 'Anulando...' : 'Anular Pago'}
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
