@@ -30,6 +30,7 @@ export type MockData = {
   charges: Prisma.ChargeCreateManyInput[];
   payments: Prisma.PaymentCreateManyInput[];
   paymentCharges: Prisma.PaymentChargeCreateManyInput[];
+  sessionMovements: Prisma.SessionMovementCreateManyInput[];
 };
 
 export type PayCharge = { id: string; base: number; lateFee: number };
@@ -43,7 +44,7 @@ export function createMockBuilder(
   recordedBy: string,
   { idPrefix, folioPrefix }: { idPrefix: string; folioPrefix: string }
 ) {
-  const data: MockData = { patients: [], patientServices: [], charges: [], payments: [], paymentCharges: [] };
+  const data: MockData = { patients: [], patientServices: [], charges: [], payments: [], paymentCharges: [], sessionMovements: [] };
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
 
@@ -73,6 +74,7 @@ export function createMockBuilder(
   let paymentCount = 0;
   let allocationCount = 0;
   let chargeExtraCount = 0;
+  let sessionMovementCount = 0;
 
   const addPatient = (
     n: number,
@@ -174,8 +176,8 @@ export function createMockBuilder(
   };
 
   // cargo de un paquete de pago unico, con el mismo concepto y monto que arma la app
-  const addPackage = (p: P, quantity: number, status: 'PENDING' | 'PAID', date: Date = now): PayCharge =>
-    addConcept(
+  const addPackage = (p: P, quantity: number, status: 'PENDING' | 'PAID', date: Date = now): PayCharge => {
+    const charge = addConcept(
       p,
       buildPackageConcept(p.serviceName, p.price, quantity),
       packageTotal(p.agreedPrice, quantity),
@@ -184,6 +186,33 @@ export function createMockBuilder(
       { year: date.getFullYear(), month: date.getMonth() + 1 },
       date
     );
+    // las sesiones de la compra quedan ligadas a su cargo: cuentan al saldo cuando esta pagado
+    sessionMovementCount += 1;
+    data.sessionMovements.push({
+      id: `${idPrefix}sm-${pad(p.n)}-${sessionMovementCount}`,
+      patientId: p.id,
+      type: 'PURCHASE',
+      sessions: p.price.frequency * quantity,
+      chargeId: charge.id,
+      recordedBy,
+      createdAt: date,
+    });
+    return charge;
+  };
+
+  // sesion tomada: resta una del saldo
+  const addSessionUse = (p: P, date: Date = now, notes: string | null = null) => {
+    sessionMovementCount += 1;
+    data.sessionMovements.push({
+      id: `${idPrefix}sm-${pad(p.n)}-${sessionMovementCount}`,
+      patientId: p.id,
+      type: 'USE',
+      sessions: -1,
+      notes,
+      recordedBy,
+      createdAt: date,
+    });
+  };
 
   // nombre del servicio a domicilio antes y despues del bloque 2 de prisma/sql/002
   const domicilioName = catalog.services.some(s => s.name === 'FISIOTERAPIA A DOMICILIO')
@@ -255,6 +284,7 @@ export function createMockBuilder(
     addMonthly,
     addConcept,
     addPackage,
+    addSessionUse,
     addPayment,
     addPaidMonth,
     domicilioName,
@@ -379,13 +409,6 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
     { quarterly: true, custom: 200, customReason: 'Convenio con dirección' }
   );
   addMonthly(p17, current, 'PENDING');
-
-  // 018 fisioterapia por bloque: alta de este mes con el paquete pagado (solo si ya existe el servicio)
-  if (catalog.services.some(s => s.name === 'FISIOTERAPIA' && s.isOneTime)) {
-    const altaDate = at(year, month, dayOfWeek(1));
-    const p18 = addPatient(18, 'Mariana Itzel Bautista Reyes', 'FISIOTERAPIA', 5, 'A', { createdAt: altaDate });
-    addPayment(p18, altaDate, 'CARD', [addPackage(p18, 1, 'PAID', altaDate)]);
-  }
 
   // cobros de valoracion sueltos (reporte de valoraciones), sin paciente
   const valuations: [string, string, number, 'CASH' | 'CARD' | 'TRANSFER', number][] = [

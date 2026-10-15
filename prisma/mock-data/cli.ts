@@ -48,6 +48,7 @@ export async function runMockCli(lote: Lote) {
       payment: { OR: [{ id: pre }, { patientId: { in: patientIds } }] },
       charge: { OR: [{ id: pre }, { patientId: { in: patientIds } }] },
       patientService: { OR: [{ id: pre }, { patientId: { in: patientIds } }] },
+      sessionMovement: { OR: [{ id: pre }, { patientId: { in: patientIds } }] },
       patient: { id: pre },
     };
   }
@@ -55,14 +56,15 @@ export async function runMockCli(lote: Lote) {
   type Scope = Awaited<ReturnType<typeof mockScope>>;
 
   async function countMock(scope: Scope) {
-    const [patients, patientServices, charges, payments, paymentCharges] = await Promise.all([
+    const [patients, patientServices, charges, payments, paymentCharges, sessionMovements] = await Promise.all([
       prisma.patient.count({ where: scope.patient }),
       prisma.patientService.count({ where: scope.patientService }),
       prisma.charge.count({ where: scope.charge }),
       prisma.payment.count({ where: scope.payment }),
       prisma.paymentCharge.count({ where: scope.paymentCharge }),
+      prisma.sessionMovement.count({ where: scope.sessionMovement }),
     ]);
-    return { patients, patientServices, charges, payments, paymentCharges };
+    return { patients, patientServices, charges, payments, paymentCharges, sessionMovements };
   }
 
   function printCounts(title: string, c: Record<string, number>) {
@@ -71,12 +73,14 @@ export async function runMockCli(lote: Lote) {
   servicios asignados: ${c.patientServices}
   cargos:              ${c.charges}
   pagos:               ${c.payments}
-  pagos por cargo:     ${c.paymentCharges}`);
+  pagos por cargo:     ${c.paymentCharges}
+  mov. de sesiones:    ${c.sessionMovements}`);
   }
 
   // el orden respeta las llaves foraneas: primero lo que depende de otras tablas
   function deleteOps(scope: Scope) {
     return [
+      prisma.sessionMovement.deleteMany({ where: scope.sessionMovement }),
       prisma.paymentCharge.deleteMany({ where: scope.paymentCharge }),
       prisma.payment.deleteMany({ where: scope.payment }),
       prisma.charge.deleteMany({ where: scope.charge }),
@@ -97,7 +101,7 @@ export async function runMockCli(lote: Lote) {
     const scope = await mockScope();
     const before = await countMock(scope);
     printCounts(`Datos de prueba del ${lote.label} encontrados:`, before);
-    if (before.patients + before.payments + before.charges === 0) {
+    if (before.patients + before.payments + before.charges + before.sessionMovements === 0) {
       console.log(`\nNo hay datos del ${lote.label} que quitar.`);
       return;
     }
@@ -149,6 +153,7 @@ export async function runMockCli(lote: Lote) {
       charges: data.charges.length,
       payments: data.payments.length,
       paymentCharges: data.paymentCharges.length,
+      sessionMovements: data.sessionMovements.length,
     });
     if (dryRun) {
       console.log('\n--dry-run: no se escribio nada.');
@@ -163,6 +168,7 @@ export async function runMockCli(lote: Lote) {
       prisma.charge.createMany({ data: data.charges }),
       prisma.payment.createMany({ data: data.payments }),
       prisma.paymentCharge.createMany({ data: data.paymentCharges }),
+      prisma.sessionMovement.createMany({ data: data.sessionMovements }),
     ]);
     console.log(`\nListo. Datos del ${lote.label} cargados.`);
     console.log(`Para quitarlos: ${lote.command} --revert`);

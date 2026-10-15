@@ -17,7 +17,7 @@ const MONEY_REASONS = new Set(['Falta de pago', 'Motivos económicos']);
 
 export function buildMockData2(now: Date, catalog: MockCatalog, recordedBy: string): MockData {
   const b = createMockBuilder(now, catalog, recordedBy, { idPrefix: MOCK2_PREFIX, folioPrefix: 'MOCK2' });
-  const { data, year, month, shift, at, notFuture, dueOf, dayOfWeek, addPatient, addMonthly, addConcept, addPackage, addPayment, addPaidMonth, domicilioName } = b;
+  const { data, year, month, shift, at, notFuture, dueOf, dayOfWeek, addPatient, addMonthly, addConcept, addPackage, addSessionUse, addPayment, addPaidMonth, domicilioName } = b;
 
   const current = { year, month };
   const prev = shift(-1);
@@ -156,13 +156,15 @@ export function buildMockData2(now: Date, catalog: MockCatalog, recordedBy: stri
   const p26 = addPatient(26, 'Hugo Armando Peralta Sandoval', 'NEUROFEEDBACK/EDUFEED.', 1, 'A');
   for (const period of [prev3, prev2, prev, current]) addMonthly(p26, period, 'PENDING');
 
-  // 027 fisioterapia a domicilio: compro 4 sesiones el mes anterior (pagadas) y 2 mas este mes (pendientes);
+  // 027 fisioterapia a domicilio: compro 4 sesiones el mes anterior (pagadas), tomo 1 y compro 2 mas este mes (pendientes);
   // con el catalogo anterior al bloque 2 sigue siendo mensual, exento de mora
   if (domicilioName === 'FISIOTERAPIA A DOMICILIO') {
     const boughtAt = at(prev.year, prev.month, 10);
     const p27 = addPatient(27, 'Estela Marina Gallegos Rosales', domicilioName, 1, 'A', { quantity: 4, createdAt: at(prev2.year, prev2.month, 5) });
     addPayment(p27, boughtAt, 'CASH', [addPackage(p27, 4, 'PAID', boughtAt)]);
     addPackage(p27, 2, 'PENDING', notFuture(at(year, month, dayIn(0, 3))));
+    // ya tomo 1 de las 4 pagadas: quedan 3 disponibles y 2 por pagar
+    addSessionUse(p27, notFuture(at(year, month, dayIn(0, 2))), 'Visita a domicilio');
   } else {
     const p27 = withHistory(27, 'Estela Marina Gallegos Rosales', domicilioName, 1, 'A');
     addMonthly(p27, current, 'PENDING');
