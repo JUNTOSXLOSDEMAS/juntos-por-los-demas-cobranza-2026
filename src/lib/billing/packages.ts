@@ -28,11 +28,6 @@ export function packageLabel(price: PackagePrice): string {
   return price.label?.trim() || `${price.frequency} sesión(es)`;
 }
 
-// en un paquete de 1 sesion la cantidad son sesiones; en un bloque son paquetes
-export function quantityLabel(packageSessions: number): string {
-  return packageSessions === 1 ? 'Sesiones' : 'Cantidad de paquetes';
-}
-
 export function buildPackageConcept(serviceName: string, price: PackagePrice, quantity: number): string {
   if (price.frequency === 1) return `${serviceName} - ${quantity} sesión(es)`;
   const base = `${serviceName} - ${packageLabel(price)}`;

@@ -8,9 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
+import { QuantityStepper } from '@/components/cobranza/QuantityStepper';
 import { createPatient, updatePatient } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib/suspension-reasons';
-import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal, quantityLabel } from '@/lib/billing/packages';
+import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 
 type ServicePriceData = {
   id: string;
@@ -70,6 +71,7 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
   const selectedPriceObj = currentServiceOptions.find(p => p.id === selectedPriceId);
   const unitPrice = selectedPriceObj ? (customPrice !== '' ? Number(customPrice) : selectedPriceObj.monthlyPrice) : 0;
   const quantityValue = quantity === '' ? 0 : Number(quantity);
+  const hasSinglePrice = isOneTime && currentServiceOptions.length === 1;
 
   // Función que se ejecuta al presionar el botón de guardar
   const handleSubmit = async (e: React.FormEvent) => {
@@ -184,7 +186,9 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
             onValueChange={(v) => {
               const name = v as string;
               setSelectedServiceName(name);
-              setSelectedPriceId('');
+              // un servicio por sesiones con una sola tarifa no necesita que se elija paquete
+              const options = groupedServices[name] ?? [];
+              setSelectedPriceId(isOneTimeService(options) && options.length === 1 ? options[0].id : '');
               setCustomPrice('');
               setQuantity(1);
               // la inscripcion anual no aplica por defecto a los servicios de pago unico
@@ -201,6 +205,7 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
           </Select>
         </div>
 
+        {!hasSinglePrice && (
         <div className="space-y-2">
           <Label>{isOneTime ? 'Paquete' : 'Frecuencia y Horario'}</Label>
           <Select
@@ -222,17 +227,18 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
             </SelectContent>
           </Select>
         </div>
+        )}
       </div>
 
       {selectedPriceObj && (
         <div className="p-4 bg-blue-50 border border-blue-100 rounded-md space-y-4">
           <div className="flex justify-between items-center">
-            <span className="font-medium text-blue-900">{isOneTime ? 'Precio del paquete:' : 'Tarifa Base Sugerida:'}</span>
+            <span className="font-medium text-blue-900">{isOneTime ? (hasSinglePrice ? 'Precio por sesión:' : 'Precio del paquete:') : 'Tarifa Base Sugerida:'}</span>
             <span className="text-xl font-bold text-blue-900">${selectedPriceObj.monthlyPrice}</span>
           </div>
           <div className="space-y-2">
             <Label htmlFor="customPrice" className="text-blue-800">
-              {isOneTime ? 'Precio especial por paquete (solo si aplica descuento de dirección)' : 'Precio Especial Pactado (solo si aplica descuento de dirección)'}
+              {isOneTime ? 'Precio especial por sesión (solo si aplica descuento de dirección)' : 'Precio Especial Pactado (solo si aplica descuento de dirección)'}
             </Label>
             <Input
               id="customPrice"
@@ -244,25 +250,22 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
             />
             <p className="text-xs text-blue-600">
               {isOneTime
-                ? 'Pago único: no genera mensualidades. Se crea un solo cargo por el total.'
+                ? 'Pago por sesiones: no genera mensualidades. Se crea un solo cargo por el total y las sesiones se suman al saldo cuando se pague.'
                 : 'El precio que dejes aquí será la base para todos los cobros mensuales futuros.'}
             </p>
           </div>
 
           {isOneTime && (
-            <div className="grid grid-cols-2 gap-4 items-end">
+            <div className="flex items-end justify-between gap-4">
               <div className="space-y-2">
-                <Label htmlFor="quantity" className="text-blue-800">{quantityLabel(selectedPriceObj.frequency)}</Label>
-                <Input
-                  id="quantity"
-                  type="number"
-                  min={1}
-                  max={MAX_PACKAGE_QUANTITY}
-                  step={1}
-                  required
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                />
+                <Label className="text-blue-800">{hasSinglePrice ? 'Sesiones a comprar' : 'Cantidad de paquetes'}</Label>
+                <div>
+                  <QuantityStepper
+                    value={quantityValue || 1}
+                    onChange={setQuantity}
+                    max={MAX_PACKAGE_QUANTITY}
+                  />
+                </div>
               </div>
               <div className="text-right">
                 <p className="text-sm text-blue-800">{initialData ? 'Total del alta' : 'Total a cobrar'}</p>
@@ -275,7 +278,7 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
 
           {isOneTime && initialData && (
             <p className="text-xs text-amber-700">
-              Cambiar el paquete o la cantidad aquí no genera cargos. Para cobrar más sesiones usa Cargo Extra → Vender paquete.
+              Cambiar la cantidad aquí no genera cargos ni modifica el saldo. Para comprar más sesiones usa el botón Sesiones en Pacientes.
             </p>
           )}
         </div>

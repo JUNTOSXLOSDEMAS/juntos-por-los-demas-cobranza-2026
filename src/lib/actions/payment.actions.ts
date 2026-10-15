@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
+import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
 
 
 type RegisterPaymentInput = {
@@ -197,6 +198,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
     });
 
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/reportes');
     
     return { success: true, payment: newPayment };
@@ -231,14 +233,19 @@ export async function getPendingTransfers() {
   };
 }
 
-// cancela el pago solo si sigue en uno de los estados esperados y regresa sus cargos a pendiente
-async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStatus[]) {
+// cancela el pago solo si sigue en uno de los estados esperados y regresa sus cargos a pendiente.
+// Si el pago habia comprado sesiones que ya se usaron, no se cancela: el saldo quedaria negativo.
+async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStatus[]): Promise<'ok' | 'stale' | 'sessions-used'> {
   return prisma.$transaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id: paymentId }, select: { patientId: true } });
+    // el mismo bloqueo que usan las sesiones: un uso en curso no puede leer el saldo a medio cancelar
+    if (payment?.patientId) await lockPatient(tx, payment.patientId);
+
     const updated = await tx.payment.updateMany({
       where: { id: paymentId, status: { in: fromStatuses } },
       data: { status: 'CANCELLED' }
     });
-    if (updated.count === 0) return false;
+    if (updated.count === 0) return 'stale';
 
     const allocations = await tx.paymentCharge.findMany({
       where: { paymentId },
@@ -252,9 +259,20 @@ async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStat
         data: { status: 'PENDING', lateFee: 0 }
       });
     }
-    return true;
+
+    if (payment?.patientId && (await availableSessions(tx, payment.patientId)) < 0) {
+      throw new SessionsUsedError();
+    }
+    return 'ok';
+  }).catch((error) => {
+    if (error instanceof SessionsUsedError) return 'sessions-used' as const;
+    throw error;
   });
 }
+
+class SessionsUsedError extends Error {}
+
+const SESSIONS_USED_MESSAGE = 'Este pago compró sesiones que ya se usaron. No se puede anular sin dejar el saldo negativo.';
 
 export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
   const access = await authorize('ADMIN', 'STAFF');
@@ -285,7 +303,9 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
   try {
     let rejected: boolean;
     if (type === 'PATIENT') {
-      rejected = await cancelPatientPayment(paymentId, ['PENDING']);
+      const outcome = await cancelPatientPayment(paymentId, ['PENDING']);
+      if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
+      rejected = outcome === 'ok';
     } else {
       const result = await prisma.sponsorPayment.updateMany({
         where: { id: paymentId, status: 'PENDING' },
@@ -298,6 +318,7 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
     }
     revalidatePath('/dashboard/conciliacion');
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch (error) {
     return { success: false, error: 'Error al rechazar la transferencia' };
@@ -309,11 +330,13 @@ export async function voidPayment(paymentId: string) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
   try {
-    const voided = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING']);
-    if (!voided) {
+    const outcome = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING']);
+    if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
+    if (outcome !== 'ok') {
       return { success: false, error: 'Este pago ya estaba anulado.' };
     }
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/conciliacion');
     revalidatePath('/dashboard/reportes');
     return { success: true };

@@ -3,8 +3,8 @@ import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CobrarButton } from './CobrarButton';
-import { ExtraChargeModal, type PackageOption } from './ExtraChargeModal';
-import { formatModality, packageLabel } from '@/lib/billing/packages';
+import { ExtraChargeModal } from './ExtraChargeModal';
+import { formatModality } from '@/lib/billing/packages';
 import { getChurnForMonth, shiftMonth } from '@/lib/reports/churn';
 import { currentMexicoMonth } from '@/lib/reports/params';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
@@ -19,7 +19,7 @@ import { Users } from 'lucide-react';
 export const dynamic = 'force-dynamic';
 
 export default async function CobranzaPage() {
-  const user = await requirePageUser();
+  const user = await requirePageUser({ allowDemo: true });
   const isDemoMode = demoModeEnabled();
   const demoPatients = [
     {
@@ -58,17 +58,6 @@ export default async function CobranzaPage() {
     acc[sName].push(curr);
     return acc;
   }, {} as Record<string, typeof servicePrices>);
-
-  // paquetes de pago unico que se pueden vender desde Cargo Extra
-  const packages: PackageOption[] = servicePrices
-    .filter(sp => sp.service.isOneTime)
-    .map(sp => ({
-      id: sp.id,
-      serviceName: sp.service.name,
-      label: packageLabel(sp),
-      frequency: sp.frequency,
-      price: sp.monthlyPrice
-    }));
 
   const suspendablePatients = rawSuspendable.map((p: Awaited<ReturnType<typeof getPatientsForSuspension>>[number]) => ({
     id: p.id,
@@ -135,7 +124,7 @@ export default async function CobranzaPage() {
                     canVoidPayments={isAdmin}
                     quarterlyDiscountPct={quarterlyDiscountPct}
                   />
-                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} packages={packages} />}
+                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
                   {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
                 </TableCell>
               </TableRow>

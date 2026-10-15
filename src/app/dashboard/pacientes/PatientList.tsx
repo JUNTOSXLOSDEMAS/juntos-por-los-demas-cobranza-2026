@@ -7,24 +7,33 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Users, Trash2, Plus } from 'lucide-react';
+import { Users, Trash2, Plus, Ticket } from 'lucide-react';
 import { PatientForm } from './PatientForm';
+import { SessionsModal } from './SessionsModal';
 import { updatePatientStatus } from '@/lib/actions/patient.actions';
 import { formatModality } from '@/lib/billing/packages';
 import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
+import type { SessionBalance } from '@/lib/billing/sessions';
 
 type Props = {
   patients: any[];
   groupedServices: any;
   canEdit: boolean;
+  isAdmin: boolean;
+  recordedBy: string;
+  sessionBalances: Record<string, SessionBalance>;
 };
 
-export function PatientList({ patients, groupedServices, canEdit }: Props) {
+const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
+
+export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
   const [reasonOption, setReasonOption] = useState('');
   const [reasonOther, setReasonOther] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // se guarda el id y no el paciente, para que el saldo se vea actualizado tras cada movimiento
+  const [sessionsPatientId, setSessionsPatientId] = useState<string | null>(null);
 
   const openBaja = (patient: { id: string; fullName: string }) => {
     setBajaPatient(patient);
@@ -49,6 +58,7 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
   };
 
   const activePatients = patients.filter(p => p.status !== 'INACTIVE');
+  const sessionsPatient = sessionsPatientId ? patients.find(p => p.id === sessionsPatientId) : null;
 
   return (
     <div className="space-y-6">
@@ -74,13 +84,14 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-[800px] whitespace-nowrap">
+        <Table className="min-w-[900px] whitespace-nowrap">
           <TableHeader className="bg-slate-50/50">
             <TableRow className="hover:bg-transparent">
               <TableHead>Folio</TableHead>
               <TableHead>Nombre</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>Servicio Activo</TableHead>
+              <TableHead>Sesiones</TableHead>
               <TableHead className="text-right">Acciones</TableHead>
             </TableRow>
           </TableHeader>
@@ -91,6 +102,21 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
                 <TableCell className="font-medium">{patient.fullName}</TableCell>
                 <TableCell>{patient.category}</TableCell>
                 <TableCell className="text-slate-600">{patient.serviceName} ({formatModality(patient)})</TableCell>
+                <TableCell>
+                  {patient.isOneTime ? (
+                    <Button
+                      size="sm"
+                      className="gap-1.5 bg-blue-600 text-white hover:bg-blue-700"
+                      title="Ver y administrar las sesiones"
+                      onClick={() => setSessionsPatientId(patient.id)}
+                    >
+                      <Ticket className="w-4 h-4" />
+                      {(sessionBalances[patient.id] ?? EMPTY_BALANCE).available} sesiones
+                    </Button>
+                  ) : (
+                    <span className="text-slate-300">—</span>
+                  )}
+                </TableCell>
                 <TableCell className="text-right">
                   {canEdit && (
                     <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" onClick={() => openBaja(patient)}>
@@ -102,7 +128,7 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
             ))}
             {activePatients.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-20">
+                <TableCell colSpan={6} className="text-center py-20">
                   <div className="flex flex-col items-center justify-center space-y-3">
                     <Users className="w-8 h-8 text-slate-300" />
                     <p className="text-lg font-semibold text-slate-700">No hay pacientes activos</p>
@@ -113,6 +139,17 @@ export function PatientList({ patients, groupedServices, canEdit }: Props) {
           </TableBody>
         </Table>
       </div>
+
+      {sessionsPatient && (
+        <SessionsModal
+          patient={sessionsPatient}
+          balance={sessionBalances[sessionsPatient.id] ?? EMPTY_BALANCE}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
+          recordedBy={recordedBy}
+          onClose={() => setSessionsPatientId(null)}
+        />
+      )}
 
       <Dialog open={!!bajaPatient} onOpenChange={(open) => { if (!open) setBajaPatient(null); }}>
         <DialogContent>

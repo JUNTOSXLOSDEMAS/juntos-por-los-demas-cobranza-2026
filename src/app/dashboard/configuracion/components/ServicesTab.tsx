@@ -69,7 +69,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
 
   const handleToggleOneTime = async (srv: Service, isOneTime: boolean) => {
     const message = isOneTime
-      ? `¿Marcar ${srv.name} como pago único? Ya no se le generará mensualidad a sus pacientes; se cobra por paquete en el alta o con "Vender paquete".`
+      ? `¿Marcar ${srv.name} como pago único? Ya no se le generará mensualidad a sus pacientes; se cobra por sesiones en el alta o con el botón Sesiones de Pacientes.`
       : `¿Quitar el pago único a ${srv.name}? Sus pacientes activos volverán a recibir mensualidad cada mes.`;
     if (!confirm(message)) return;
     const res = await setServiceOneTime(srv.id, isOneTime);

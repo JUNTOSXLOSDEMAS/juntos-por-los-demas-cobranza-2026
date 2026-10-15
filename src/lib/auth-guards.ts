@@ -33,9 +33,11 @@ export async function assertAuthorized(...roles: Role[]): Promise<AuthorizedUser
   return result.user;
 }
 
-// el middleware solo ve que exista la cookie; las paginas validan la sesion real
-export async function requirePageUser() {
-  if (isDemoMode()) return null;
+// el middleware solo ve que exista la cookie; las paginas validan la sesion real.
+// el modo demo solo salta el login en paginas con datos de ejemplo (allowDemo): las demas
+// leen con assertAuthorized, que siempre exige sesion, y sin ella truenan en vez de ir a /login
+export async function requirePageUser({ allowDemo = false }: { allowDemo?: boolean } = {}) {
+  if (allowDemo && isDemoMode()) return null;
   const session = await getSession();
   if (!session?.user?.id) redirect('/login');
   return session.user;

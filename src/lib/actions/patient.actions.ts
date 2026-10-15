@@ -107,17 +107,7 @@ export async function createPatient(data: PatientInput) {
         status: 'PENDING'
       });
     }
-    if (isOneTime) {
-      // pago unico: un solo cargo por el paquete; lleva concepto, asi que no genera mora ni mensualidad
-      charges.push({
-        periodMonth,
-        periodYear,
-        concept: buildPackageConcept(price.service.name, price, quantity),
-        baseAmount: packageTotal(agreedPrice, quantity),
-        dueDate: new Date(),
-        status: 'PENDING'
-      });
-    } else {
+    if (!isOneTime) {
       // mensualidad del mes en curso con el mismo precio que se mostro en el alta
       charges.push({
         periodMonth,
@@ -128,21 +118,49 @@ export async function createPatient(data: PatientInput) {
       });
     }
 
-    const newPatient = await prisma.patient.create({
-      data: {
-        folio: newFolio,
-        fullName,
-        services: {
-          create: {
-            serviceId: price.serviceId,
-            frequency: price.frequency,
-            scheduleType: price.scheduleType,
-            agreedPrice,
-            quantity
+    const newPatient = await prisma.$transaction(async (tx) => {
+      const created = await tx.patient.create({
+        data: {
+          folio: newFolio,
+          fullName,
+          services: {
+            create: {
+              serviceId: price.serviceId,
+              frequency: price.frequency,
+              scheduleType: price.scheduleType,
+              agreedPrice,
+              quantity
+            }
+          },
+          charges: { create: charges }
+        }
+      });
+
+      if (isOneTime) {
+        // pago unico: un solo cargo por las sesiones; lleva concepto, asi que no genera mora ni mensualidad.
+        // Las sesiones se suman al saldo cuando el cargo se paga.
+        const packageCharge = await tx.charge.create({
+          data: {
+            patientId: created.id,
+            periodMonth,
+            periodYear,
+            concept: buildPackageConcept(price.service.name, price, quantity),
+            baseAmount: packageTotal(agreedPrice, quantity),
+            dueDate: new Date(),
+            status: 'PENDING'
           }
-        },
-        charges: { create: charges }
+        });
+        await tx.sessionMovement.create({
+          data: {
+            patientId: created.id,
+            type: 'PURCHASE',
+            sessions: price.frequency * quantity,
+            chargeId: packageCharge.id,
+            recordedBy: access.user.name
+          }
+        });
       }
+      return created;
     });
     
     revalidatePath('/dashboard/pacientes');
@@ -479,53 +497,9 @@ export async function cancelCharge(chargeId: string) {
       return { success: false, error: 'Este cargo ya no se puede cancelar.' };
     }
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch (error) {
     return { success: false, error: 'Error al cancelar cargo' };
-  }
-}
-
-// recompra de un paquete de pago unico; el monto sale del catalogo, no del navegador.
-// No modifica el servicio del paciente: el alta original se conserva para los reportes.
-export async function sellPackage(patientId: string, servicePriceId: string, quantity: number) {
-  const access = await authorize('ADMIN', 'STAFF');
-  if (!access.ok) return { success: false, error: access.error };
-
-  if (!isValidQuantity(quantity)) {
-    return { success: false, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
-  }
-
-  try {
-    const [patient, price] = await Promise.all([
-      prisma.patient.findUnique({ where: { id: patientId }, select: { status: true } }),
-      prisma.servicePrice.findFirst({
-        where: { id: servicePriceId, isActive: true },
-        include: { service: true }
-      })
-    ]);
-    if (!patient) return { success: false, error: 'Paciente no encontrado.' };
-    if (patient.status !== 'ACTIVE') {
-      return { success: false, error: 'Solo se pueden vender paquetes a pacientes activos.' };
-    }
-    if (!price || !price.service.isOneTime) {
-      return { success: false, error: 'Selecciona un paquete válido.' };
-    }
-
-    const mxNow = nowInMexico();
-    await prisma.charge.create({
-      data: {
-        patientId,
-        periodMonth: mxNow.getMonth() + 1,
-        periodYear: mxNow.getFullYear(),
-        concept: buildPackageConcept(price.service.name, price, quantity),
-        baseAmount: packageTotal(price.monthlyPrice, quantity),
-        dueDate: new Date(),
-        status: 'PENDING'
-      }
-    });
-    revalidatePath('/dashboard/cobranza');
-    return { success: true };
-  } catch {
-    return { success: false, error: 'Error al generar el cargo del paquete' };
   }
 }

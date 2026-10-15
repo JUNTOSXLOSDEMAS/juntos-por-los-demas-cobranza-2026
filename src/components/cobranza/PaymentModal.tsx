@@ -23,6 +23,7 @@ type Props = {
   recordedBy: string;
   canWaiveLateFee?: boolean; // solo admin puede perdonar la mora
   quarterlyDiscountPct?: number;
+  initialSelectedIds?: string[]; // cargos que abren ya marcados (ej. la compra de sesiones recien generada)
 };
 
 export function PaymentModal({ 
@@ -33,9 +34,10 @@ export function PaymentModal({
   pendingCharges,
   recordedBy,
   canWaiveLateFee = false,
-  quarterlyDiscountPct = 0.10
+  quarterlyDiscountPct = 0.10,
+  initialSelectedIds = []
 }: Props) {
-  const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>([]);
+  const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>(initialSelectedIds);
   const [customConcepts, setCustomConcepts] = useState<Record<string, string>>({});
   const [customDiscount, setCustomDiscount] = useState<number | ''>('');
   const [customDiscountReason, setCustomDiscountReason] = useState('');
