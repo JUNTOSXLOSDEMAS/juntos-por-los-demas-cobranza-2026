@@ -51,23 +51,6 @@ UPDATE "ServicePrice"
 SET "label" = '1 sesión'
 WHERE "serviceId" = 'cmrtujuo6002tdwkd7l91f1b1' AND "frequency" = 1 AND "label" IS NULL;
 
-INSERT INTO "Service" ("id", "name", "exemptFromLateFee", "isOneTime")
-VALUES ('svc-fisioterapia', 'FISIOTERAPIA', true, true)
-ON CONFLICT ("name") DO UPDATE SET "isOneTime" = true, "exemptFromLateFee" = true;
-
-INSERT INTO "ServicePrice" ("id", "serviceId", "frequency", "scheduleType", "monthlyPrice", "label", "effectiveDate", "isActive")
-SELECT v.id, s.id, v.frequency, 'A', v.price, v.label, CURRENT_TIMESTAMP, true
-FROM "Service" s
-CROSS JOIN (VALUES
-  ('sp-fisio-1',        1,  525.0::double precision, '1 sesión'),
-  ('sp-fisio-5',        5, 2625.0, 'Bloque 5 sesiones'),
-  ('sp-fisio-5-conv',   5, 2400.0, 'Bloque 5 sesiones (convenio)'),
-  ('sp-fisio-10',      10, 5250.0, 'Bloque 10 sesiones'),
-  ('sp-fisio-10-conv', 10, 4800.0, 'Bloque 10 sesiones (convenio)')
-) AS v(id, frequency, price, label)
-WHERE s."name" = 'FISIOTERAPIA'
-ON CONFLICT ("id") DO NOTHING;
-
 COMMIT;
 
 

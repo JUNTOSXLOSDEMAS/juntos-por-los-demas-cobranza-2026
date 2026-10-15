@@ -57,6 +57,7 @@ model Patient {
   services         PatientService[]
   payments         Payment[]
   charges          Charge[]        // los cargos a pagar
+  sessionMovements SessionMovement[] // saldo de sesiones (servicios de pago unico)
   notes            String?         // notas random
   suspensionReason String?         // por que se dio de baja
   deactivatedAt    DateTime?       // cuando dejo de estar activo; null si esta activo
@@ -139,9 +140,26 @@ model Charge {
   status           ChargeStatus    @default(PENDING)
   
   paymentAllocations PaymentCharge[]
-  
+  sessionMovement  SessionMovement? // sesiones que compra este cargo; cuentan hasta que esta pagado
+
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+}
+
+// movimientos del saldo de sesiones (servicios de pago unico)
+model SessionMovement {
+  id         String   @id @default(cuid())
+  patientId  String
+  patient    Patient  @relation(fields: [patientId], references: [id])
+  type       String   // PURCHASE | USE | ADJUSTMENT
+  sessions   Int      // positivo suma, negativo resta
+  chargeId   String?  @unique // compra: solo cuenta cuando este cargo esta PAID
+  charge     Charge?  @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  notes      String?
+  recordedBy String
+  createdAt  DateTime @default(now())
+
+  @@index([patientId])
 }
 
 enum ChargeStatus {

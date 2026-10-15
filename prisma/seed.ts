@@ -110,12 +110,6 @@ async function main() {
     "isOneTime": true
   },
   {
-    "id": "svc-fisioterapia",
-    "name": "FISIOTERAPIA",
-    "exemptFromLateFee": true,
-    "isOneTime": true
-  },
-  {
     "id": "cmrtujvj50035dwkdw84oiwk7",
     "name": "HIDROTERAPIA"
   },
@@ -1358,12 +1352,6 @@ async function main() {
     "effectiveDate": "2026-07-21T01:53:04.061Z",
     "isActive": true
   },
-  // paquetes de fisioterapia: frequency = sesiones del paquete, mismos ids que prisma/sql/002
-  { "id": "sp-fisio-1", "serviceId": "svc-fisioterapia", "frequency": 1, "scheduleType": "A", "monthlyPrice": 525, "label": "1 sesión", "isActive": true },
-  { "id": "sp-fisio-5", "serviceId": "svc-fisioterapia", "frequency": 5, "scheduleType": "A", "monthlyPrice": 2625, "label": "Bloque 5 sesiones", "isActive": true },
-  { "id": "sp-fisio-5-conv", "serviceId": "svc-fisioterapia", "frequency": 5, "scheduleType": "A", "monthlyPrice": 2400, "label": "Bloque 5 sesiones (convenio)", "isActive": true },
-  { "id": "sp-fisio-10", "serviceId": "svc-fisioterapia", "frequency": 10, "scheduleType": "A", "monthlyPrice": 5250, "label": "Bloque 10 sesiones", "isActive": true },
-  { "id": "sp-fisio-10-conv", "serviceId": "svc-fisioterapia", "frequency": 10, "scheduleType": "A", "monthlyPrice": 4800, "label": "Bloque 10 sesiones (convenio)", "isActive": true }
 ],
     skipDuplicates: true
   });
