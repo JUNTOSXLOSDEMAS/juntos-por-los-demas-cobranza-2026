@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag, Archive } from 'lucide-react';
-import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime } from '@/lib/actions/service.actions';
+import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
 import { packageLabel } from '@/lib/billing/packages';
 
 type ServicePrice = {
@@ -26,6 +26,7 @@ type Service = {
   name: string;
   exemptFromLateFee: boolean;
   isOneTime: boolean;
+  inscriptionFee: number | null;
   prices: ServicePrice[];
 };
 
@@ -64,6 +65,14 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
 
   const handleToggleLateFee = async (srv: Service, exempt: boolean) => {
     const res = await setServiceLateFeeExemption(srv.id, exempt);
+    if (!res.success) alert(res.error);
+  };
+
+  // vacio = usa la cuota general de Reglas; un numero (incluso 0) es la inscripcion propia del servicio
+  const handleInscriptionFee = async (srv: Service, raw: string) => {
+    const fee = raw.trim() === '' ? null : Number(raw);
+    if (fee === srv.inscriptionFee) return;
+    const res = await setServiceInscriptionFee(srv.id, fee);
     if (!res.success) alert(res.error);
   };
 
@@ -149,6 +158,20 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                     onCheckedChange={(c) => handleToggleLateFee(srv, c as boolean)}
                   />
                   Sin mora
+                </label>
+                <label className="flex items-center gap-2 text-sm text-slate-600 mr-2" title="Inscripción propia de este servicio. Vacío usa la cuota general de Reglas.">
+                  Inscripción $
+                  <Input
+                    key={`${srv.id}-${srv.inscriptionFee ?? 'general'}`}
+                    type="number"
+                    min={0}
+                    step="1"
+                    inputMode="decimal"
+                    defaultValue={srv.inscriptionFee ?? ''}
+                    placeholder="general"
+                    className="h-8 w-24"
+                    onBlur={(e) => handleInscriptionFee(srv, e.target.value)}
+                  />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Se cobra por paquete de sesiones; no genera mensualidad">
                   <Checkbox
