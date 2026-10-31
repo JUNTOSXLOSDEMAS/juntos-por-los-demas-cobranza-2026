@@ -31,6 +31,43 @@ function compareValues(a: SortValue, b: SortValue): number {
   return collator.compare(String(x), String(y));
 }
 
+// Siguiente orden al hacer clic en una columna: ascendente, luego descendente, luego vuelve al orden
+// original. La columna del orden inicial solo alterna entre los dos sentidos: asi el primer clic
+// siempre cambia algo.
+export function nextSort(current: SortState, key: string, initialSort: SortState): SortState {
+  if (!current || current.key !== key) return { key, dir: 'asc' };
+  if (initialSort?.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
+  if (current.dir === 'asc') return { key, dir: 'desc' };
+  return initialSort;
+}
+
+// cada palabra de la busqueda debe aparecer en la fila, sin importar el orden ni los acentos
+export function filterRows<T>(rows: T[], query: string, searchText: (row: T) => string): T[] {
+  const needle = normalizeText(query);
+  if (!needle) return rows;
+  const words = needle.split(/\s+/);
+  return rows.filter(row => {
+    const haystack = normalizeText(searchText(row));
+    return words.every(word => haystack.includes(word));
+  });
+}
+
+// ordena sin tocar la lista original; los vacios van siempre al final, en cualquier direccion
+export function sortRows<T>(rows: T[], sort: SortState, sorters: Record<string, (row: T) => SortValue>): T[] {
+  const getValue = sort ? sorters[sort.key] : undefined;
+  if (!sort || !getValue) return rows;
+
+  const direction = sort.dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = getValue(a);
+    const y = getValue(b);
+    if (isEmpty(x) && isEmpty(y)) return 0;
+    if (isEmpty(x)) return 1;
+    if (isEmpty(y)) return -1;
+    return compareValues(x, y) * direction;
+  });
+}
+
 type Options<T> = {
   rows: T[];
   // texto donde busca el cuadro de busqueda
@@ -44,42 +81,14 @@ export function useTableControls<T>({ rows, searchText, sorters, initialSort = n
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(initialSort);
 
-  // click en la columna: ascendente, luego descendente, luego vuelve al orden original.
-  // La columna del orden inicial solo alterna entre los dos sentidos: asi el primer clic siempre cambia algo
   const toggleSort = useCallback((key: string) => {
-    setSort(current => {
-      if (!current || current.key !== key) return { key, dir: 'asc' };
-      if (initialSort?.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
-      if (current.dir === 'asc') return { key, dir: 'desc' };
-      return initialSort;
-    });
+    setSort(current => nextSort(current, key, initialSort));
   }, [initialSort]);
 
-  const visible = useMemo(() => {
-    const needle = normalizeText(query);
-    // cada palabra debe aparecer en la fila, sin importar el orden
-    const words = needle ? needle.split(/\s+/) : [];
-    const filtered = words.length === 0
-      ? rows
-      : rows.filter(row => {
-          const haystack = normalizeText(searchText(row));
-          return words.every(word => haystack.includes(word));
-        });
-
-    const getValue = sort ? sorters[sort.key] : undefined;
-    if (!sort || !getValue) return filtered;
-
-    const direction = sort.dir === 'asc' ? 1 : -1;
-    // los vacios siempre al final, en cualquier direccion
-    return [...filtered].sort((a, b) => {
-      const x = getValue(a);
-      const y = getValue(b);
-      if (isEmpty(x) && isEmpty(y)) return 0;
-      if (isEmpty(x)) return 1;
-      if (isEmpty(y)) return -1;
-      return compareValues(x, y) * direction;
-    });
-  }, [rows, query, sort, searchText, sorters]);
+  const visible = useMemo(
+    () => sortRows(filterRows(rows, query, searchText), sort, sorters),
+    [rows, query, sort, searchText, sorters]
+  );
 
   return { visible, query, setQuery, sort, toggleSort, total: rows.length };
 }
