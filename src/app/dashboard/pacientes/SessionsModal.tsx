@@ -35,6 +35,7 @@ type Props = {
   canEdit: boolean;
   isAdmin: boolean;
   recordedBy: string;
+  paymentRules: { quarterlyDiscountPct: number; lateFeePct: number; graceDays: number };
   onClose: () => void;
 };
 
@@ -44,7 +45,7 @@ const chargeStatusLabel: Record<string, { text: string; className: string }> = {
   CANCELLED: { text: 'Cancelada', className: 'text-slate-500 bg-slate-100' }
 };
 
-export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, recordedBy, onClose }: Props) {
+export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, recordedBy, paymentRules, onClose }: Props) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
@@ -129,6 +130,9 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
         pendingCharges={paying.charges}
         recordedBy={recordedBy}
         canWaiveLateFee={isAdmin}
+        quarterlyDiscountPct={paymentRules.quarterlyDiscountPct}
+        lateFeePct={paymentRules.lateFeePct}
+        graceDays={paymentRules.graceDays}
         initialSelectedIds={[paying.chargeId]}
       />
     );

@@ -35,6 +35,7 @@ export default async function PacientesPage() {
       recordedBy={user?.name || 'Desconocido'}
       sessionBalances={sessionBalances}
       defaultInscriptionFee={settings.inscriptionFee}
+      paymentRules={{ quarterlyDiscountPct: settings.quarterlyDiscount, lateFeePct: settings.lateFeePercentage, graceDays: settings.daysBeforeLateFee }}
     />
   );
 }

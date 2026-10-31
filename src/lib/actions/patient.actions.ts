@@ -431,7 +431,8 @@ export async function getPatientsWithPaymentStatus() {
 export async function getPatientsForSuspension() {
   await assertAuthorized();
   const settings = await prisma.systemSettings.findFirst();
-  const weeksLimit = settings?.weeksBeforeSuspension ?? 4;
+  // minimo 1 semana: un 0 guardado marcaria como suspendible a todo el que tenga un cargo vencido
+  const weeksLimit = Math.max(1, settings?.weeksBeforeSuspension ?? 4);
   
   const limitDate = new Date();
   limitDate.setDate(limitDate.getDate() - (weeksLimit * 7));
