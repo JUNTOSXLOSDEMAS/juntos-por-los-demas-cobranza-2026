@@ -5,7 +5,7 @@ import { errorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
-import { isValidPrice } from '@/lib/billing/packages';
+import { validateSettings, type SettingsInput } from '@/lib/settings-validation';
 
 export async function getSystemSettings() {
   await assertAuthorized();
@@ -33,27 +33,16 @@ export async function getSystemSettings() {
   return settings;
 }
 
-export async function updateSystemSettings(data: {
-  lateFeePercentage?: number;
-  quarterlyDiscount?: number;
-  daysBeforeLateFee?: number;
-  weeksBeforeSuspension?: number;
-  holidays?: Date[];
-  inscriptionFee?: number;
-  patientCategories?: string[];
-  scheduleTypes?: string[];
-  exemptDiscountedFromLateFees?: boolean;
-}) {
+export async function updateSystemSettings(data: SettingsInput) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
-  // 0 significa "sin inscripcion"; un monto invalido no debe llegar a la base
-  if (data.inscriptionFee !== undefined && !isValidPrice(data.inscriptionFee)) {
-    return { success: false, error: 'La cuota de inscripción no es válida.' };
-  }
+  // cada campo con su rango; solo los campos permitidos llegan a la base
+  const checked = validateSettings(data);
+  if (!checked.ok) return { success: false, error: checked.error };
   try {
     await prisma.systemSettings.update({
       where: { id: 1 },
-      data
+      data: checked.value
     });
     revalidatePath('/', 'layout');
     return { success: true };
