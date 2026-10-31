@@ -12,7 +12,7 @@ Sistema de cobranza para la fundación Juntos por los demás (Todos Santos, BCS)
   - Las sesiones solo cuentan cuando el cargo está pagado y, en transferencias, aprobado.
   - Un administrador puede ajustar el saldo con motivo.
 - **Conciliación:** aprobar o rechazar transferencias pendientes.
-- **Reportes:** comercial, bajas, facturación, auditoría (con exportación CSV), valoraciones y padrinos atrasados.
+- **Reportes:** comercial, bajas, auditoría (con exportación CSV), valoraciones y clientes atrasados.
 - **Configuración** (solo administrador): catálogo de servicios y precios, reglas de mora y descuentos, usuarios.
 - **Cron mensual:** genera las mensualidades el día 1 de cada mes.
 

@@ -5,7 +5,7 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronDown, FileText, UserX, AlertTriangle, Receipt, Stethoscope, TrendingUp } from 'lucide-react';
+import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
 
 import { requirePageUser } from '@/lib/auth-guards';
 
@@ -81,16 +81,10 @@ export default async function ReportesPage() {
                   Reporte de Bajas
                 </DropdownMenuItem>
               </Link>
-              <Link href="/dashboard/reportes/padrinos-atrasados">
+              <Link href="/dashboard/reportes/clientes-atrasados">
                 <DropdownMenuItem className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50">
                   <AlertTriangle className="w-4 h-4 mr-2" />
-                  Padrinos Atrasados
-                </DropdownMenuItem>
-              </Link>
-              <Link href="/dashboard/reportes/facturacion">
-                <DropdownMenuItem className="cursor-pointer text-blue-600 focus:text-blue-600 focus:bg-blue-50">
-                  <Receipt className="w-4 h-4 mr-2" />
-                  Recibos de Donativo
+                  Clientes Atrasados
                 </DropdownMenuItem>
               </Link>
               <Link href="/dashboard/reportes/auditoria">
@@ -114,11 +108,8 @@ export default async function ReportesPage() {
           <Link href="/dashboard/reportes/bajas">
             <Button variant="outline">Ver Reporte de Bajas</Button>
           </Link>
-          <Link href="/dashboard/reportes/padrinos-atrasados">
-            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Ver Padrinos Atrasados</Button>
-          </Link>
-          <Link href="/dashboard/reportes/facturacion">
-            <Button variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50">Recibos de Donativo</Button>
+          <Link href="/dashboard/reportes/clientes-atrasados">
+            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Clientes Atrasados</Button>
           </Link>
           <Link href="/dashboard/reportes/auditoria">
             <Button variant="outline" className="text-emerald-700 border-emerald-200 hover:bg-emerald-50">Auditoría (Particulares)</Button>
