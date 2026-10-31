@@ -26,7 +26,7 @@ type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[numbe
 type PendingCharge = Charge & { calculatedLateFee: number };
 
 // paquetes del catalogo del servicio del paciente (los activos)
-export type SessionPackage = { id: string; label: string | null; frequency: number; monthlyPrice: number };
+export type SessionPackage = { id: string; label?: string | null; frequency: number; monthlyPrice: number };
 
 type Props = {
   patient: PatientRow;
