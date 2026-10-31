@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 
 import { requirePageUser } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { formatMXN } from '@/lib/utils/format';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
@@ -75,7 +76,7 @@ export default async function ValoracionesPage({ searchParams }: { searchParams:
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm border-l-4 border-l-blue-500">
           <p className="text-sm font-medium text-slate-500">Total Ingresos Valoraciones</p>
-          <h2 className="text-3xl font-extrabold mt-2 text-blue-600">${totalValuations.toFixed(2)}</h2>
+          <h2 className="text-3xl font-extrabold mt-2 text-blue-600">{formatMXN(totalValuations)}</h2>
         </div>
       </div>
 

@@ -14,7 +14,7 @@ import { BarChartView } from '@/components/reports/charts/BarChartView';
 import { SERIES_COLORS } from '@/components/reports/charts/colors';
 import { roundMoney } from '@/lib/billing/packages';
 import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
-import { MONTH_NAMES } from '@/lib/utils/format';
+import { formatMXN, MONTH_NAMES } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -211,14 +211,14 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-start sm:justify-end">
         <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Ingresos de {period}</p>
-          <h2 className="text-3xl font-extrabold mt-2 text-green-600">${totalIngresos.toFixed(2)}</h2>
+          <h2 className="text-3xl font-extrabold mt-2 text-green-600">{formatMXN(totalIngresos)}</h2>
         </div>
       </div>
 
