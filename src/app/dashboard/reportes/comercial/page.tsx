@@ -11,10 +11,26 @@ import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { formatMXN, monthLabel, shortMonthLabel } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { BarChartView } from '@/components/reports/charts/BarChartView';
 import { SERIES_COLORS } from '@/components/reports/charts/colors';
 
 export const dynamic = 'force-dynamic';
+
+const CHURN_COLUMNS: DataColumn[] = [
+  { key: 'name', label: 'Paciente', className: 'font-medium' },
+  { key: 'service', label: 'Servicio', className: 'text-slate-600' },
+  { key: 'reason', label: 'Motivo', className: 'text-slate-600 max-w-48 truncate' },
+  { key: 'date', label: 'Fecha', type: 'date', className: 'text-slate-600' },
+  { key: 'amount', label: 'Monto mensual', type: 'money', align: 'right' },
+];
+
+const NEW_COLUMNS: DataColumn[] = [
+  { key: 'name', label: 'Paciente', className: 'font-medium' },
+  { key: 'service', label: 'Servicio', className: 'text-slate-600' },
+  { key: 'date', label: 'Alta', type: 'date', className: 'text-slate-600' },
+  { key: 'amount', label: 'Monto', type: 'money', align: 'right' },
+];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const day = (date: Date) => format(toMexicoTime(date), "d 'de' MMM", { locale: es });
@@ -39,6 +55,41 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
   const monthlyCount = newPatients.filter(r => !r.isOneTime).length;
   const oneTimeCount = newPatients.length - monthlyCount;
   const balance = newMonthly - lost;
+
+  const churnRows: DataRow[] = churn.map(r => ({
+    id: r.id,
+    values: {
+      name: r.fullName,
+      service: r.serviceName,
+      reason: r.reason,
+      date: r.deactivatedAt.getTime(),
+      // el pago unico no tiene mensualidad: queda al final al ordenar
+      amount: r.isOneTime ? null : r.monthlyLoss,
+    },
+    searchExtra: `${day(r.deactivatedAt)} ${r.isOneTime ? 'pago unico' : ''}`,
+    display: {
+      reason: <span title={r.reason}>{r.reason}</span>,
+      date: day(r.deactivatedAt),
+      amount: r.isOneTime ? <span className="text-slate-400">Pago único</span> : formatMXN(r.monthlyLoss),
+    },
+  }));
+
+  const newRows: DataRow[] = newPatients.map(r => ({
+    id: r.id,
+    values: {
+      name: r.fullName,
+      service: r.serviceName,
+      date: r.createdAt.getTime(),
+      amount: r.isOneTime ? r.packageAmount : r.monthlyAmount,
+    },
+    searchExtra: `${day(r.createdAt)} ${r.isOneTime ? 'pago unico' : 'mensualidad'}`,
+    display: {
+      date: day(r.createdAt),
+      amount: r.isOneTime
+        ? <>{formatMXN(r.packageAmount)} <span className="text-xs text-slate-400">pago único</span></>
+        : <>{formatMXN(r.monthlyAmount)} <span className="text-xs text-slate-400">/ mes</span></>,
+    },
+  }));
 
   const chartData = trend.map(p => ({
     mes: shortMonthLabel(p.year, p.month),
@@ -145,34 +196,14 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
             <p className="text-sm text-slate-500">Quiénes se fueron y cuánto se deja de cobrar cada mes.</p>
           </div>
           <div className="overflow-x-auto">
-            <Table className="min-w-160">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Paciente</TableHead>
-                  <TableHead>Servicio</TableHead>
-                  <TableHead>Motivo</TableHead>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead className="text-right">Monto mensual</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {churn.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-6 text-slate-500">No hubo bajas este mes.</TableCell>
-                  </TableRow>
-                ) : churn.map(r => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.fullName}</TableCell>
-                    <TableCell className="text-slate-600">{r.serviceName}</TableCell>
-                    <TableCell className="text-slate-600 max-w-48 truncate" title={r.reason}>{r.reason}</TableCell>
-                    <TableCell className="text-slate-600">{day(r.deactivatedAt)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {r.isOneTime ? <span className="text-slate-400">Pago único</span> : formatMXN(r.monthlyLoss)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={CHURN_COLUMNS}
+              rows={churnRows}
+              className="min-w-160"
+              searchPlaceholder="Buscar baja"
+              emptyMessage="No hubo bajas este mes."
+              initialSort={{ key: 'date', dir: 'desc' }}
+            />
           </div>
         </div>
 
@@ -182,34 +213,14 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
             <p className="text-sm text-slate-500">Altas del mes con su mensualidad o el paquete que compraron.</p>
           </div>
           <div className="overflow-x-auto">
-            <Table className="min-w-160">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Paciente</TableHead>
-                  <TableHead>Servicio</TableHead>
-                  <TableHead>Alta</TableHead>
-                  <TableHead className="text-right">Monto</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {newPatients.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-6 text-slate-500">No hubo altas este mes.</TableCell>
-                  </TableRow>
-                ) : newPatients.map(r => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.fullName}</TableCell>
-                    <TableCell className="text-slate-600">{r.serviceName}</TableCell>
-                    <TableCell className="text-slate-600">{day(r.createdAt)}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {r.isOneTime
-                        ? <>{formatMXN(r.packageAmount)} <span className="text-xs text-slate-400">pago único</span></>
-                        : <>{formatMXN(r.monthlyAmount)} <span className="text-xs text-slate-400">/ mes</span></>}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              columns={NEW_COLUMNS}
+              rows={newRows}
+              className="min-w-160"
+              searchPlaceholder="Buscar cliente nuevo"
+              emptyMessage="No hubo altas este mes."
+              initialSort={{ key: 'date', dir: 'desc' }}
+            />
           </div>
         </div>
       </div>
