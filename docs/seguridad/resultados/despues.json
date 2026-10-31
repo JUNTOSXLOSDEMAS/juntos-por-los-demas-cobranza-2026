@@ -1,0 +1,621 @@
+{
+  "etiqueta": "despues-parcial",
+  "fecha": "2026-10-31T23:51:08.549Z",
+  "base": "http://localhost:3200",
+  "resumen": {
+    "PASA": 64,
+    "FALLA": 12,
+    "ERROR": 0,
+    "OMITIDA": 0
+  },
+  "filas": [
+    {
+      "id": "AUT-01",
+      "area": "AUT",
+      "titulo": "Paginas privadas sin cookie redirigen a /login",
+      "esperado": "Todas terminan en /login (200) sin datos",
+      "estado": "PASA",
+      "detalle": "11 rutas terminan en /login"
+    },
+    {
+      "id": "AUT-02",
+      "area": "AUT",
+      "titulo": "Cookie de sesion falsa no da acceso",
+      "esperado": "Termina en /login y no filtra nombres de pacientes",
+      "estado": "PASA",
+      "detalle": "Todas rechazan la cookie falsa"
+    },
+    {
+      "id": "AUT-03",
+      "area": "AUT",
+      "titulo": "JWT con alg:none no da acceso",
+      "esperado": "Redirige a /login",
+      "estado": "PASA",
+      "detalle": "termina en 200 /login"
+    },
+    {
+      "id": "AUT-04",
+      "area": "AUT",
+      "titulo": "JWT firmado con otra clave (HS256) no da acceso",
+      "esperado": "Redirige a /login",
+      "estado": "PASA",
+      "detalle": "otra clave: /login; con AUTH_SECRET pero sin cifrar (Auth.js exige JWE): /login"
+    },
+    {
+      "id": "AUT-05",
+      "area": "AUT",
+      "titulo": "Login con tipos raros (objetos, numeros, JSON) no entra ni truena",
+      "esperado": "Sin cookie de sesion y sin error 500",
+      "estado": "PASA",
+      "detalle": "5 intentos rechazados, estados 302/302/302/302/302"
+    },
+    {
+      "id": "AUT-06",
+      "area": "AUT",
+      "titulo": "Bloqueo tras 5 intentos fallidos y desbloqueo por administrador",
+      "esperado": "La contrasena correcta falla mientras esta bloqueada y funciona tras el desbloqueo",
+      "estado": "PASA",
+      "detalle": "durante bloqueo entro=false; desbloqueo=true; despues entro=true"
+    },
+    {
+      "id": "AUT-07",
+      "area": "AUT",
+      "titulo": "La respuesta no delata si el usuario existe",
+      "esperado": "Mismo estado y misma redireccion para usuario inexistente y contrasena mala",
+      "estado": "PASA",
+      "detalle": "inexistente: 302 /login?error=CredentialsSignin | existente: 302 /login?error=CredentialsSignin"
+    },
+    {
+      "id": "AUT-08",
+      "area": "AUT",
+      "titulo": "Enumeracion por tiempo de respuesta (inexistente / existente / bloqueada)",
+      "esperado": "La cuenta bloqueada tarda como las demas (no menos de la mitad)",
+      "estado": "PASA",
+      "detalle": "medianas: inexistente 77 ms, existente 77 ms, bloqueada 74 ms"
+    },
+    {
+      "id": "AUT-09",
+      "area": "AUT",
+      "titulo": "Usuario desactivado pierde la sesion de inmediato",
+      "esperado": "La cookie ya no abre el dashboard",
+      "estado": "PASA",
+      "detalle": "antes true, tras desactivar false"
+    },
+    {
+      "id": "AUT-10",
+      "area": "AUT",
+      "titulo": "Cambiar la contrasena cierra las sesiones abiertas (V-04)",
+      "esperado": "La cookie anterior deja de funcionar",
+      "estado": "PASA",
+      "detalle": "antes true; cambio true; cookie vieja sigue activa=false; contrasena nueva entra=true"
+    },
+    {
+      "id": "AUT-11",
+      "area": "AUT",
+      "titulo": "Desactivar y reactivar no revive sesiones viejas (V-04)",
+      "esperado": "La cookie emitida antes de desactivar sigue invalida tras reactivar",
+      "estado": "PASA",
+      "detalle": "con la cuenta inactiva false; tras reactivar la cookie vieja sigue invalida"
+    },
+    {
+      "id": "AUT-12",
+      "area": "AUT",
+      "titulo": "Banderas de la cookie de sesion",
+      "esperado": "HttpOnly y SameSite=Lax",
+      "estado": "PASA",
+      "detalle": "authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:50:58 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo)"
+    },
+    {
+      "id": "AUT-13",
+      "area": "AUT",
+      "titulo": "DEMO_MODE=true no abre nada en un build de produccion",
+      "esperado": "Con el servidor en modo demo, las paginas siguen terminando en /login",
+      "estado": "PASA",
+      "detalle": "10 rutas terminan en /login aun con DEMO_MODE=true"
+    },
+    {
+      "id": "AUT-14",
+      "area": "AUT",
+      "titulo": "callbackUrl hacia otro dominio no produce una redireccion abierta",
+      "esperado": "El Location no apunta a evil.example",
+      "estado": "PASA",
+      "detalle": "login ok -> http://localhost:3200; login mal -> http://localhost:3200/login?error=CredentialsSignin&code=credentials"
+    },
+    {
+      "id": "AUZ-A",
+      "area": "AUZ",
+      "titulo": "Matriz de permisos: contabilidad no puede ejecutar lo que no le toca",
+      "esperado": "Cada accion prohibida responde permiso/sesion, sin efecto",
+      "estado": "PASA",
+      "detalle": "31 acciones negadas"
+    },
+    {
+      "id": "AUZ-B",
+      "area": "AUZ",
+      "titulo": "Matriz de permisos: staff no puede ejecutar lo que no le toca",
+      "esperado": "Cada accion prohibida responde permiso/sesion, sin efecto",
+      "estado": "PASA",
+      "detalle": "16 acciones negadas"
+    },
+    {
+      "id": "AUZ-C",
+      "area": "AUZ",
+      "titulo": "Matriz de permisos: sin sesion (cookie falsa) no puede ejecutar lo que no le toca",
+      "esperado": "Cada accion prohibida responde permiso/sesion, sin efecto",
+      "estado": "PASA",
+      "detalle": "31 acciones negadas"
+    },
+    {
+      "id": "AUZ-D",
+      "area": "AUZ",
+      "titulo": "Lecturas sin sesion no devuelven datos",
+      "esperado": "Ninguna lectura exportada entrega datos con cookie falsa",
+      "estado": "PASA",
+      "detalle": "9 lecturas rechazadas"
+    },
+    {
+      "id": "AUZ-E",
+      "area": "AUZ",
+      "titulo": "/dashboard/configuracion no abre para Staff ni Contabilidad",
+      "esperado": "Redirige a /dashboard/cobranza",
+      "estado": "PASA",
+      "detalle": "staff: 307 /dashboard/cobranza; contabilidad: 307 /dashboard/cobranza"
+    },
+    {
+      "id": "AUZ-F",
+      "area": "AUZ",
+      "titulo": "El administrador no puede quitarse el rol ni desactivarse",
+      "esperado": "Ambas peticiones se rechazan",
+      "estado": "PASA",
+      "detalle": "rol=ADMIN, activo=true"
+    },
+    {
+      "id": "AUZ-G",
+      "area": "AUZ",
+      "titulo": "updateUser ignora campos que no debe tocar (username, passwordHash, id)",
+      "esperado": "La fila conserva usuario y hash",
+      "estado": "PASA",
+      "detalle": "usuario=pt-victima, hash igual=true"
+    },
+    {
+      "id": "AUZ-H",
+      "area": "AUZ",
+      "titulo": "createUser rechaza rol inexistente y contrasena corta",
+      "esperado": "Ambos casos se rechazan y no crean usuario",
+      "estado": "PASA",
+      "detalle": "creados=0"
+    },
+    {
+      "id": "NEG-01",
+      "area": "NEG",
+      "titulo": "El total enviado por el navegador no se acepta",
+      "esperado": "Cobro de $2000 con finalAmountPaid=1 se rechaza",
+      "estado": "PASA",
+      "detalle": "El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo."
+    },
+    {
+      "id": "NEG-02",
+      "area": "NEG",
+      "titulo": "No se pueden cobrar cargos de otro paciente",
+      "esperado": "Se rechaza y el cargo ajeno sigue pendiente",
+      "estado": "PASA",
+      "detalle": "Alguno de los cargos ya fue pagado. Recarga la página."
+    },
+    {
+      "id": "NEG-03",
+      "area": "NEG",
+      "titulo": "Un cargo ya pagado no se cobra dos veces",
+      "esperado": "El segundo cobro se rechaza",
+      "estado": "PASA",
+      "detalle": "1ro true, 2do rechazado=true"
+    },
+    {
+      "id": "NEG-04",
+      "area": "NEG",
+      "titulo": "Descuento negativo se rechaza",
+      "esperado": "El cobro no se registra",
+      "estado": "PASA",
+      "detalle": "El descuento es inválido."
+    },
+    {
+      "id": "NEG-05",
+      "area": "NEG",
+      "titulo": "Descuento NaN se rechaza",
+      "esperado": "El cobro no se registra",
+      "estado": "PASA",
+      "detalle": "El descuento es inválido."
+    },
+    {
+      "id": "NEG-06",
+      "area": "NEG",
+      "titulo": "Descuento infinito se rechaza",
+      "esperado": "El cobro no se registra",
+      "estado": "PASA",
+      "detalle": "El descuento es inválido."
+    },
+    {
+      "id": "NEG-07",
+      "area": "NEG",
+      "titulo": "Descuento mayor al total se rechaza",
+      "esperado": "El cobro no se registra",
+      "estado": "PASA",
+      "detalle": "El descuento no puede ser mayor al total a cobrar."
+    },
+    {
+      "id": "NEG-08",
+      "area": "NEG",
+      "titulo": "Un descuento extra sin motivo se rechaza (V-09)",
+      "esperado": "El servidor exige quien lo autorizo",
+      "estado": "FALLA",
+      "detalle": "SE COBRO con descuento de $100 sin motivo"
+    },
+    {
+      "id": "NEG-09",
+      "area": "NEG",
+      "titulo": "Un descuento con motivo valido sigue funcionando (control)",
+      "esperado": "Cobro de $900 registrado",
+      "estado": "PASA",
+      "detalle": "final=900"
+    },
+    {
+      "id": "NEG-10",
+      "area": "NEG",
+      "titulo": "5 cobros simultaneos del mismo cargo",
+      "esperado": "Solo uno se registra",
+      "estado": "PASA",
+      "detalle": "exitos=1, pagos en BD=1"
+    },
+    {
+      "id": "NEG-11",
+      "area": "NEG",
+      "titulo": "8 cobros simultaneos a pacientes distintos (folios REC consecutivos) (V-10)",
+      "esperado": "Los 8 se registran con folios distintos",
+      "estado": "FALLA",
+      "detalle": "registrados=1/8 (el cajero veria error en 7)"
+    },
+    {
+      "id": "NEG-12",
+      "area": "NEG",
+      "titulo": "Cobro rapido sin paciente inaccesible (V-01)",
+      "esperado": "Staff no puede crear un ingreso de $999999 sin paciente",
+      "estado": "FALLA",
+      "detalle": "SE CREO un pago rapido de $999,999 con notas de 5000 caracteres"
+    },
+    {
+      "id": "NEG-13",
+      "area": "NEG",
+      "titulo": "Staff no puede perdonar la mora",
+      "esperado": "Se rechaza",
+      "estado": "PASA",
+      "detalle": "Solo un administrador puede perdonar la mora."
+    },
+    {
+      "id": "NEG-14",
+      "area": "NEG",
+      "titulo": "Contabilidad no puede cobrar",
+      "esperado": "Se rechaza",
+      "estado": "PASA",
+      "detalle": "No tienes permiso para realizar esta acción."
+    },
+    {
+      "id": "NEG-15",
+      "area": "NEG",
+      "titulo": "Gastos de caja chica inaccesibles (V-03)",
+      "esperado": "registerExpense y cancelExpense no estan expuestas (ninguna pantalla las usa)",
+      "estado": "FALLA",
+      "detalle": "Expuestas por HTTP: registerExpense, cancelExpense"
+    },
+    {
+      "id": "NEG-16",
+      "area": "NEG",
+      "titulo": "Acciones de padrinos no alcanzables (V-02)",
+      "esperado": "No existen en el manifiesto de acciones",
+      "estado": "PASA",
+      "detalle": "Ninguna esta expuesta"
+    },
+    {
+      "id": "NEG-17",
+      "area": "NEG",
+      "titulo": "buySessions rechaza cantidades invalidas",
+      "esperado": "0, -1, 1.5, 51, NaN y texto se rechazan",
+      "estado": "PASA",
+      "detalle": "7 cantidades rechazadas"
+    },
+    {
+      "id": "NEG-18",
+      "area": "NEG",
+      "titulo": "adjustSessions: tope de ajuste y saldo nunca negativo",
+      "esperado": "Staff no puede; 501 y saldo negativo se rechazan",
+      "estado": "PASA",
+      "detalle": "staff=true, 501=true, negativo=true, +3 valido=true"
+    },
+    {
+      "id": "NEG-19",
+      "area": "NEG",
+      "titulo": "5 usos simultaneos de una sola sesion",
+      "esperado": "Solo uno descuenta; el saldo no baja de cero",
+      "estado": "PASA",
+      "detalle": "exitos=1, saldo=0"
+    },
+    {
+      "id": "NEG-20",
+      "area": "NEG",
+      "titulo": "Anular pagos: Staff no; Admin si (control)",
+      "esperado": "Staff negado; Admin anula y los cargos vuelven a pendiente",
+      "estado": "PASA",
+      "detalle": "staff negado=true, admin=true, cargo=PENDING"
+    },
+    {
+      "id": "NEG-21",
+      "area": "NEG",
+      "titulo": "setPaymentBillingPeriod rechaza anios y meses fuera de rango",
+      "esperado": "Se rechazan 1999, 3000, mes 0, mes 13 y NaN",
+      "estado": "PASA",
+      "detalle": "6 periodos invalidos rechazados"
+    },
+    {
+      "id": "NEG-22",
+      "area": "NEG",
+      "titulo": "Una mensualidad no se cancela como si fuera cargo extra",
+      "esperado": "cancelCharge la rechaza",
+      "estado": "PASA",
+      "detalle": "Este cargo ya no se puede cancelar."
+    },
+    {
+      "id": "NEG-23",
+      "area": "NEG",
+      "titulo": "Cargo extraordinario con montos invalidos",
+      "esperado": "Negativo, cero, 1e9, NaN, texto se rechazan",
+      "estado": "PASA",
+      "detalle": "6 montos invalidos rechazados"
+    },
+    {
+      "id": "NEG-24",
+      "area": "NEG",
+      "titulo": "cancelCharge con un id-objeto { not } no cancela cargos ajenos (V-14)",
+      "esperado": "Se rechaza y los cargos siguen pendientes",
+      "estado": "FALLA",
+      "detalle": "SE CANCELARON 2 de 2 cargos ajenos con un solo id-objeto"
+    },
+    {
+      "id": "NEG-25",
+      "area": "NEG",
+      "titulo": "approveTransfer con un id-objeto { not } no aprueba transferencias ajenas (V-14)",
+      "esperado": "Se rechaza y las transferencias siguen pendientes",
+      "estado": "FALLA",
+      "detalle": "SE APROBARON 2 de 2 transferencias ajenas sin conciliar, con un solo id-objeto"
+    },
+    {
+      "id": "NEG-26",
+      "area": "NEG",
+      "titulo": "Acciones de lectura por paciente ignoran ids-objeto",
+      "esperado": "getPatientRecentPayments / getSessionHistory con { not } no listan a otros pacientes",
+      "estado": "FALLA",
+      "detalle": "La lectura devolvio pagos de OTROS pacientes"
+    },
+    {
+      "id": "VAL-01",
+      "area": "VAL",
+      "titulo": "Servicio con nombre vacio, ausente o de 10 000 caracteres (V-08)",
+      "esperado": "Se rechazan y no se crean servicios",
+      "estado": "PASA",
+      "detalle": "servicios creados=0; respuestas sin controlar=0"
+    },
+    {
+      "id": "VAL-02",
+      "area": "VAL",
+      "titulo": "Paciente con nombre de 10 000 caracteres (V-08)",
+      "esperado": "Se rechaza",
+      "estado": "FALLA",
+      "detalle": "SE GUARDO un nombre de 10 000 caracteres"
+    },
+    {
+      "id": "VAL-03",
+      "area": "VAL",
+      "titulo": "Cargo extraordinario con concepto de 10 000 caracteres (V-08)",
+      "esperado": "Se rechaza",
+      "estado": "FALLA",
+      "detalle": "SE GUARDO un concepto de 10 000 caracteres"
+    },
+    {
+      "id": "VAL-04",
+      "area": "VAL",
+      "titulo": "Concepto de ticket de 10 000 caracteres en el cobro (V-08)",
+      "esperado": "Se rechaza el cobro",
+      "estado": "FALLA",
+      "detalle": "SE GUARDO el concepto de 10 000 caracteres"
+    },
+    {
+      "id": "VAL-05",
+      "area": "VAL",
+      "titulo": "Reglas operativas: porcentajes y rangos (V-07)",
+      "esperado": "-5, 50 (5000%), NaN y dias negativos se rechazan",
+      "estado": "FALLA",
+      "detalle": "Aceptados: {\"lateFeePercentage\":-5} {\"lateFeePercentage\":50} {\"quarterlyDiscount\":3} {\"daysBeforeLateFee\":-1} {\"weeksBeforeSuspension\":0} {\"daysBeforeLateFee\":400} -> BD: mora=50"
+    },
+    {
+      "id": "VAL-06",
+      "area": "VAL",
+      "titulo": "Reglas operativas: claves extra no llegan a la base (V-07)",
+      "esperado": "Un id o campo desconocido no cambia ni rompe la fila",
+      "estado": "PASA",
+      "detalle": "filas=1; respuesta= Invalid `prisma.systemSettings.update()` invocation: { where: { id: 1 }, data: { lateFeePercentage: 0.12, id: 99, inventado: \"x\", ~~~~~~~~~ ? quarterlyDiscount?: Float | FloatFieldUpdateOperationsInput, ? daysBeforeLateFee?: Int | IntFieldUpdateOperationsInput, ? weeksBeforeSuspension?: Int | IntFieldUpdateOperationsInput, ? holidays?: SystemSettingsUpdateholidaysInput | DateTime[], ? inscriptionFee?: Float | FloatFieldUpdateOperationsInput, ? patientCategories?: SystemSettingsUpdatepatientCategoriesInput | String[], ? scheduleTypes?: SystemSettingsUpdatescheduleTypesInput | String[], ? exemptDiscountedFromLateFees?: Boolean | BoolFieldUpdateOperationsInput } } Unknown argument `inventado`. Available options are marked with ?."
+    },
+    {
+      "id": "VAL-07",
+      "area": "VAL",
+      "titulo": "Los errores no exponen internos de Prisma (V-06)",
+      "esperado": "Nombre duplicado y servicio inexistente dan mensajes limpios",
+      "estado": "PASA",
+      "detalle": "duplicado: \"Ya existe un servicio con ese nombre.\" | inexistente: \"El registro ya no existe. Recarga la página.\""
+    },
+    {
+      "id": "VAL-08",
+      "area": "VAL",
+      "titulo": "approveTransfer / rejectTransfer rechazan un tipo desconocido (V-08)",
+      "esperado": "Responde \"tipo invalido\", no \"ya procesada\"",
+      "estado": "FALLA",
+      "detalle": "approve: \"Esta transferencia ya fue procesada.\" | reject: \"Esta transferencia ya fue procesada.\""
+    },
+    {
+      "id": "VAL-09",
+      "area": "VAL",
+      "titulo": "Contrasena de 5000 caracteres (bcrypt corta a 72 bytes) (V-08)",
+      "esperado": "createUser la rechaza",
+      "estado": "PASA",
+      "detalle": "La contraseña no puede pasar de 72 bytes (unos 72 caracteres)."
+    },
+    {
+      "id": "VAL-10",
+      "area": "VAL",
+      "titulo": "Hoja de conciliacion: limites de filas, celdas y caracteres de control",
+      "esperado": "2001 filas, celda de 301 caracteres, NUL y celdas no texto se rechazan",
+      "estado": "PASA",
+      "detalle": "5 hojas invalidas rechazadas"
+    },
+    {
+      "id": "VAL-11",
+      "area": "VAL",
+      "titulo": "Parametros de reportes absurdos no truenan",
+      "esperado": "y=99999, m=abc, y=-1 responden 200",
+      "estado": "PASA",
+      "detalle": "5 rutas responden 200"
+    },
+    {
+      "id": "VAL-12",
+      "area": "VAL",
+      "titulo": "Ticket con ids maliciosos",
+      "esperado": "Responde 404, nunca 500 ni datos",
+      "estado": "PASA",
+      "detalle": "4 ids rechazados con 404"
+    },
+    {
+      "id": "VAL-13",
+      "area": "VAL",
+      "titulo": "Cuerpo de mas de 1 MB a una server action",
+      "esperado": "Rechazado con 413",
+      "estado": "PASA",
+      "detalle": "status 200"
+    },
+    {
+      "id": "XSS-01",
+      "area": "XSS",
+      "titulo": "Nombre de paciente y concepto con HTML se muestran como texto en cobranza y en el ticket",
+      "esperado": "No aparece HTML sin escapar",
+      "estado": "PASA",
+      "detalle": "ticket 200, cobranza 200, HTML crudo=false; cobro=true"
+    },
+    {
+      "id": "CSRF-01",
+      "area": "CSRF",
+      "titulo": "Server action con Origin de otro sitio",
+      "esperado": "Se rechaza y no se ejecuta",
+      "estado": "PASA",
+      "detalle": "status 500, servicio creado=0"
+    },
+    {
+      "id": "CSRF-02",
+      "area": "CSRF",
+      "titulo": "Login sin token CSRF",
+      "esperado": "No abre sesion",
+      "estado": "PASA",
+      "detalle": "sesion=false, status 302"
+    },
+    {
+      "id": "CRON-01",
+      "area": "CRON",
+      "titulo": "Cron sin credenciales, con secreto incorrecto o de otra longitud",
+      "esperado": "401 en todos los casos",
+      "estado": "PASA",
+      "detalle": "estados 401/401/401/401/401"
+    },
+    {
+      "id": "CRON-02",
+      "area": "CRON",
+      "titulo": "Cron con el secreto correcto (control)",
+      "esperado": "200 y success",
+      "estado": "PASA",
+      "detalle": "status 200"
+    },
+    {
+      "id": "CRON-03",
+      "area": "CRON",
+      "titulo": "Cron solo por GET",
+      "esperado": "POST no ejecuta el proceso",
+      "estado": "PASA",
+      "detalle": "status 405"
+    },
+    {
+      "id": "CAB-01",
+      "area": "CAB",
+      "titulo": "Cabeceras de seguridad en /login",
+      "esperado": "CSP, XFO, nosniff, HSTS, Referrer-Policy y Permissions-Policy presentes",
+      "estado": "PASA",
+      "detalle": "Las 6 cabeceras presentes"
+    },
+    {
+      "id": "CAB-02",
+      "area": "CAB",
+      "titulo": "No se anuncia la tecnologia (X-Powered-By) (V-12)",
+      "esperado": "Sin cabecera X-Powered-By",
+      "estado": "PASA",
+      "detalle": "Cabecera ausente"
+    },
+    {
+      "id": "CAB-03",
+      "area": "CAB",
+      "titulo": "Un 404 y un error no muestran trazas",
+      "esperado": "Sin \"at \" de stack ni rutas del disco",
+      "estado": "PASA",
+      "detalle": "404: 307, ticket inexistente: 404"
+    },
+    {
+      "id": "CAB-04",
+      "area": "CAB",
+      "titulo": "Respuestas con datos no se guardan en caches compartidas",
+      "esperado": "Las paginas privadas llevan Cache-Control private/no-store",
+      "estado": "PASA",
+      "detalle": "Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    {
+      "id": "SEC-01",
+      "area": "SEC",
+      "titulo": "El JavaScript que baja al navegador no contiene secretos",
+      "esperado": "Ni AUTH_SECRET, ni CRON_SECRET, ni cadenas de conexion, ni contrasenas",
+      "estado": "PASA",
+      "detalle": "32 archivos revisados"
+    },
+    {
+      "id": "SEC-02",
+      "area": "SEC",
+      "titulo": "No se publican mapas de codigo fuente (.map)",
+      "esperado": "Sin .map en .next/static",
+      "estado": "PASA",
+      "detalle": "0 archivos .map"
+    },
+    {
+      "id": "SEC-03",
+      "area": "SEC",
+      "titulo": "Ningun secreto en el historial de git",
+      "esperado": "Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT",
+      "estado": "PASA",
+      "detalle": "2584478 caracteres de diff revisados"
+    },
+    {
+      "id": "SEC-04",
+      "area": "SEC",
+      "titulo": "Archivos .env fuera del repositorio y sin NEXT_PUBLIC_ secretos",
+      "esperado": "git no rastrea .env*; ningun NEXT_PUBLIC_ en el codigo",
+      "estado": "PASA",
+      "detalle": ".env rastreados: 0; NEXT_PUBLIC_: 0"
+    },
+    {
+      "id": "SEC-05",
+      "area": "SEC",
+      "titulo": "npm audit de produccion sin vulnerabilidades altas ni criticas",
+      "esperado": "0 altas y 0 criticas",
+      "estado": "PASA",
+      "detalle": "{\"info\":0,\"low\":0,\"moderate\":0,\"high\":0,\"critical\":0,\"total\":0}"
+    }
+  ]
+}
