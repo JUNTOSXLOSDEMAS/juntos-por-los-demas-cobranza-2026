@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 type PatientInput = {
@@ -321,6 +322,15 @@ export async function getPatientsWithPaymentStatus() {
   const settings = await prisma.systemSettings.findFirst();
   const lateFeePercentage = settings?.lateFeePercentage || 0.10;
 
+  // el ultimo pago vigente de cada paciente (los anulados no cuentan): de ahi sale "Mes en que se factura"
+  const lastPayments = await prisma.payment.findMany({
+    where: { patientId: { in: patients.map(p => p.id) }, status: { not: 'CANCELLED' } },
+    orderBy: { paymentDate: 'desc' },
+    distinct: ['patientId'],
+    select: { id: true, patientId: true, paymentDate: true, billingMonth: true, billingYear: true }
+  });
+  const lastPaymentByPatient = new Map(lastPayments.map(lp => [lp.patientId, lp]));
+
   return patients.map(p => {
     // si el paciente debe dinero y ya paso la fecha de pago lo marcamos como moroso
     const now = new Date();
@@ -399,6 +409,9 @@ export async function getPatientsWithPaymentStatus() {
       totalDebt,
       pendingCharges,
       paymentColor,
+      lastPayment: lastPaymentByPatient.has(p.id)
+        ? { id: lastPaymentByPatient.get(p.id)!.id, ...paymentBillingPeriod(lastPaymentByPatient.get(p.id)!) }
+        : null,
       // TODO: aqui me falta checar si la transferencia ya paso o sigue pendiente, luego lo hago
       hasPendingTransfer: false 
     };
