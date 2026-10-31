@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from '@/components/ui/button';
 import { Edit } from 'lucide-react';
 import { PatientForm } from '@/app/dashboard/pacientes/PatientForm';
+import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 
 type ServicePriceData = {
   id: string;
@@ -16,8 +17,10 @@ type ServicePriceData = {
   service: { id: string; name: string; isOneTime: boolean; }
 };
 
+type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
+
 type Props = {
-  patient: any; // tipo que viene de la funcion de pago
+  patient: PatientRow;
   groupedServices: Record<string, ServicePriceData[]>;
 };
 
