@@ -11,7 +11,7 @@ import { QuantityStepper } from '@/components/cobranza/QuantityStepper';
 import { PaymentModal } from '@/components/cobranza/PaymentModal';
 import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { adjustSessions, buySessions, getSessionHistory, registerSessionUse } from '@/lib/actions/session.actions';
-import { MAX_PACKAGE_QUANTITY, packageTotal } from '@/lib/billing/packages';
+import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 import {
   MAX_SESSION_ADJUSTMENT,
   MAX_SESSION_NOTE_LENGTH,
@@ -25,8 +25,12 @@ type HistoryRow = Awaited<ReturnType<typeof getSessionHistory>>[number];
 type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
 type PendingCharge = Charge & { calculatedLateFee: number };
 
+// paquetes del catalogo del servicio del paciente (los activos)
+export type SessionPackage = { id: string; label: string | null; frequency: number; monthlyPrice: number };
+
 type Props = {
   patient: PatientRow;
+  packages: SessionPackage[];
   balance: SessionBalance;
   canEdit: boolean;
   isAdmin: boolean;
@@ -40,19 +44,22 @@ const chargeStatusLabel: Record<string, { text: string; className: string }> = {
   CANCELLED: { text: 'Cancelada', className: 'text-slate-500 bg-slate-100' }
 };
 
-export function SessionsModal({ patient, balance, canEdit, isAdmin, recordedBy, onClose }: Props) {
+export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, recordedBy, onClose }: Props) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [mode, setMode] = useState<'none' | 'use' | 'buy' | 'adjust'>('none');
   const [useNote, setUseNote] = useState('');
   const [buyQuantity, setBuyQuantity] = useState(1);
+  // vacio = el paquete con el que se dio de alta al paciente, a su precio pactado
+  const [packageId, setPackageId] = useState('');
   const [adjustDelta, setAdjustDelta] = useState<number | ''>('');
   const [adjustReason, setAdjustReason] = useState('');
   const [paying, setPaying] = useState<{ charges: PendingCharge[]; chargeId: string } | null>(null);
 
-  const sessionsPerUnit: number = patient.frequency || 1;
-  const unitPrice: number = patient.baseAmount;
+  const chosenPackage = packages.find(p => p.id === packageId);
+  const sessionsPerUnit: number = chosenPackage?.frequency ?? (patient.frequency || 1);
+  const unitPrice: number = chosenPackage?.monthlyPrice ?? patient.baseAmount;
   const isActive = patient.status === 'ACTIVE';
   const canOperate = canEdit && isActive;
 
@@ -71,6 +78,7 @@ export function SessionsModal({ patient, balance, canEdit, isAdmin, recordedBy, 
     setMode('none');
     setUseNote('');
     setBuyQuantity(1);
+    setPackageId('');
     setAdjustDelta('');
     setAdjustReason('');
   };
@@ -85,7 +93,7 @@ export function SessionsModal({ patient, balance, canEdit, isAdmin, recordedBy, 
 
   const handleBuy = async () => {
     setIsWorking(true);
-    const res = await buySessions(patient.id, buyQuantity);
+    const res = await buySessions(patient.id, buyQuantity, packageId || undefined);
     setIsWorking(false);
     if (!res.success) {
       alert(res.error);
@@ -176,10 +184,35 @@ export function SessionsModal({ patient, balance, canEdit, isAdmin, recordedBy, 
 
         {canOperate && mode === 'buy' && (
           <div className="space-y-4 rounded-xl border p-4">
+            {packages.length > 1 && (
+              <div className="space-y-1">
+                <Label htmlFor="packageId">Paquete</Label>
+                <select
+                  id="packageId"
+                  value={packageId}
+                  onChange={e => setPackageId(e.target.value)}
+                  disabled={isWorking}
+                  className="h-9 w-full rounded-lg border border-input bg-white px-2 text-sm"
+                >
+                  <option value="">
+                    Su paquete actual · ${patient.baseAmount.toLocaleString('es-MX')} por {sessionsText(patient.frequency || 1)}
+                  </option>
+                  {packages.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {packageLabel(p)} · ${p.monthlyPrice.toLocaleString('es-MX')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-4">
               <div>
-                <Label>Sesiones a comprar</Label>
-                <p className="text-xs text-slate-500">${unitPrice.toLocaleString('es-MX')} por sesión (precio pactado)</p>
+                <Label>{packages.length > 1 ? 'Cantidad de paquetes' : 'Sesiones a comprar'}</Label>
+                <p className="text-xs text-slate-500">
+                  {sessionsPerUnit > 1
+                    ? `$${unitPrice.toLocaleString('es-MX')} por paquete de ${sessionsText(sessionsPerUnit)}`
+                    : `$${unitPrice.toLocaleString('es-MX')} por sesión${chosenPackage ? '' : ' (precio pactado)'}`}
+                </p>
               </div>
               <QuantityStepper value={buyQuantity} onChange={setBuyQuantity} max={MAX_PACKAGE_QUANTITY} disabled={isWorking} />
             </div>

@@ -67,12 +67,15 @@ export async function getSessionHistory(patientId: string) {
 
 // compra de sesiones: el precio sale del paciente en la base de datos, no del navegador.
 // Crea el cargo y el movimiento juntos; las sesiones se suman al saldo cuando el cargo se paga.
-export async function buySessions(patientId: string, quantity: number) {
+export async function buySessions(patientId: string, quantity: number, servicePriceId?: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isValidQuantity(quantity)) {
     return { success: false as const, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
+  }
+  if (servicePriceId !== undefined && (typeof servicePriceId !== 'string' || servicePriceId === '')) {
+    return { success: false as const, error: 'El paquete elegido no es válido.' };
   }
 
   try {
@@ -89,16 +92,39 @@ export async function buySessions(patientId: string, quantity: number) {
       return { success: false as const, error: 'Este paciente no tiene un servicio por sesiones.' };
     }
 
+    // por defecto se cobra el paquete con el que el paciente se dio de alta y a su precio pactado.
+    // Si se elige otro paquete del mismo servicio, el precio sale del catalogo en la base de datos,
+    // nunca del navegador
+    let unitPrice = enrolled.agreedPrice;
+    let sessionsPerUnit = enrolled.frequency;
+    let packagePrice: { frequency: number; label?: string | null } = { frequency: enrolled.frequency };
+    if (!servicePriceId) {
+      // el paquete con el que se inscribio se reconoce por servicio, sesiones y precio pactado
+      const own = await prisma.servicePrice.findFirst({
+        where: { serviceId: enrolled.serviceId, frequency: enrolled.frequency, monthlyPrice: enrolled.agreedPrice, isActive: true },
+        select: { label: true }
+      });
+      if (own?.label) packagePrice = { frequency: enrolled.frequency, label: own.label };
+    } else {
+      const chosen = await prisma.servicePrice.findUnique({ where: { id: servicePriceId } });
+      if (!chosen || !chosen.isActive || chosen.serviceId !== enrolled.serviceId) {
+        return { success: false as const, error: 'El paquete elegido no corresponde al servicio del paciente.' };
+      }
+      unitPrice = chosen.monthlyPrice;
+      sessionsPerUnit = chosen.frequency;
+      packagePrice = { frequency: chosen.frequency, label: chosen.label };
+    }
+
     const mxNow = nowInMexico();
-    const sessions = enrolled.frequency * quantity;
+    const sessions = sessionsPerUnit * quantity;
     const charge = await prisma.$transaction(async (tx) => {
       const created = await tx.charge.create({
         data: {
           patientId,
           periodMonth: mxNow.getMonth() + 1,
           periodYear: mxNow.getFullYear(),
-          concept: buildPackageConcept(enrolled.service.name, { frequency: enrolled.frequency }, quantity),
-          baseAmount: packageTotal(enrolled.agreedPrice, quantity),
+          concept: buildPackageConcept(enrolled.service.name, packagePrice, quantity),
+          baseAmount: packageTotal(unitPrice, quantity),
           dueDate: new Date(),
           status: 'PENDING'
         }
