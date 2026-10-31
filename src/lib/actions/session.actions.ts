@@ -98,7 +98,14 @@ export async function buySessions(patientId: string, quantity: number, servicePr
     let unitPrice = enrolled.agreedPrice;
     let sessionsPerUnit = enrolled.frequency;
     let packagePrice: { frequency: number; label?: string | null } = { frequency: enrolled.frequency };
-    if (servicePriceId) {
+    if (!servicePriceId) {
+      // el paquete con el que se inscribio se reconoce por servicio, sesiones y precio pactado
+      const own = await prisma.servicePrice.findFirst({
+        where: { serviceId: enrolled.serviceId, frequency: enrolled.frequency, monthlyPrice: enrolled.agreedPrice, isActive: true },
+        select: { label: true }
+      });
+      if (own?.label) packagePrice = { frequency: enrolled.frequency, label: own.label };
+    } else {
       const chosen = await prisma.servicePrice.findUnique({ where: { id: servicePriceId } });
       if (!chosen || !chosen.isActive || chosen.serviceId !== enrolled.serviceId) {
         return { success: false as const, error: 'El paquete elegido no corresponde al servicio del paciente.' };
