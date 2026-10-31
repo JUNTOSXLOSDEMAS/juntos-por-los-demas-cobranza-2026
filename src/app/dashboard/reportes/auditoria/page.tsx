@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 const COLUMNS: DataColumn[] = [
   { key: 'week', label: 'Sem' },
+  { key: 'billing', label: 'Mes de facturación' },
   { key: 'area', label: 'Área' },
   { key: 'folio', label: 'Folio' },
   { key: 'name', label: 'Nombre', className: 'font-medium' },
@@ -40,6 +41,7 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: Pr
     id: row.id,
     values: {
       week: row.semanaDePago || '-',
+      billing: row.mesFactura || '-',
       area: row.area,
       folio: row.folio,
       name: row.nombre,

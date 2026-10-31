@@ -3,6 +3,7 @@
 import prisma from '@/lib/prisma';
 import { assertAuthorized } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
 
 export async function getAuditReportData(periodMonth: number, periodYear: number) {
   await assertAuthorized();
@@ -47,9 +48,14 @@ export async function getAuditReportData(periodMonth: number, periodYear: number
       ? Math.ceil(toMexicoTime(firstPaymentDate).getDate() / 7) 
       : null;
 
+    // el mes en que se factura es el del primer pago que cubrio este cargo
+    const firstPayment = charge.paymentAllocations[0]?.payment;
+    const billingMonthLabel = firstPayment ? billingPeriodLabel(paymentBillingPeriod(firstPayment)) : '';
+
     return {
       id: charge.id,
       semanaDePago: weekOfPayment,
+      mesFactura: billingMonthLabel,
       area: primaryService?.service.name || 'N/A',
       folio: patient.folio || '',
       nombre: patient.fullName,

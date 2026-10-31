@@ -17,6 +17,7 @@ export function ExportCsvButton({ data, filename }: Props) {
 
     const headers = [
       'Semana',
+      'Mes de facturación',
       'Área',
       'Folio',
       'Nombre',
@@ -35,6 +36,7 @@ export function ExportCsvButton({ data, filename }: Props) {
       headers.join(','),
       ...data.map(row => [
         row.semanaDePago || '',
+        `"${row.mesFactura || ''}"`,
         `"${row.area}"`,
         `"${row.folio}"`,
         `"${row.nombre}"`,

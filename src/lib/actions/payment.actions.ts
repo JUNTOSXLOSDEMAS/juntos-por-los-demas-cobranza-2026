@@ -6,6 +6,8 @@ import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
 import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
+import { isValidBillingPeriod } from '@/lib/billing/billing-period';
+import { currentMexicoMonth } from '@/lib/reports/params';
 
 
 type RegisterPaymentInput = {
@@ -30,6 +32,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   const currentUser = access.user;
+  // el mes en que se factura arranca en el mes actual de Mexico (el del servidor, no el del navegador)
+  const { year: billingYear, month: billingMonth } = currentMexicoMonth();
 
   try {
     // si es un cobro rapido sin paciente registrado
@@ -47,6 +51,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
           isQuickPayment: true,
           quickPaymentName: data.quickPaymentName,
           quickPaymentNotes: data.quickPaymentNotes,
+          billingMonth,
+          billingYear,
           receiptNumber,
           status: data.paymentMethod === 'TRANSFER' ? 'PENDING' : 'COMPLETED',
         }
@@ -165,6 +171,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
           paymentMethod: data.paymentMethod,
           recordedBy: currentUser.name,
           receiptNumber,
+          billingMonth,
+          billingYear,
           status: data.paymentMethod === 'TRANSFER' ? 'PENDING' : 'COMPLETED',
         }
       });
@@ -375,6 +383,35 @@ export async function cancelExpense(expenseId: string) {
     return { success: true };
   } catch (error) {
     return { success: false, error: 'Error al cancelar gasto' };
+  }
+}
+
+// cambia a mano el mes en que se factura un pago; un pago anulado ya no se toca
+export async function setPaymentBillingPeriod(paymentId: string, year: number, month: number) {
+  const access = await authorize('ADMIN', 'STAFF');
+  if (!access.ok) return { success: false as const, error: access.error };
+  if (typeof paymentId !== 'string' || paymentId === '') {
+    return { success: false as const, error: 'El pago no es válido.' };
+  }
+  if (!isValidBillingPeriod(year, month, currentMexicoMonth().year)) {
+    return { success: false as const, error: 'El mes o el año no son válidos.' };
+  }
+
+  try {
+    const result = await prisma.payment.updateMany({
+      where: { id: paymentId, status: { not: 'CANCELLED' } },
+      // queda quien y cuando lo cambio: el mes en que se factura afecta lo que se declara
+      data: { billingYear: year, billingMonth: month, billingChangedBy: access.user.name, billingChangedAt: new Date() }
+    });
+    if (result.count === 0) {
+      return { success: false as const, error: 'No se encontró el pago o ya está anulado.' };
+    }
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/reportes');
+    return { success: true as const };
+  } catch (error) {
+    console.error('Error al cambiar el mes de facturación:', (error as { name?: string })?.name ?? 'Error');
+    return { success: false as const, error: 'No se pudo cambiar el mes de facturación.' };
   }
 }
 

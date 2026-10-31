@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { getPatientRecentPayments, voidPayment } from '@/lib/actions/payment.actions';
 import { format } from 'date-fns';
+import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { Trash2, Printer } from 'lucide-react';
 
 const methodEs: Record<string, string> = {
@@ -75,6 +76,19 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
                     <p className="font-bold">${payment.finalAmountPaid.toFixed(2)} - {methodEs[payment.paymentMethod] || payment.paymentMethod}</p>
                     <p className="text-xs text-slate-500">Fecha: {format(new Date(payment.createdAt), 'dd/MM/yyyy HH:mm')} | Status: {payment.status}</p>
                     <p className="text-xs text-slate-500">Folio: {payment.receiptNumber || payment.id.slice(-6).toUpperCase()}</p>
+                    <p className="text-xs text-slate-500">
+                      Mes en que se factura: {billingPeriodLabel(paymentBillingPeriod({
+                        billingMonth: payment.billingMonth,
+                        billingYear: payment.billingYear,
+                        paymentDate: new Date(payment.paymentDate)
+                      }))}
+                      {payment.billingChangedBy && (
+                        <span className="text-amber-700">
+                          {' '}· cambiado a mano por {payment.billingChangedBy}
+                          {payment.billingChangedAt ? ` el ${format(new Date(payment.billingChangedAt), 'dd/MM/yyyy HH:mm')}` : ''}
+                        </span>
+                      )}
+                    </p>
                     {payment.chargeAllocations?.length > 0 && (
                       <div className="mt-1 text-xs text-blue-600">
                         Meses cubiertos: {payment.chargeAllocations.map((ca: any) => `${ca.charge.periodMonth}/${ca.charge.periodYear}`).join(', ')}

@@ -7,10 +7,12 @@ import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
 import { formatModality } from '@/lib/billing/packages';
+import { monthLabel } from '@/lib/utils/format';
 import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { CobrarButton } from './CobrarButton';
 import { ExtraChargeModal } from './ExtraChargeModal';
 import { EditPatientModal } from './EditPatientModal';
+import { BillingMonthCell } from './BillingMonthCell';
 
 type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
 
@@ -37,19 +39,21 @@ const sorters = {
   fullName: (p: PatientRow) => p.fullName,
   serviceName: (p: PatientRow) => p.serviceName,
   modality: (p: PatientRow) => formatModality(p),
+  // año y mes juntos para ordenar por fecha y no por el nombre del mes; sin pagos queda al final
+  billing: (p: PatientRow) => (p.lastPayment ? p.lastPayment.year * 100 + p.lastPayment.month : null),
   // ordena por urgencia: primero suspendidos y atrasados
   status: (p: PatientRow) => paymentStatusUrgency(statusProps(p)),
 };
 
 const searchText = (p: PatientRow) =>
-  [p.folio, p.fullName, p.serviceName, formatModality(p), paymentStatusLabel(statusProps(p))].join(' ');
+  [p.folio, p.fullName, p.serviceName, formatModality(p), p.lastPayment ? monthLabel(p.lastPayment.year, p.lastPayment.month) : '', paymentStatusLabel(statusProps(p))].join(' ');
 
 export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct }: Props) {
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
 
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
-      <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio o estado" />
+      <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio, mes o estado" />
       <Table className="min-w-[900px] whitespace-nowrap">
         <TableHeader className="bg-slate-50/50">
           <TableRow className="hover:bg-transparent">
@@ -57,6 +61,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
             <SortableHead label="Nombre del Paciente" sortKey="fullName" sort={sort} onSort={toggleSort} />
             <SortableHead label="Servicio" sortKey="serviceName" sort={sort} onSort={toggleSort} />
             <SortableHead label="Modalidad" sortKey="modality" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Mes en que se factura" sortKey="billing" sort={sort} onSort={toggleSort} />
             <SortableHead label="Estado de Pago" sortKey="status" sort={sort} onSort={toggleSort} />
             <TableHead className="text-right">Acciones</TableHead>
           </TableRow>
@@ -68,6 +73,9 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
               <TableCell className="font-medium">{patient.fullName}</TableCell>
               <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
               <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
+              <TableCell>
+                <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
+              </TableCell>
               <TableCell>
                 <PaymentStatusBadge {...statusProps(patient)} />
               </TableCell>
@@ -88,7 +96,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
           ))}
           {visible.length === 0 && (
             <TableRow>
-              <TableCell colSpan={6} className="text-center py-20">
+              <TableCell colSpan={7} className="text-center py-20">
                 <div className="flex flex-col items-center justify-center space-y-3">
                   <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-2">
                     <Users className="w-8 h-8 text-slate-300" />
