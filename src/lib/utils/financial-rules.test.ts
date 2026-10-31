@@ -87,6 +87,12 @@ describe('isPastDueMexico (el dia limite cuenta completo, en hora de Mexico)', (
     expect(isPastDueMexico(new Date('2026-12-31T00:00:00Z'), new Date('2027-01-01T06:00:00Z'))).toBe(true); // 1 ene 00:00
   });
 
+  it('la mora se redondea a centavos', () => {
+    const charge = { baseAmount: 1337, concept: null, dueDate: due };
+    expect(computeLateFee(charge, new Date('2026-11-09T16:00:00Z'), 0.1, false)).toBe(133.7);
+    expect(computeLateFee({ ...charge, baseAmount: 1234.55 }, new Date('2026-11-09T16:00:00Z'), 0.125, false)).toBe(154.32);
+  });
+
   it('computeLateFee usa esta regla', () => {
     const charge = { baseAmount: 1800, concept: null, dueDate: due };
     expect(computeLateFee(charge, new Date('2026-11-07T05:59:00Z'), 0.1, false)).toBe(0);

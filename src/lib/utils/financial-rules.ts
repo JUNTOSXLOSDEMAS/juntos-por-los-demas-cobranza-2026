@@ -1,4 +1,5 @@
 import { addDays, getDay, startOfMonth, isAfter } from 'date-fns';
+import { roundMoney } from '@/lib/billing/packages';
 
 /**
  * Encuentra el 5to día hábil de un mes dado.
@@ -124,7 +125,7 @@ export function computeLateFee(
 ): number {
   if (charge.concept !== null || isExempt) return 0;
   if (!isPastDueMexico(charge.dueDate, now)) return 0;
-  return charge.baseAmount * lateFeePercentage;
+  return roundMoney(charge.baseAmount * lateFeePercentage);
 }
 
 type CalculatePaymentInput = {
