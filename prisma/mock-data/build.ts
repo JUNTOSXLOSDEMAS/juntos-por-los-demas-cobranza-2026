@@ -375,7 +375,7 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
   // 013 y 014 suspendidos con motivo; 015 baja definitiva
   const p13 = addPatient(13, 'Isabela Daniela Flores Campos', 'NATACIÓN INDIVIDUAL', 1, 'A', {
     status: 'SUSPENDED',
-    suspensionReason: 'Motivos económicos',
+    suspensionReason: 'Precios altos',
     updatedAt: at(prev.year, prev.month, 20),
   });
   addMonthly(p13, prev2, 'PENDING');
@@ -383,14 +383,14 @@ export function buildMockData(now: Date, catalog: MockCatalog, recordedBy: strin
 
   const p14 = addPatient(14, 'Emilio Fernando Guerrero Luna', 'PSICOTERAPIA ASISTIDA INDIVIDUAL', 1, 'A', {
     status: 'SUSPENDED',
-    suspensionReason: 'Cambio de ciudad o domicilio',
+    suspensionReason: 'Complicación por distancia',
     updatedAt: new Date(now.getTime() - 3 * 24 * 3600 * 1000),
   });
   addMonthly(p14, prev, 'PENDING');
 
   const p15 = addPatient(15, 'Regina Paola Navarro Sandoval', 'PSICOLOGÍA', 1, 'A', {
     status: 'INACTIVE',
-    suspensionReason: 'Terminó tratamiento / alta médica',
+    suspensionReason: 'Terminó su bloque',
     updatedAt: at(prev2.year, prev2.month, 28),
   });
   addPayment(p15, at(prev2.year, prev2.month, 4), 'CASH', [addMonthly(p15, prev2, 'PAID')]);

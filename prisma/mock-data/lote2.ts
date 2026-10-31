@@ -13,7 +13,7 @@ const METHODS: Method[] = ['CASH', 'CARD', 'TRANSFER'];
 const method = (i: number): Method => METHODS[i % METHODS.length];
 
 // motivos de baja que dejan la mensualidad del mes de la baja sin pagar
-const MONEY_REASONS = new Set(['Falta de pago', 'Motivos económicos']);
+const MONEY_REASONS = new Set(['Falta de pago', 'Precios altos']);
 
 export function buildMockData2(now: Date, catalog: MockCatalog, recordedBy: string): MockData {
   const b = createMockBuilder(now, catalog, recordedBy, { idPrefix: MOCK2_PREFIX, folioPrefix: 'MOCK2' });
@@ -57,16 +57,16 @@ export function buildMockData2(now: Date, catalog: MockCatalog, recordedBy: stri
   };
 
   // este mes
-  addBaja(1, 'Alejandra Montserrat Rivas Quiroz', 'NATACIÓN GRUPAL', 2, 'B', 0, 2, 'Horario incompatible');
-  addBaja(2, 'Rodrigo Esteban Salazar Brito', 'PSICOLOGÍA', 1, 'A', 0, 3, 'Problemas de salud');
+  addBaja(1, 'Alejandra Montserrat Rivas Quiroz', 'NATACIÓN GRUPAL', 2, 'B', 0, 2, 'Horarios no se acomodan');
+  addBaja(2, 'Rodrigo Esteban Salazar Brito', 'PSICOLOGÍA', 1, 'A', 0, 3, 'Recomendación médica');
   // mes anterior
   addBaja(3, 'Paulina Ximena Ochoa Barrios', 'EQUITACIÓN', 1, 'A', 1, 8, 'Falta de pago');
   addBaja(4, 'Joaquín Ernesto Lara Villaseñor', 'HIDROTERAPIA', 2, 'C', 1, 12, 'Falta de pago');
-  addBaja(5, 'Daniela Itzel Cabrera Montes', 'COGNICIÓN Y COMUNICACIÓN', 1, 'B', 1, 19, 'Cambio de ciudad o domicilio');
-  addBaja(6, 'Sebastián Omar Fuentes Arce', 'MONTA TERAPÉUTICA', 1, 'A', 1, 26, 'Insatisfacción con el servicio');
+  addBaja(5, 'Daniela Itzel Cabrera Montes', 'COGNICIÓN Y COMUNICACIÓN', 1, 'B', 1, 19, 'Complicación por distancia');
+  addBaja(6, 'Sebastián Omar Fuentes Arce', 'MONTA TERAPÉUTICA', 1, 'A', 1, 26, 'Prefirió otro centro de terapia');
   // hace dos meses
-  addBaja(7, 'Marisol Jazmín Treviño Cano', 'LOGOFONIATRÍA', 1, 'B', 2, 10, 'Motivos económicos');
-  addBaja(8, 'Gael Antonio Beltrán Mejía', 'PSICOMOTRICIDAD RECREATIVA', 1, 'A', 2, 15, 'Terminó tratamiento / alta médica', 'INACTIVE');
+  addBaja(7, 'Marisol Jazmín Treviño Cano', 'LOGOFONIATRÍA', 1, 'B', 2, 10, 'Precios altos');
+  addBaja(8, 'Gael Antonio Beltrán Mejía', 'PSICOMOTRICIDAD RECREATIVA', 1, 'A', 2, 15, 'Terminó su bloque', 'INACTIVE');
   addBaja(9, 'Renata Alejandra Zamora Pineda', 'NATACIÓN INDIVIDUAL', 1, 'A', 2, 22, 'Falta de pago');
   // hace tres meses, con motivo escrito a mano ("Otro")
   addBaja(10, 'Iker Damián Corona Sepúlveda', 'VAULTING', 2, 'A', 3, 14, 'Se mudó al extranjero');
