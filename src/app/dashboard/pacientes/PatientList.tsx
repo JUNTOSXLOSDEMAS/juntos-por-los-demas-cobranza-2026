@@ -29,6 +29,8 @@ type Props = {
 
 const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
 
+type PatientItem = Props['patients'][number];
+
 export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
@@ -62,16 +64,16 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
 
   const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE'), [patients]);
   const sorters = useMemo(() => ({
-    folio: (p: any) => p.folio,
-    fullName: (p: any) => p.fullName,
-    category: (p: any) => p.category,
-    service: (p: any) => `${p.serviceName} (${formatModality(p)})`,
+    folio: (p: PatientItem) => p.folio,
+    fullName: (p: PatientItem) => p.fullName,
+    category: (p: PatientItem) => p.category,
+    service: (p: PatientItem) => `${p.serviceName} (${formatModality(p)})`,
     // solo los servicios de pago unico llevan saldo; el resto queda al final
-    sessions: (p: any) => (p.isOneTime ? (sessionBalances[p.id] ?? EMPTY_BALANCE).available : null),
+    sessions: (p: PatientItem) => (p.isOneTime ? (sessionBalances[p.id] ?? EMPTY_BALANCE).available : null),
   }), [sessionBalances]);
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({
     rows: activePatients,
-    searchText: (p: any) => [p.folio, p.fullName, p.category, p.serviceName, formatModality(p)].join(' '),
+    searchText: (p: PatientItem) => [p.folio, p.fullName, p.category, p.serviceName, formatModality(p)].join(' '),
     sorters,
   });
   const sessionsPatient = sessionsPatientId ? patients.find(p => p.id === sessionsPatientId) : null;
