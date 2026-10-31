@@ -30,6 +30,10 @@ jobs:
       # instala las dependencias y genera el cliente de Prisma (script postinstall)
       - run: npm ci
 
+      # solo dependencias de produccion: las de desarrollo (vitest, eslint) no corren en el servidor
+      - name: Auditoria de dependencias
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint
 
