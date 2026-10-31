@@ -56,7 +56,7 @@ export default async function ClientesAtrasadosPage() {
           </Link>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Clientes Atrasados</h1>
-            <p className="text-slate-500 mt-1">Pacientes con una mensualidad vencida, de mayor a menor deuda.</p>
+            <p className="text-slate-500 mt-1">Pacientes con una mensualidad vencida, de mayor a menor deuda. No incluye a quien solo debe una inscripción o un paquete de sesiones.</p>
           </div>
         </div>
       </div>
