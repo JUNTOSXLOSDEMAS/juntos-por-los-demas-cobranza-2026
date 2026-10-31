@@ -196,6 +196,8 @@ model Payment {
   isQuickPayment        Boolean       @default(false) // para saber si es valoracion
   quickPaymentName      String?       // nombre temporal
   quickPaymentNotes     String?       // cosas de caja rapida
+  billingMonth          Int?          // mes en que se factura (1-12); por defecto el mes de Mexico al cobrar
+  billingYear           Int?
   createdAt             DateTime      @default(now())
 }
 
