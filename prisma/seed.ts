@@ -67,6 +67,7 @@ async function main() {
     "id": "cmrtujv3p002vdwkdr58pj8j5",
     "name": "PSICOMOTRICIDAD RECREATIVA"
   },
+  // sin precios: ya no esta en la lista 2026; se conserva por los pacientes que la tengan
   {
     "id": "cmru01dww00011151tn89jzhl",
     "name": "NATACIÓN"
@@ -119,11 +120,13 @@ async function main() {
   },
   {
     "id": "cmrtujwe2003pdwkdgmbp4jfa",
-    "name": "NATACIÓN INDIVIDUAL"
+    "name": "NATACIÓN INDIVIDUAL",
+    "inscriptionFee": 400
   },
   {
     "id": "cmrtujwtq003zdwkd4enu6gud",
-    "name": "NATACIÓN GRUPAL"
+    "name": "NATACIÓN GRUPAL",
+    "inscriptionFee": 400
   },
   {
     "id": "cmrtujx940049dwkd4fdj30gt",
@@ -1332,24 +1335,6 @@ async function main() {
     "scheduleType": "A",
     "monthlyPrice": 1395,
     "effectiveDate": "2026-07-20T23:19:30.609Z",
-    "isActive": true
-  },
-  {
-    "id": "cmru01em400041151slpro6m2",
-    "serviceId": "cmru01dww00011151tn89jzhl",
-    "frequency": 1,
-    "scheduleType": "B",
-    "monthlyPrice": 900,
-    "effectiveDate": "2026-07-21T01:53:04.061Z",
-    "isActive": true
-  },
-  {
-    "id": "cmru01em400051151uvfizwpd",
-    "serviceId": "cmru01dww00011151tn89jzhl",
-    "frequency": 3,
-    "scheduleType": "C",
-    "monthlyPrice": 2000,
-    "effectiveDate": "2026-07-21T01:53:04.061Z",
     "isActive": true
   },
 ],
