@@ -55,6 +55,19 @@ export function mexicoMonthRange(year: number, month: number): { start: Date; en
   };
 }
 
+/**
+ * Indica si ya paso el dia limite de pago, contando por dias de calendario de Mexico.
+ * La fecha limite se guarda como la medianoche (UTC) del quinto dia habil, que en Mexico son las
+ * 18:00 del dia anterior; comparar el instante exacto cobraba la mora desde la tarde del dia previo.
+ * Aqui el dia limite es ese dia completo: la mora empieza al dia siguiente, a las 00:00 de Mexico.
+ */
+export function isPastDueMexico(dueDate: Date, now: Date): boolean {
+  const dueDay = Date.UTC(dueDate.getUTCFullYear(), dueDate.getUTCMonth(), dueDate.getUTCDate());
+  const local = new Date(now.getTime() - MEXICO_OFFSET_MS);
+  const today = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  return today > dueDay;
+}
+
 // mes calendario de Mexico al que pertenece un instante guardado en la BD
 export function mexicoYearMonth(date: Date): { year: number; month: number } {
   const local = new Date(date.getTime() - MEXICO_OFFSET_MS);
@@ -110,7 +123,7 @@ export function computeLateFee(
   isExempt: boolean
 ): number {
   if (charge.concept !== null || isExempt) return 0;
-  if (charge.dueDate >= now) return 0;
+  if (!isPastDueMexico(charge.dueDate, now)) return 0;
   return charge.baseAmount * lateFeePercentage;
 }
 

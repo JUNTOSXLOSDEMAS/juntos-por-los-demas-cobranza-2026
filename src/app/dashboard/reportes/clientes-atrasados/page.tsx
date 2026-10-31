@@ -11,6 +11,7 @@ import { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { roundMoney } from '@/lib/billing/packages';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { isPastDueMexico } from '@/lib/utils/financial-rules';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +36,7 @@ export default async function ClientesAtrasadosPage() {
   const late = patients
     .filter(p => p.status !== 'INACTIVE')
     .map(p => {
-      const overdue = p.pendingCharges.filter(c => c.concept === null && c.dueDate < now);
+      const overdue = p.pendingCharges.filter(c => c.concept === null && isPastDueMexico(c.dueDate, now));
       const oldest = overdue.reduce<{ year: number; month: number } | null>((acc, c) => {
         const older = !acc || c.periodYear < acc.year || (c.periodYear === acc.year && c.periodMonth < acc.month);
         return older ? { year: c.periodYear, month: c.periodMonth } : acc;
