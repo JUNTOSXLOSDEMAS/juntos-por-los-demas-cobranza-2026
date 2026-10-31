@@ -1,7 +1,6 @@
 import prisma from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 import { PrintButton } from './PrintButton';
 import { EditableConcept } from './EditableConcept';
 import { requirePageUser } from '@/lib/auth-guards';

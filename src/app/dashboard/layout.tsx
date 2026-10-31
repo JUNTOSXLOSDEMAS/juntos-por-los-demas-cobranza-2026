@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { Receipt, Users, CheckSquare, Zap, HeartHandshake, BarChart3, Settings } from 'lucide-react';
 import { auth } from '@/auth';
 import { LogoutButton } from '@/components/auth/LogoutButton';
 import { SidebarNav } from './SidebarNav';
