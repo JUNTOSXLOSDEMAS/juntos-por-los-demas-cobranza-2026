@@ -9,6 +9,13 @@ updates:
     groups:
       menores-y-parches:
         update-types: [minor, patch]
+    # versiones mayores que hay que ver a mano: Node 22 es el que usa el CI y el servidor,
+    # y eslint 10 todavia no lo soporta eslint-config-next
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
