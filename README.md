@@ -75,16 +75,28 @@ npx prisma db seed   # servicios y precios (prisma/seed.ts)
 | `npm run build` | Build de producción. |
 | `npm run start` | Sirve el build. |
 | `npm run lint` | ESLint. |
+| `npm test` | Pruebas automáticas (Vitest) de la lógica de dinero, fechas, reportes y tablas. No usan la base de datos. |
+
+En cada cambio, GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre `lint`, `tsc`, `npm test` y `build`. Antes de fusionar un PR, el check **verificar** debe estar en verde.
 
 ## Cambios de base de datos
 
 La base se actualiza con scripts SQL incrementales y idempotentes en [prisma/sql/](prisma/sql/), que se pegan en Supabase → SQL Editor, bloque por bloque con "Run selected". Cada archivo explica en su encabezado qué bloque va antes y cuál después de desplegar.
 
-| Archivo | Contenido |
-|---|---|
-| `001-iteracion-1-2.sql` | Exención de mora por servicio y mora perdonada. |
-| `002-iteracion-3-4.sql` | Servicios de pago único, paquetes y fecha de baja. |
-| `003-sesiones-domicilio.sql` | Tabla del saldo de sesiones y baja de Fisioterapia por bloques. |
+Corren **en orden**. Cuando el nombre dice "antes de desplegar", ese bloque debe estar corrido **antes** de que se publique el código que lo usa; si no, esa parte del sistema falla.
+
+| Archivo | Contenido | Cuándo |
+|---|---|---|
+| `001-iteracion-1-2.sql` | Exención de mora por servicio y mora perdonada. | Ver el encabezado del archivo. |
+| `002-iteracion-3-4.sql` | Servicios de pago único, paquetes y fecha de baja. | Ver el encabezado del archivo. |
+| `003-sesiones-domicilio.sql` | Tabla del saldo de sesiones y baja de Fisioterapia por bloques. | Bloque 1 antes de desplegar. |
+| `004-lista-precios-2026.sql` | Lista de precios 2026 e inscripción propia por servicio (Natación $400). Trae una **revisión previa** de solo lectura. | Bloque 1 antes de desplegar; bloque 2 una sola vez. |
+| `005-hoja-conciliacion.sql` | Tabla de la hoja editable de Conciliación. | Antes de desplegar. |
+| `006-fisioterapia-paquetes.sql` | Servicio Fisioterapia con sus 5 paquetes (pago único). | Cuando se quiera ofrecer; una sola vez. |
+| `007-mes-facturacion.sql` | Mes en que se factura cada pago, con quién y cuándo lo cambió. | Bloque 1 antes de desplegar; bloque 2 llena los pagos anteriores. |
+| `008-bloqueo-login.sql` | Bloqueo de la cuenta tras 5 intentos fallidos. | **Antes de desplegar**: el inicio de sesión lee esas columnas siempre. |
+
+Los archivos son idempotentes (se pueden volver a correr), salvo los que dicen "correr una sola vez" en su encabezado.
 
 Si cambias [prisma/schema.prisma](prisma/schema.prisma), agrega también el SQL correspondiente y corre `npx prisma generate`.
 
@@ -110,6 +122,13 @@ No se cargan si ya hay pacientes reales, salvo con `--force`. Úsalos solo en un
 
 El cron está en [vercel.json](vercel.json): `/api/cron/generate-charges`, el día 1 de cada mes a las 7:00 UTC. Vercel manda `CRON_SECRET` en el encabezado `Authorization`.
 
+## Documentación
+
+- [docs/guia-de-uso.md](docs/guia-de-uso.md): guía de uso por rol (recepción, administración y contabilidad), con capturas.
+- [docs/checklist-capacitacion.md](docs/checklist-capacitacion.md): lista de verificación para la capacitación.
+- [docs/pendientes-fundacion.md](docs/pendientes-fundacion.md): preguntas que solo la fundación puede responder.
+- [docs/zona-horaria.md](docs/zona-horaria.md): Ciudad de México y Todos Santos, y qué cambiaría.
+
 ## Estructura
 
 ```
@@ -117,7 +136,10 @@ src/app/dashboard/      pantallas: cobranza, pacientes, conciliación, reportes,
 src/app/api/            auth y cron de mensualidades
 src/lib/actions/        server actions (pacientes, pagos, sesiones, servicios, usuarios)
 src/lib/billing/        reglas de cobro: mensualidades, paquetes y saldo de sesiones
-src/lib/reports/        consultas de los reportes
+src/lib/reports/        consultas y parámetros de los reportes
+src/lib/reconciliation/ lector de lo que se pega desde Excel y límites de la hoja
+src/lib/auth/           reglas del bloqueo por intentos fallidos
+src/components/table/   buscador y orden de columnas de las tablas
 src/components/         componentes compartidos
 prisma/                 esquema, seed, SQL incremental y datos de prueba
 ```
@@ -126,4 +148,5 @@ prisma/                 esquema, seed, SQL incremental y datos de prueba
 
 - Comentarios, commits y textos de la interfaz en español; código e identificadores en inglés.
 - Commits con el formato `tipo: descripción corta` (`feat`, `fix`, `docs`, `chore`).
+- Cada rama nueva sale de `master`, con un commit por cambio y un PR que se fusiona con merge commit.
 - Ninguna clave real en archivos del repositorio: van en `.env.local` y se leen con `process.env`.
