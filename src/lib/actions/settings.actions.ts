@@ -1,7 +1,7 @@
 "use server";
 
 import prisma from '@/lib/prisma';
-import { errorMessage } from '@/lib/utils/errors';
+import { logActionError, safeErrorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
@@ -47,7 +47,8 @@ export async function updateSystemSettings(data: SettingsInput) {
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (error) {
-    return { success: false, error: errorMessage(error) };
+    logActionError('Error al guardar las reglas operativas', error);
+    return { success: false, error: safeErrorMessage(error, 'No se pudieron guardar las reglas.') };
   }
 }
 
@@ -58,7 +59,8 @@ export async function forceGenerateMonthlyCharges() {
     const { createdCount } = await generateMonthlyCharges();
     revalidatePath('/dashboard/cobranza');
     return { success: true, count: createdCount, message: `Se generaron ${createdCount} mensualidades nuevas.` };
-  } catch {
+  } catch (error) {
+    logActionError('Error al generar mensualidades', error);
     return { success: false, error: 'Error al generar mensualidades' };
   }
 }
