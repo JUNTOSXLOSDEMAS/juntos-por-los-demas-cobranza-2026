@@ -10,6 +10,11 @@ import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } 
 import { requirePageUser } from '@/lib/auth-guards';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
+import { BarChartView } from '@/components/reports/charts/BarChartView';
+import { SERIES_COLORS } from '@/components/reports/charts/colors';
+import { roundMoney } from '@/lib/billing/packages';
+import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
+import { MONTH_NAMES } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +70,24 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
     if (p.paymentMethod === 'ESPECIE') return acc;
     return acc + p.finalAmountPaid;
   }, 0);
+
+  // graficas: solo dinero real, igual que el total (lo pagado en especie no entra)
+  const realPayments = allPayments.filter(p => p.paymentMethod !== 'ESPECIE');
+  const timeChart = month
+    ? Array.from({ length: Math.ceil(new Date(year, month, 0).getDate() / 7) }, (_, i) => ({ periodo: `Semana ${i + 1}`, ingresos: 0 }))
+    : MONTH_NAMES.map(name => ({ periodo: name.slice(0, 3), ingresos: 0 }));
+  for (const p of realPayments) {
+    const index = month
+      ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
+      : mexicoYearMonth(p.paymentDate).month - 1;
+    timeChart[index].ingresos = roundMoney(timeChart[index].ingresos + p.finalAmountPaid);
+  }
+  const byMethod = new Map<string, number>();
+  for (const p of realPayments) {
+    const label = methodEs[p.paymentMethod] || p.paymentMethod;
+    byMethod.set(label, roundMoney((byMethod.get(label) ?? 0) + p.finalAmountPaid));
+  }
+  const methodChart = [...byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([metodo, ingresos]) => ({ metodo, ingresos }));
 
   // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
   const rows: DataRow[] = allPayments.map(payment => {
@@ -192,6 +215,34 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
           <h2 className="text-3xl font-extrabold mt-2 text-green-600">${totalIngresos.toFixed(2)}</h2>
         </div>
       </div>
+
+      {realPayments.length > 0 && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">{month ? 'Ingresos por semana' : 'Ingresos por mes'}</h2>
+            <BarChartView
+              data={timeChart}
+              categoryKey="periodo"
+              valueFormat="currency"
+              ariaLabel={`Gráfica de barras: ingresos ${month ? 'por semana' : 'por mes'} en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">Ingresos por método de pago</h2>
+            <BarChartView
+              data={methodChart}
+              categoryKey="metodo"
+              orientation="bars"
+              valueFormat="currency"
+              showValueLabels
+              height={Math.max(160, methodChart.length * 40 + 40)}
+              ariaLabel={`Gráfica de barras: ingresos por método de pago en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
         <DataTable
