@@ -114,7 +114,8 @@ async function main() {
     "id": "svc-fisioterapia",
     "name": "FISIOTERAPIA",
     "exemptFromLateFee": true,
-    "isOneTime": true
+    "isOneTime": true,
+    "inscriptionFee": 0
   },
   {
     "id": "cmrtujvj50035dwkdw84oiwk7",

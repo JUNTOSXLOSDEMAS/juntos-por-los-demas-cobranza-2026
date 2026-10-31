@@ -107,4 +107,4 @@ COMMIT;
 -- SELECT s.name, s."isOneTime", p.label, p.frequency, p."monthlyPrice", p."isActive"
 -- FROM "Service" s JOIN "ServicePrice" p ON p."serviceId" = s.id
 -- WHERE s."isOneTime" ORDER BY s.name;
---   Debe quedar solo FISIOTERAPIA A DOMICILIO.
+--   Debe quedar FISIOTERAPIA A DOMICILIO y, desde el SQL 006, FISIOTERAPIA (paquetes de pago unico).

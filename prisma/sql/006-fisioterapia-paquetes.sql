@@ -11,8 +11,17 @@
 -- Bloque 10 - 5250 y Bloque 10 (convenio) - 4800"). El precio de 1 sesion coincide con
 -- "FISIOTERAPIA (instalaciones)" de la lista de precios 2026.
 --
--- Si ya habia un servicio llamado FISIOTERAPIA (se conservo porque tenia pacientes) se reutiliza:
--- conserva su id y sus pacientes, y solo se le ponen los paquetes y se marca de pago unico y sin mora.
+-- CORRER UNA SOLA VEZ: cada corrida devuelve los 5 paquetes a estos precios y los reactiva, asi que
+-- pisa cualquier precio que un admin haya cambiado despues en Configuracion o un paquete que haya apagado.
+--
+-- Sin inscripcion: el servicio queda con inscripcion en 0 (no se cobra la anual de $1,700), igual que
+-- cualquier servicio de pago unico. Un admin puede cambiarla en Configuracion.
+--
+-- ATENCION: si ya habia un servicio llamado FISIOTERAPIA (se conservo porque tenia pacientes) se reutiliza
+-- y se le cambian las reglas de golpe: sus pacientes dejan de recibir mensualidad, sus cargos pendientes
+-- dejan de generar mora y su saldo de sesiones arranca en 0 (un ADMIN lo captura con el boton de sesiones
+-- en /dashboard/pacientes, con un ajuste y su motivo). Correr primero la revision previa de abajo: si
+-- regresa pacientes, revisar con coordinacion antes de seguir.
 --
 -- Revision previa (solo lectura): regresa el servicio si ya existe y cuantos pacientes tiene.
 -- SELECT s.id, s.name, s."isOneTime", s."exemptFromLateFee",
@@ -23,9 +32,11 @@
 -- ===== BLOQUE 1: servicio y paquetes =====
 BEGIN;
 
-INSERT INTO "Service" ("id", "name", "exemptFromLateFee", "isOneTime")
-VALUES ('svc-fisioterapia', 'FISIOTERAPIA', true, true)
-ON CONFLICT ("name") DO UPDATE SET "exemptFromLateFee" = true, "isOneTime" = true;
+INSERT INTO "Service" ("id", "name", "exemptFromLateFee", "isOneTime", "inscriptionFee")
+VALUES ('svc-fisioterapia', 'FISIOTERAPIA', true, true, 0)
+-- una inscripcion que un admin ya haya puesto se respeta; solo se llena si estaba vacia
+ON CONFLICT ("name") DO UPDATE SET "exemptFromLateFee" = true, "isOneTime" = true,
+  "inscriptionFee" = COALESCE("Service"."inscriptionFee", 0);
 
 -- frequency = sesiones del paquete; monthlyPrice = precio del paquete (no es mensual)
 CREATE TEMP TABLE fisio_paquetes ("id" TEXT, "frequency" INTEGER, "price" DOUBLE PRECISION, "label" TEXT) ON COMMIT DROP;
@@ -47,8 +58,8 @@ COMMIT;
 
 
 -- ===== Verificacion (solo lectura) =====
--- Debe regresar 5 filas, todas activas, con el servicio de pago unico y sin mora.
-SELECT s."name", s."isOneTime", s."exemptFromLateFee", p."label", p."frequency", p."monthlyPrice", p."isActive"
+-- Debe regresar 5 filas, todas activas, con el servicio de pago unico, sin mora y con inscripcion 0.
+SELECT s."name", s."isOneTime", s."exemptFromLateFee", s."inscriptionFee", p."label", p."frequency", p."monthlyPrice", p."isActive"
 FROM "Service" s
 JOIN "ServicePrice" p ON p."serviceId" = s."id"
 WHERE s."name" = 'FISIOTERAPIA'
