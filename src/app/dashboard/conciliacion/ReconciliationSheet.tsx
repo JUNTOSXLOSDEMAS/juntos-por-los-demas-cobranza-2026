@@ -146,7 +146,8 @@ export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
     if (!isTabularText(text)) return;
     e.preventDefault();
 
-    const pasted = parseClipboardTable(text);
+    // la celda es un campo de una linea: un salto dentro de una celda de Excel pasa a ser un espacio
+    const pasted = parseClipboardTable(text).map(line => line.map(value => value.replace(/\s*[\r\n]+\s*/g, ' ')));
     if (pasted.length === 0) return;
 
     const next = rowsRef.current.map(r => [...r]);
