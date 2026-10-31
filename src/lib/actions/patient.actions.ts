@@ -2,12 +2,36 @@
 
 import { PatientStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
-import { isUniqueViolation } from '@/lib/utils/errors';
+import { isUniqueViolation, logActionError } from '@/lib/utils/errors';
+import { areIds, isId } from '@/lib/utils/ids';
+import { cleanText } from '@/lib/utils/text';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
+
+const MAX_NAME_LENGTH = 120;
+const MAX_FOLIO_LENGTH = 30;
+const MAX_CHARGE_CONCEPT = 120;
+const MAX_SUSPEND_BATCH = 500;
+
+const isPatientStatus = (value: unknown): value is PatientStatus =>
+  typeof value === 'string' && (Object.values(PatientStatus) as string[]).includes(value);
+
+// nombre, folio y tarifa del alta o de la edicion: tipos y largos revisados antes de tocar la base
+function checkPatientInput(data: PatientInput) {
+  if (!data || typeof data !== 'object') return { ok: false as const, error: 'Los datos del paciente no son válidos.' };
+  const name = cleanText(data.fullName, 'El nombre del paciente', { max: MAX_NAME_LENGTH, required: true });
+  if (!name.ok) return name;
+  const folio = cleanText(data.folio, 'El folio', { max: MAX_FOLIO_LENGTH });
+  if (!folio.ok) return folio;
+  if (!isId(data.servicePriceId)) return { ok: false as const, error: 'La tarifa seleccionada no es válida.' };
+  if (data.status !== undefined && !isPatientStatus(data.status)) {
+    return { ok: false as const, error: 'El estatus del paciente no es válido.' };
+  }
+  return { ok: true as const, fullName: name.value as string, folio: folio.value };
+}
 
 type PatientInput = {
   folio?: string;
@@ -68,8 +92,9 @@ export async function createPatient(data: PatientInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
 
-  const fullName = data.fullName?.trim();
-  if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
+  const input = checkPatientInput(data);
+  if (!input.ok) return { success: false, error: input.error };
+  const { fullName } = input;
 
   try {
     const resolved = await resolveServicePrice(data, { isAdmin: access.user.role === 'ADMIN' });
@@ -80,7 +105,7 @@ export async function createPatient(data: PatientInput) {
     // la inscripcion propia del servicio (ej. natacion) manda sobre la cuota general
     const inscriptionFee = price.service.inscriptionFee ?? settings?.inscriptionFee ?? 1700;
 
-    let newFolio = data.folio || undefined;
+    let newFolio = input.folio || undefined;
     if (!newFolio) {
       const lastPatient = await prisma.patient.findFirst({
         where: { folio: { startsWith: 'PAC-' } },
@@ -180,7 +205,7 @@ export async function createPatient(data: PatientInput) {
     
     return { success: true, patient: newPatient };
   } catch (error) {
-    console.error('Error creating patient:', error);
+    logActionError('Error creating patient', error);
     if (isUniqueViolation(error, 'folio')) {
       return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
     }
@@ -191,9 +216,11 @@ export async function createPatient(data: PatientInput) {
 export async function updatePatient(patientId: string, data: PatientInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
 
-  const fullName = data.fullName?.trim();
-  if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
+  const input = checkPatientInput(data);
+  if (!input.ok) return { success: false, error: input.error };
+  const { fullName } = input;
 
   try {
     const current = await prisma.patient.findUnique({
@@ -215,7 +242,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
       prisma.patient.update({
         where: { id: patientId },
         data: {
-          folio: data.folio || undefined,
+          folio: input.folio || undefined,
           fullName,
           ...statusChange(current, nextStatus, reason.reason)
         }
@@ -238,7 +265,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     
     return { success: true };
   } catch (error) {
-    console.error('Error updating patient:', error);
+    logActionError('Error updating patient', error);
     if (isUniqueViolation(error, 'folio')) {
       return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
     }
@@ -276,6 +303,8 @@ function statusChange(
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (!isPatientStatus(status)) return { success: false, error: 'El estatus del paciente no es válido.' };
   const validReason = validateReason(status, reason);
   if (!validReason.ok) return { success: false, error: validReason.error };
   try {
@@ -291,7 +320,8 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al cambiar estatus del paciente', error);
     return { success: false, error: 'Error al cambiar estatus del paciente' };
   }
 }
@@ -460,6 +490,10 @@ export async function getPatientsForSuspension() {
 export async function suspendPatients(patientIds: string[], reason: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  // una lista invalida o un objeto en lugar de la lista no debe llegar al filtro de la base
+  if (!areIds(patientIds, MAX_SUSPEND_BATCH) || patientIds.length === 0) {
+    return { success: false, error: 'Selecciona los pacientes que se van a dar de baja.' };
+  }
   const validReason = validateReason('SUSPENDED', reason);
   if (!validReason.ok) return { success: false, error: validReason.error };
   try {
@@ -474,7 +508,8 @@ export async function suspendPatients(patientIds: string[], reason: string) {
     });
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al suspender pacientes', error);
     return { success: false, error: 'Error al suspender pacientes' };
   }
 }
@@ -483,9 +518,11 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
 
+  if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
   // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
-  const cleanConcept = typeof concept === 'string' ? concept.trim() : '';
-  if (!cleanConcept) return { success: false, error: 'Escribe el concepto del cargo.' };
+  const checkedConcept = cleanText(concept, 'El concepto del cargo', { max: MAX_CHARGE_CONCEPT, required: true });
+  if (!checkedConcept.ok) return { success: false, error: checkedConcept.error };
+  const cleanConcept = checkedConcept.value as string;
   if (!isValidPrice(amount) || amount <= 0) {
     return { success: false, error: `El monto debe ser mayor a cero y menor a $${MAX_PRICE.toLocaleString('es-MX')}.` };
   }
@@ -505,7 +542,8 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
     });
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al generar cargo', error);
     return { success: false, error: 'Error al generar cargo' };
   }
 }
@@ -513,6 +551,8 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
 export async function cancelCharge(chargeId: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  // un id-objeto ({ not: 'x' }) en este updateMany cancelaria TODOS los cargos extra pendientes
+  if (!isId(chargeId)) return { success: false, error: 'El cargo no es válido.' };
   try {
     // solo cargos extra pendientes; las mensualidades y los cargos pagados no se cancelan aqui
     const result = await prisma.charge.updateMany({
@@ -525,7 +565,8 @@ export async function cancelCharge(chargeId: string) {
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al cancelar cargo', error);
     return { success: false, error: 'Error al cancelar cargo' };
   }
 }
