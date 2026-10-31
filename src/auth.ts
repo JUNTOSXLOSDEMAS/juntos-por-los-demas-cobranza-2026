@@ -12,6 +12,8 @@ export const {
   signOut,
 } = NextAuth({
   secret: process.env.AUTH_SECRET || (isDemoMode() ? 'local-only-demo-secret-change-me' : undefined),
+  // la sesion dura una jornada: una computadora de recepcion olvidada no queda abierta por semanas
+  session: { strategy: 'jwt', maxAge: 12 * 60 * 60 },
   providers: [
     CredentialsProvider({
       name: 'Credentials',
