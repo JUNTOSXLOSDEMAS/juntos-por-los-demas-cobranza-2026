@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Plus } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { createExtraordinaryCharge } from '@/lib/actions/patient.actions';
 
@@ -37,8 +38,9 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} className="ml-2">
-        Cargo Extra
+      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} className="ml-2" title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
+        <Plus className="w-4 h-4 2xl:hidden" aria-hidden="true" />
+        <span className="hidden 2xl:inline">Cargo Extra</span>
       </Button>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>

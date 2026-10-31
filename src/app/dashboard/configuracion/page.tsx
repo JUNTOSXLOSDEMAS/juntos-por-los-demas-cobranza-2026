@@ -34,10 +34,10 @@ export default async function ConfiguracionPage() {
       </div>
 
       <Tabs defaultValue="tarifas" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 mb-8">
-          <TabsTrigger value="tarifas">Catálogo de Tarifas</TabsTrigger>
-          <TabsTrigger value="reglas">Reglas Operativas</TabsTrigger>
-          <TabsTrigger value="usuarios">Cuentas de Personal</TabsTrigger>
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 group-data-horizontal/tabs:h-auto mb-8">
+          <TabsTrigger value="tarifas" className="py-2">Catálogo de Tarifas</TabsTrigger>
+          <TabsTrigger value="reglas" className="py-2">Reglas Operativas</TabsTrigger>
+          <TabsTrigger value="usuarios" className="py-2">Cuentas de Personal</TabsTrigger>
         </TabsList>
         
         <TabsContent value="tarifas">
