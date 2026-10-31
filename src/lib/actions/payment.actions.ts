@@ -378,22 +378,6 @@ export async function cancelExpense(expenseId: string) {
   }
 }
 
-export async function getPaymentsForBilling() {
-  await assertAuthorized();
-  return prisma.sponsorPayment.findMany({
-    where: { 
-      OR: [
-        { cfdiUse: { not: null } },
-        { sponsor: { billingData: { not: null } } }
-      ],
-      status: 'COMPLETED'
-    },
-    include: { sponsor: true },
-    orderBy: { paymentDate: 'desc' },
-    take: 100
-  });
-}
-
 export async function getPatientRecentPayments(patientId: string) {
   await assertAuthorized();
   return prisma.payment.findMany({
