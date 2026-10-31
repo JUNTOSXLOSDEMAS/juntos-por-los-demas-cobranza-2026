@@ -1,16 +1,79 @@
+import Link from 'next/link';
 import { getPendingTransfers } from '@/lib/actions/payment.actions';
+import { getReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { monthLabel } from '@/lib/utils/format';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 import { format } from 'date-fns';
 import { TransfersTable, type TransferRow } from './TransfersTable';
+import { ReconciliationSheet } from './ReconciliationSheet';
 
 export const dynamic = 'force-dynamic';
 
-export default async function ConciliacionPage() {
+const tabClass = (active: boolean) =>
+  `rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`;
+
+export default async function ConciliacionPage({ searchParams }: { searchParams: Promise<{ tab?: string; m?: string; y?: string }> }) {
   const user = await requirePageUser();
+  const params = await searchParams;
   const canEdit = isDemoMode() || canWrite(user?.role);
+  const showSheet = params.tab === 'hoja';
+
+  const header = (
+    <>
+      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
+        <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Conciliación</h1>
+      </div>
+      <nav className="flex gap-2" aria-label="Secciones de conciliación">
+        <Link href="/dashboard/conciliacion" className={tabClass(!showSheet)} aria-current={!showSheet ? 'page' : undefined}>
+          Transferencias pendientes
+        </Link>
+        <Link href="/dashboard/conciliacion?tab=hoja" className={tabClass(showSheet)} aria-current={showSheet ? 'page' : undefined}>
+          Hoja del CRM
+        </Link>
+      </nav>
+    </>
+  );
+
+  if (showSheet) {
+    const current = currentMexicoMonth();
+    const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+    const month = parseIntParam(params.m, 1, 12) ?? current.month;
+
+    // si todavia no se corrio el SQL 005 la tabla no existe: se avisa en lugar de tronar la pagina
+    let sheet: ReconciliationSheetResult | null = null;
+    try {
+      sheet = await getReconciliationSheet(year, month);
+    } catch (error) {
+      console.error('No se pudo leer la hoja de conciliación:', error);
+    }
+
+    return (
+      <div className="space-y-6">
+        {header}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-slate-800">Hoja de {monthLabel(year, month)}</h2>
+            <p className="text-sm text-slate-500">Pega aquí lo que sale del CRM para cruzarlo con las transferencias. Cada mes tiene su propia hoja.</p>
+          </div>
+          <MonthYearPicker year={year} month={month} years={reportYears(current.year)} hidden={{ tab: 'hoja' }} />
+        </div>
+        {sheet ? (
+          // la llave reinicia la hoja al cambiar de mes en lugar de arrastrar lo que se estaba editando
+          <ReconciliationSheet key={`${year}-${month}`} year={year} month={month} initial={sheet} canEdit={canEdit} />
+        ) : (
+          <p className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-800">
+            No se pudo cargar la hoja. Si es la primera vez que se usa, falta correr el SQL 005 en Supabase.
+          </p>
+        )}
+      </div>
+    );
+  }
+
   const { patientTransfers, sponsorTransfers } = await getPendingTransfers();
   const allPayments: TransferRow[] = [
     ...patientTransfers.map(p => ({
@@ -39,10 +102,7 @@ export default async function ConciliacionPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Conciliación de Transferencias</h1>
-      </div>
-
+      {header}
       <TransfersTable rows={allPayments} canEdit={canEdit} />
     </div>
   );
