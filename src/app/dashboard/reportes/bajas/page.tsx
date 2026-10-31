@@ -5,8 +5,8 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { requirePageUser } from '@/lib/auth-guards';
 import { getChurn, type ChurnRow } from '@/lib/reports/churn';
-import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
-import { mexicoMonthRange, mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
+import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
 import { formatMXN, MONTH_NAMES } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
@@ -16,13 +16,17 @@ import { BajasTable, type BajaRow } from './BajasTable';
 
 export const dynamic = 'force-dynamic';
 
-export default async function BajasPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
+export default async function BajasPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
   const params = await searchParams;
   const current = currentMexicoMonth();
   const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
 
-  const churn = await getChurn(mexicoMonthRange(year, 1).start, mexicoMonthRange(year, 12).end);
+  // sin mes se ve el año completo
+  const month = parseMonthFilter(params.m, null);
+  const period = periodLabel(year, month);
+  const { start, end } = periodRange(year, month);
+  const churn = await getChurn(start, end);
 
   const totalLoss = churn.reduce((acc, r) => acc + r.monthlyLoss, 0);
   const totalDebt = churn.reduce((acc, r) => acc + r.debt, 0);
@@ -71,14 +75,14 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
           </Link>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Bajas</h1>
-            <p className="text-slate-500 mt-1">Pacientes suspendidos o dados de baja en {year}, por mes y por motivo.</p>
+            <p className="text-slate-500 mt-1">Pacientes suspendidos o dados de baja en {period}, {month ? 'por motivo' : 'por mes y por motivo'}.</p>
           </div>
         </div>
-        <MonthYearPicker year={year} years={reportYears(current.year)} />
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label="Bajas del año" value={churn.length.toLocaleString('es-MX')} tone="orange" />
+        <StatCard label={month ? 'Bajas del mes' : 'Bajas del año'} value={churn.length.toLocaleString('es-MX')} tone="orange" />
         <StatCard
           label="Ingreso mensual que se dejó de percibir"
           value={formatMXN(totalLoss)}
@@ -90,6 +94,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
 
       {churn.length > 0 && (
         <div className="grid gap-6 xl:grid-cols-2">
+          {!month && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
             <h2 className="text-lg font-bold text-slate-800">Bajas por mes</h2>
             <BarChartView
@@ -100,6 +105,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
               series={[{ key: 'bajas', name: 'Bajas', color: SERIES_COLORS.blue }]}
             />
           </div>
+          )}
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
             <h2 className="text-lg font-bold text-slate-800">Bajas por motivo</h2>
             <BarChartView
@@ -109,14 +115,14 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
               valueFormat="count"
               showValueLabels
               height={Math.max(160, reasonChart.length * 40 + 40)}
-              ariaLabel={`Gráfica de barras: número de bajas por motivo en ${year}`}
+              ariaLabel={`Gráfica de barras: número de bajas por motivo en ${period}`}
               series={[{ key: 'bajas', name: 'Bajas', color: SERIES_COLORS.blue }]}
             />
           </div>
         </div>
       )}
 
-      <BajasTable rows={tableRows} year={year} />
+      <BajasTable rows={tableRows} year={year} periodLabel={period} />
     </div>
   );
 }
