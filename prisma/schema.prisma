@@ -198,7 +198,11 @@ model Payment {
   quickPaymentNotes     String?       // cosas de caja rapida
   billingMonth          Int?          // mes en que se factura (1-12); por defecto el mes de Mexico al cobrar
   billingYear           Int?
+  billingChangedBy      String?       // quien cambio a mano el mes de facturacion; nulo si nadie lo ha cambiado
+  billingChangedAt      DateTime?
   createdAt             DateTime      @default(now())
+
+  @@index([patientId, paymentDate]) // el ultimo pago de cada paciente
 }
 
 // tablita intermedia
