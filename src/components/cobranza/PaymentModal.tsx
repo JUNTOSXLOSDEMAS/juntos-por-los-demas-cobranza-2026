@@ -269,6 +269,7 @@ export function PaymentModal({
               id="discount" 
               type="number" 
               min="0" 
+              step="0.01" 
               className="col-span-3" 
               value={customDiscount}
               onChange={(e) => setCustomDiscount(e.target.value === '' ? '' : Number(e.target.value))}
