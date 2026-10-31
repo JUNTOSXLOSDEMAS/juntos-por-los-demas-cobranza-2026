@@ -2,9 +2,10 @@
 
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
+import type { getAuditReportData } from '@/lib/actions/report.actions';
 
 type Props = {
-  data: any[];
+  data: Awaited<ReturnType<typeof getAuditReportData>>;
   filename: string;
 };
 

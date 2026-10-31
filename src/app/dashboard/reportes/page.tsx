@@ -93,19 +93,23 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
 
   // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
   const rows: DataRow[] = allPayments.map(payment => {
-    const detail = payment as any;
     const method = methodEs[payment.paymentMethod] || payment.paymentMethod;
     let title: string;
     let subtitle: string;
+    // los donativos de padrinos no guardan quien los registro
+    let recordedBy = 'Sistema';
     if (payment.type === 'SPONSOR') {
-      title = `Padrino: ${detail.sponsor?.name}`;
-      subtitle = `Donativo ${detail.periodCovered || ''}`;
-    } else if (detail.isQuickPayment) {
-      title = `Caja Rápida: ${detail.quickPaymentName}`;
-      subtitle = detail.quickPaymentNotes ? `Nota: ${detail.quickPaymentNotes}` : '';
+      title = `Padrino: ${payment.sponsor?.name}`;
+      subtitle = `Donativo ${payment.periodCovered || ''}`;
     } else {
-      title = `Paciente: ${detail.patient?.fullName}`;
-      subtitle = `Cubrió ${detail.chargeAllocations?.length} mes(es)`;
+      recordedBy = payment.recordedBy || 'Sistema';
+      if (payment.isQuickPayment) {
+        title = `Caja Rápida: ${payment.quickPaymentName}`;
+        subtitle = payment.quickPaymentNotes ? `Nota: ${payment.quickPaymentNotes}` : '';
+      } else {
+        title = `Paciente: ${payment.patient?.fullName}`;
+        subtitle = `Cubrió ${payment.chargeAllocations?.length} mes(es)`;
+      }
     }
     return {
       id: payment.id,
@@ -113,7 +117,7 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         date: payment.paymentDate.getTime(),
         concept: title,
         method,
-        recordedBy: detail.recordedBy || 'Sistema',
+        recordedBy,
         amount: payment.finalAmountPaid,
       },
       searchExtra: `${subtitle} ${format(toMexicoTime(payment.paymentDate), "d MMMM yyyy", { locale: es })}`,
