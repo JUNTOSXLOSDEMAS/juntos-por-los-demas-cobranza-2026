@@ -126,7 +126,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center bg-white p-4 rounded-lg border shadow-sm">
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center bg-white p-4 rounded-lg border shadow-sm">
         <div>
           <h3 className="text-lg font-semibold">Catálogo de Servicios y Precios</h3>
           <p className="text-sm text-slate-500">Administra las modalidades y tarifas vigentes.</p>
@@ -140,12 +140,12 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
       <div className="grid gap-6">
         {services.map(srv => (
           <div key={srv.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
-            <div className="bg-slate-50 p-4 border-b flex justify-between items-center">
+            <div className="bg-slate-50 p-4 border-b flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-center">
               <h4 className="font-bold text-slate-800 flex items-center">
                 <Tag className="w-4 h-4 mr-2 text-primary" />
                 {srv.name}
               </h4>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Este servicio nunca genera recargo por mora">
                   <Checkbox
                     checked={srv.exemptFromLateFee}
