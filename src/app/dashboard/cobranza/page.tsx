@@ -1,20 +1,14 @@
 import { getPatientsWithPaymentStatus, getPatientsForSuspension, getServicePrices } from '@/lib/actions/patient.actions';
 import { getSystemSettings } from '@/lib/actions/settings.actions';
-import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { CobrarButton } from './CobrarButton';
-import { ExtraChargeModal } from './ExtraChargeModal';
-import { formatModality } from '@/lib/billing/packages';
+import { CobranzaTable } from './CobranzaTable';
 import { getChurnForMonth, shiftMonth } from '@/lib/reports/churn';
 import { currentMexicoMonth } from '@/lib/reports/params';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { RevisarBajasButton } from './RevisarBajasButton';
-import { EditPatientModal } from './EditPatientModal';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode as demoModeEnabled } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
-import { Users } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,65 +80,14 @@ export default async function CobranzaPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-[900px] whitespace-nowrap">
-          <TableHeader className="bg-slate-50/50">
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Folio</TableHead>
-              <TableHead>Nombre del Paciente</TableHead>
-              <TableHead>Servicio</TableHead>
-              <TableHead>Modalidad</TableHead>
-              <TableHead>Estado de Pago</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {patients.map((patient) => (
-              <TableRow key={patient.id} className="hover:bg-slate-50/80 transition-colors duration-200">
-                <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
-                <TableCell className="font-medium">{patient.fullName}</TableCell>
-                <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
-                <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
-                <TableCell>
-                  <PaymentStatusBadge 
-                    status={patient.status} 
-                    hasPendingTransfer={patient.hasPendingTransfer}
-                    hasLateFee={patient.hasLateFee}
-                    isSuspended={patient.status === 'SUSPENDED'}
-                    paymentColor={patient.paymentColor}
-                  />
-                </TableCell>
-                <TableCell className="text-right flex items-center justify-end">
-                  <CobrarButton
-                    patient={patient}
-                    disabled={patient.status === 'SUSPENDED'}
-                    recordedBy={user?.name || 'Desconocido'}
-                    canCharge={canEdit}
-                    canWaiveLateFee={isAdmin}
-                    canVoidPayments={isAdmin}
-                    quarterlyDiscountPct={quarterlyDiscountPct}
-                  />
-                  {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
-                  {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
-                </TableCell>
-              </TableRow>
-            ))}
-            {patients.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-20">
-                  <div className="flex flex-col items-center justify-center space-y-3">
-                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-2">
-                      <Users className="w-8 h-8 text-slate-300" />
-                    </div>
-                    <p className="text-lg font-semibold text-slate-700">No hay pacientes</p>
-                    <p className="text-sm text-slate-500">Comienza agregando un paciente nuevo al sistema.</p>
-                  </div>
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      <CobranzaTable
+        patients={patients}
+        groupedServices={groupedServices}
+        recordedBy={user?.name || 'Desconocido'}
+        canEdit={canEdit}
+        isAdmin={isAdmin}
+        quarterlyDiscountPct={quarterlyDiscountPct}
+      />
     </div>
   );
 }
