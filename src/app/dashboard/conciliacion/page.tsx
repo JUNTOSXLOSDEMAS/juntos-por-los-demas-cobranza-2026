@@ -46,10 +46,13 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
 
     // si todavia no se corrio el SQL 005 la tabla no existe: se avisa en lugar de tronar la pagina
     let sheet: ReconciliationSheetResult | null = null;
+    let missingTable = false;
     try {
       sheet = await getReconciliationSheet(year, month);
     } catch (error) {
-      console.error('No se pudo leer la hoja de conciliación:', error);
+      // P2021: la tabla no existe todavia. Cualquier otro error es otra cosa y no se disfraza
+      missingTable = (error as { code?: string })?.code === 'P2021';
+      console.error('No se pudo leer la hoja de conciliación:', (error as { name?: string })?.name ?? 'Error');
     }
 
     return (
@@ -62,12 +65,18 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
           </div>
           <MonthYearPicker year={year} month={month} years={reportYears(current.year)} hidden={{ tab: 'hoja' }} />
         </div>
-        {sheet ? (
+        {sheet?.damaged ? (
+          <p className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">
+            La hoja guardada de este mes no se puede leer. No se muestra vacía ni se puede guardar encima para no borrarla: avisa a quien administra el sistema.
+          </p>
+        ) : sheet ? (
           // la llave reinicia la hoja al cambiar de mes en lugar de arrastrar lo que se estaba editando
           <ReconciliationSheet key={`${year}-${month}`} year={year} month={month} initial={sheet} canEdit={canEdit} />
         ) : (
           <p className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-800">
-            No se pudo cargar la hoja. Si es la primera vez que se usa, falta correr el SQL 005 en Supabase.
+            {missingTable
+              ? 'Falta correr el SQL 005 en Supabase para poder usar la hoja.'
+              : 'No se pudo cargar la hoja. Intenta de nuevo en un momento.'}
           </p>
         )}
       </div>

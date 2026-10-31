@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, Columns3, Plus, Save, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isTabularText, parseClipboardTable } from '@/lib/reconciliation/parse';
-import { MAX_CELL_LENGTH, MAX_COLUMNS, MAX_ROWS, validateSheet } from '@/lib/reconciliation/sheet-limits';
+import { MAX_CELL_LENGTH, MAX_COLUMNS, MAX_ROWS, stripUnsafeChars, validateSheet } from '@/lib/reconciliation/sheet-limits';
 import { saveReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
 
 type Props = {
@@ -147,7 +147,7 @@ export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
     e.preventDefault();
 
     // la celda es un campo de una linea: un salto dentro de una celda de Excel pasa a ser un espacio
-    const pasted = parseClipboardTable(text).map(line => line.map(value => value.replace(/\s*[\r\n]+\s*/g, ' ')));
+    const pasted = parseClipboardTable(text).map(line => line.map(value => stripUnsafeChars(value).replace(/\s*[\r\n]+\s*/g, ' ')));
     if (pasted.length === 0) return;
 
     const next = rowsRef.current.map(r => [...r]);
@@ -221,8 +221,15 @@ export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
     if (!checked.ok) return setMessage({ kind: 'error', text: checked.error });
 
     setSaving(true);
-    const res = await saveReconciliationSheet({ year, month, headers: data.headers, rows: data.rows, expectedUpdatedAt: version });
-    setSaving(false);
+    let res: Awaited<ReturnType<typeof saveReconciliationSheet>>;
+    try {
+      res = await saveReconciliationSheet({ year, month, headers: data.headers, rows: data.rows, expectedUpdatedAt: version });
+    } catch {
+      // sin red o con una peticion que el servidor rechaza antes de ejecutar nada: la hoja en pantalla no se pierde
+      return setMessage({ kind: 'error', text: 'No se pudo guardar: revisa tu conexión o reduce el tamaño de la hoja. Lo que escribiste sigue en pantalla.' });
+    } finally {
+      setSaving(false);
+    }
     if (!res.success) return setMessage({ kind: 'error', text: res.error });
 
     setHeaders(data.headers);
