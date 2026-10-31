@@ -3,7 +3,7 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
-import { FIRST_REPORT_YEAR } from '@/lib/reports/params';
+import { currentMexicoMonth, FIRST_REPORT_YEAR } from '@/lib/reports/params';
 import { validateSheet } from '@/lib/reconciliation/sheet-limits';
 
 export type ReconciliationSheetResult = {
@@ -12,12 +12,21 @@ export type ReconciliationSheetResult = {
   // milisegundos de la ultima version guardada; null si el mes todavia no tiene hoja
   updatedAt: number | null;
   updatedBy: string | null;
+  // la hoja guardada no pasa la validacion (se edito a mano en la base): no se muestra vacia
+  // ni se deja guardar encima, para no borrar sin querer lo que sigue en la base
+  damaged: boolean;
 };
 
 function isValidPeriod(year: unknown, month: unknown): year is number {
   return Number.isInteger(year) && Number.isInteger(month)
-    && (year as number) >= FIRST_REPORT_YEAR && (year as number) <= 2100
+    && (year as number) >= FIRST_REPORT_YEAR && (year as number) <= currentMexicoMonth().year
     && (month as number) >= 1 && (month as number) <= 12;
+}
+
+// solo el nombre y el codigo: el mensaje de Prisma puede traer los datos de la hoja
+function logError(context: string, error: unknown) {
+  const { name, code } = (error ?? {}) as { name?: string; code?: string };
+  console.error(`${context}:`, name ?? 'Error', code ?? '');
 }
 
 export async function getReconciliationSheet(year: number, month: number): Promise<ReconciliationSheetResult> {
@@ -27,15 +36,19 @@ export async function getReconciliationSheet(year: number, month: number): Promi
   const sheet = await prisma.reconciliationSheet.findUnique({
     where: { periodYear_periodMonth: { periodYear: year, periodMonth: month } },
   });
-  if (!sheet) return { headers: [], rows: [], updatedAt: null, updatedBy: null };
+  if (!sheet) return { headers: [], rows: [], updatedAt: null, updatedBy: null, damaged: false };
 
   // la columna es JSON: se revalida por si alguien la edito directo en la base
   const checked = validateSheet({ headers: sheet.headers, rows: sheet.rows });
+  if (!checked.ok) {
+    return { headers: [], rows: [], updatedAt: sheet.updatedAt.getTime(), updatedBy: sheet.updatedBy, damaged: true };
+  }
   return {
-    headers: checked.ok ? checked.value.headers : [],
-    rows: checked.ok ? checked.value.rows : [],
+    headers: checked.value.headers,
+    rows: checked.value.rows,
     updatedAt: sheet.updatedAt.getTime(),
     updatedBy: sheet.updatedBy,
+    damaged: false,
   };
 }
 
@@ -75,20 +88,19 @@ export async function saveReconciliationSheet(input: SaveInput): Promise<{ succe
 
     if (input.expectedUpdatedAt !== existing.updatedAt.getTime()) return { success: false, error: CONFLICT };
 
-    // la condicion sobre updatedAt hace la comparacion y la escritura en un solo paso
-    const result = await prisma.reconciliationSheet.updateMany({
+    // la condicion sobre updatedAt hace la comparacion y la escritura en un solo paso y devuelve
+    // exactamente la fila escrita; si alguien guardo antes, no encuentra la fila (P2025)
+    const saved = await prisma.reconciliationSheet.update({
       where: { id: existing.id, updatedAt: existing.updatedAt },
       data: { headers, rows, updatedBy: access.user.name },
     });
-    if (result.count === 0) return { success: false, error: CONFLICT };
-
-    const saved = await prisma.reconciliationSheet.findUniqueOrThrow({ where });
     revalidatePath('/dashboard/conciliacion');
     return { success: true, updatedAt: saved.updatedAt.getTime(), updatedBy: saved.updatedBy };
   } catch (error) {
     // dos personas creando la hoja del mes al mismo tiempo: gana la primera
-    if ((error as { code?: string })?.code === 'P2002') return { success: false, error: CONFLICT };
-    console.error('Error al guardar la hoja de conciliación:', error);
+    const code = (error as { code?: string })?.code;
+    if (code === 'P2002' || code === 'P2025') return { success: false, error: CONFLICT };
+    logError('Error al guardar la hoja de conciliación', error);
     return { success: false, error: 'No se pudo guardar la hoja.' };
   }
 }
