@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computePaymentTotals,
+  maxCustomDiscount,
+  validateCustomDiscount,
+  type TotalsCharge,
+} from './payment-totals';
+
+const month = (id: string, base: number, lateFee = 0): TotalsCharge => ({ id, baseAmount: base, concept: null, lateFee });
+const extra = (id: string, base: number): TotalsCharge => ({ id, baseAmount: base, concept: 'Material', lateFee: 0 });
+
+describe('computePaymentTotals', () => {
+  it('una mensualidad al corriente: total = precio', () => {
+    const t = computePaymentTotals({ charges: [month('a', 1800)], quarterlyPct: 0.1 });
+    expect(t).toMatchObject({ totalBaseAmount: 1800, totalLateFee: 0, quarterlyDiscount: 0, finalAmountPaid: 1800 });
+  });
+
+  it('suma la mora de cada cargo', () => {
+    const t = computePaymentTotals({ charges: [month('a', 1800, 180), month('b', 1800, 180)], quarterlyPct: 0.1 });
+    expect(t.totalLateFee).toBe(360);
+    expect(t.finalAmountPaid).toBe(3960);
+  });
+
+  it('tres mensualidades llevan descuento trimestral sobre la base, sin tocar la mora', () => {
+    const t = computePaymentTotals({
+      charges: [month('a', 1210), month('b', 1210), month('c', 1210, 121)],
+      quarterlyPct: 0.1,
+    });
+    expect(t.quarterlyDiscount).toBe(363);
+    expect(t.subtotal).toBe(3267);
+    expect(t.finalAmountPaid).toBe(3388);
+  });
+
+  it('dos mensualidades y un cargo extra no llegan al descuento trimestral', () => {
+    const t = computePaymentTotals({ charges: [month('a', 1000), month('b', 1000), extra('c', 500)], quarterlyPct: 0.1 });
+    expect(t.quarterlyDiscount).toBe(0);
+  });
+
+  it('los cargos con concepto no cuentan para el descuento trimestral', () => {
+    const t = computePaymentTotals({
+      charges: [month('a', 1000), month('b', 1000), month('c', 1000), extra('d', 500)],
+      quarterlyPct: 0.1,
+    });
+    expect(t.quarterlyDiscount).toBe(300);
+    expect(t.finalAmountPaid).toBe(3200);
+  });
+
+  it('la mora perdonada no se cobra y se registra aparte', () => {
+    const t = computePaymentTotals({ charges: [month('a', 1800, 180), month('b', 1800, 180)], waivedIds: ['a'], quarterlyPct: 0.1 });
+    expect(t.totalLateFee).toBe(180);
+    expect(t.lateFeeWaived).toBe(180);
+    expect(t.finalAmountPaid).toBe(3780);
+  });
+
+  it('redondea a centavos en cada paso', () => {
+    const t = computePaymentTotals({
+      charges: [month('a', 1337, 133.70000000000002), month('b', 1337), month('c', 1337)],
+      quarterlyPct: 0.1,
+    });
+    expect(t.totalLateFee).toBe(133.7);
+    expect(t.quarterlyDiscount).toBe(401.1);
+    expect(t.finalAmountPaid).toBe(3743.6);
+  });
+
+  it('el descuento extra se resta al final y el total nunca es negativo', () => {
+    expect(computePaymentTotals({ charges: [month('a', 1000)], quarterlyPct: 0.1, customDiscount: 250 }).finalAmountPaid).toBe(750);
+    expect(computePaymentTotals({ charges: [month('a', 1000)], quarterlyPct: 0.1, customDiscount: 5000 }).finalAmountPaid).toBe(0);
+  });
+});
+
+describe('descuento extra', () => {
+  const totals = computePaymentTotals({ charges: [month('a', 1000, 100)], quarterlyPct: 0.1 }); // subtotal 1000, mora 100
+
+  it('recepcion puede hasta el 50% de lo que se cobra sin la mora', () => {
+    expect(maxCustomDiscount(false, totals)).toBe(500);
+  });
+
+  it('un administrador puede hasta el total con mora', () => {
+    expect(maxCustomDiscount(true, totals)).toBe(1100);
+  });
+
+  it('sin descuento no se pide motivo', () => {
+    expect(validateCustomDiscount({ customDiscount: 0, reason: undefined, isAdmin: false, totals })).toBeNull();
+  });
+
+  it('con descuento se exige un motivo de 3 a 200 caracteres', () => {
+    for (const reason of [undefined, '', '  ', 'ab', 'x'.repeat(201)]) {
+      expect(validateCustomDiscount({ customDiscount: 100, reason, isAdmin: true, totals })).toMatch(/motivo/);
+    }
+    expect(validateCustomDiscount({ customDiscount: 100, reason: 'Beca autorizada', isAdmin: false, totals })).toBeNull();
+  });
+
+  it('recepcion no pasa del 50%; un administrador si', () => {
+    expect(validateCustomDiscount({ customDiscount: 500, reason: 'Convenio', isAdmin: false, totals })).toBeNull();
+    expect(validateCustomDiscount({ customDiscount: 500.01, reason: 'Convenio', isAdmin: false, totals })).toMatch(/administrador/);
+    expect(validateCustomDiscount({ customDiscount: 900, reason: 'Convenio', isAdmin: true, totals })).toBeNull();
+  });
+
+  it('nadie descuenta mas que el total a cobrar', () => {
+    expect(validateCustomDiscount({ customDiscount: 1100.01, reason: 'Convenio', isAdmin: true, totals })).toMatch(/total a cobrar/);
+  });
+
+  it('rechaza negativos y valores que no son numero', () => {
+    for (const bad of [-1, NaN, Infinity]) {
+      expect(validateCustomDiscount({ customDiscount: bad, reason: 'Convenio', isAdmin: true, totals })).toBe('El descuento es inválido.');
+    }
+  });
+});
