@@ -25,7 +25,8 @@ export async function generateMonthlyCharges() {
   for (const patient of activePatients) {
     // un servicio por paciente en este MVP; los de pago unico se cobran por paquete, no por mes
     const service = patient.services[0];
-    if (!service || service.service.isOneTime) continue;
+    // una beca completa ($0) no genera mensualidad en cero
+    if (!service || service.service.isOneTime || service.agreedPrice <= 0) continue;
 
     const existingCharge = await prisma.charge.findFirst({
       where: {

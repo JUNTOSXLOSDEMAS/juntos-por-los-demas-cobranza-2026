@@ -30,7 +30,11 @@ export async function getServicePrices() {
 }
 
 // el servicio, la modalidad y el precio salen del catalogo; del navegador solo se toma la tarifa elegida
-async function resolveServicePrice(data: PatientInput) {
+// Un precio especial menor a $1 (becas al 100%) solo lo pone un administrador; recepcion puede
+// conservar el que el paciente ya tiene (por ejemplo, al corregir su nombre).
+const MIN_STAFF_PRICE = 1;
+
+async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean; currentPrice?: number }) {
   const price = await prisma.servicePrice.findFirst({
     where: { id: data.servicePriceId, isActive: true },
     include: { service: true }
@@ -51,6 +55,9 @@ async function resolveServicePrice(data: PatientInput) {
     if (!isValidPrice(custom)) {
       return { ok: false as const, error: 'El precio especial no es válido.' };
     }
+    if (custom < MIN_STAFF_PRICE && !opts.isAdmin && custom !== opts.currentPrice) {
+      return { ok: false as const, error: `Un precio especial menor a $${MIN_STAFF_PRICE} (beca completa) lo autoriza un administrador.` };
+    }
     agreedPrice = roundMoney(custom);
   }
 
@@ -65,7 +72,7 @@ export async function createPatient(data: PatientInput) {
   if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
 
   try {
-    const resolved = await resolveServicePrice(data);
+    const resolved = await resolveServicePrice(data, { isAdmin: access.user.role === 'ADMIN' });
     if (!resolved.ok) return { success: false, error: resolved.error };
     const { price, isOneTime, quantity, agreedPrice } = resolved;
 
@@ -111,7 +118,8 @@ export async function createPatient(data: PatientInput) {
         status: 'PENDING'
       });
     }
-    if (!isOneTime) {
+    // una beca completa ($0) no genera mensualidades en cero que luego salgan como atraso
+    if (!isOneTime && agreedPrice > 0) {
       // mensualidad del mes en curso con el mismo precio que se mostro en el alta
       charges.push({
         periodMonth,
@@ -188,15 +196,15 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   if (!fullName) return { success: false, error: 'Escribe el nombre del paciente.' };
 
   try {
-    const resolved = await resolveServicePrice(data);
-    if (!resolved.ok) return { success: false, error: resolved.error };
-    const { price, quantity, agreedPrice } = resolved;
-
     const current = await prisma.patient.findUnique({
       where: { id: patientId },
-      select: { status: true, deactivatedAt: true }
+      select: { status: true, deactivatedAt: true, services: { select: { agreedPrice: true }, take: 1 } }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
+
+    const resolved = await resolveServicePrice(data, { isAdmin: access.user.role === 'ADMIN', currentPrice: current.services[0]?.agreedPrice });
+    if (!resolved.ok) return { success: false, error: resolved.error };
+    const { price, quantity, agreedPrice } = resolved;
 
     const nextStatus = data.status ?? current.status;
     const reason = validateReason(nextStatus, data.suspensionReason);
@@ -349,7 +357,7 @@ export async function getPatientsWithPaymentStatus() {
       return { ...c, calculatedLateFee: currentLateFee };
     });
 
-    const baseAmount = p.services[0]?.agreedPrice || 0;
+    const baseAmount = p.services[0]?.agreedPrice ?? 0;
     const serviceName = p.services[0]?.service?.name || 'N/A';
     const frequency = p.services[0]?.frequency || 0;
     const scheduleType = p.services[0]?.scheduleType || 'N/A';
