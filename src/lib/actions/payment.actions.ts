@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
+import { computePaymentTotals, validateCustomDiscount } from '@/lib/billing/payment-totals';
 import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
 import { isValidBillingPeriod } from '@/lib/billing/billing-period';
 import { currentMexicoMonth } from '@/lib/reports/params';
@@ -74,11 +75,6 @@ export async function registerPayment(data: RegisterPaymentInput) {
       return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
     }
 
-    const customDiscount = Number(data.customDiscount ?? 0);
-    if (!Number.isFinite(customDiscount) || customDiscount < 0) {
-      return { success: false, error: 'El descuento es inválido.' };
-    }
-
     // los montos se recalculan aqui; no se confia en lo que manda el navegador
     const [patient, servicePrices, settings, charges] = await Promise.all([
       prisma.patient.findUnique({
@@ -100,31 +96,30 @@ export async function registerPayment(data: RegisterPaymentInput) {
     }
 
     const now = new Date();
-    const lateFeePercentage = settings?.lateFeePercentage || 0.10;
+    const lateFeePercentage = settings?.lateFeePercentage ?? 0.10;
     const isExempt = isPatientLateFeeExempt(patient.services, servicePrices, settings?.exemptDiscountedFromLateFees !== false);
 
-    const lines = charges.map(charge => {
-      const fee = computeLateFee(charge, now, lateFeePercentage, isExempt);
-      const waived = waivedIds.includes(charge.id) ? fee : 0;
-      return { charge, lateFee: fee - waived, waived };
+    const fees = charges.map(charge => ({ charge, fee: computeLateFee(charge, now, lateFeePercentage, isExempt) }));
+    const totalsInput = {
+      charges: fees.map(({ charge, fee }) => ({ id: charge.id, baseAmount: charge.baseAmount, concept: charge.concept, lateFee: fee })),
+      waivedIds,
+      quarterlyPct: settings?.quarterlyDiscount ?? 0.10,
+    };
+
+    // el descuento extra lleva motivo y tope: recepcion hasta el 50% sin la mora, un administrador sin tope
+    const customDiscount = Number(data.customDiscount ?? 0);
+    const discountError = validateCustomDiscount({
+      customDiscount,
+      reason: data.customDiscountReason,
+      isAdmin: currentUser.role === 'ADMIN',
+      totals: computePaymentTotals(totalsInput),
     });
+    if (discountError) return { success: false, error: discountError };
 
-    const totalBaseAmount = lines.reduce((acc, l) => acc + l.charge.baseAmount, 0);
-    const totalLateFee = lines.reduce((acc, l) => acc + l.lateFee, 0);
-    const lateFeeWaived = lines.reduce((acc, l) => acc + l.waived, 0);
-
-    // descuento trimestral: 3 o mas mensualidades (sin concepto) en el mismo pago
-    const regularCharges = charges.filter(c => c.concept === null);
-    const quarterlyPct = settings?.quarterlyDiscount ?? 0.10;
-    const quarterlyDiscount = regularCharges.length >= 3
-      ? regularCharges.reduce((acc, c) => acc + c.baseAmount, 0) * quarterlyPct
-      : 0;
-
-    if (customDiscount > totalBaseAmount + totalLateFee - quarterlyDiscount + 0.01) {
-      return { success: false, error: 'El descuento no puede ser mayor al total a cobrar.' };
-    }
-
-    const finalAmountPaid = Math.max(totalBaseAmount + totalLateFee - quarterlyDiscount - customDiscount, 0);
+    const totals = computePaymentTotals({ ...totalsInput, customDiscount });
+    const { totalBaseAmount, totalLateFee, lateFeeWaived, quarterlyDiscount, finalAmountPaid } = totals;
+    // mora que queda en cada cargo (la perdonada se guarda en cero)
+    const lines = fees.map(({ charge, fee }) => ({ charge, lateFee: waivedIds.includes(charge.id) ? 0 : fee }));
 
     // si lo que vio quien cobra no coincide (ej. un cargo vencio mientras tanto), no se cobra;
     // un NaN haria pasar la comparacion, por eso se exige numero finito en ambos lados
@@ -164,8 +159,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
           totalBaseAmount,
           totalLateFee,
           quarterlyDiscount,
-          customDiscount,
-          customDiscountReason: data.customDiscountReason,
+          customDiscount: totals.customDiscount,
+          customDiscountReason: totals.customDiscount > 0 ? (data.customDiscountReason ?? '').trim() : null,
           lateFeeWaived,
           finalAmountPaid,
           paymentMethod: data.paymentMethod,

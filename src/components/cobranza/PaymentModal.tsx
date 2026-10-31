@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,8 @@ import { registerPayment } from '@/lib/actions/payment.actions';
 import { cancelCharge } from '@/lib/actions/patient.actions';
 import { PaymentMethod, Charge } from '@prisma/client';
 import { Trash2, BadgePercent } from 'lucide-react';
+import { computePaymentTotals, maxCustomDiscount, validateCustomDiscount } from '@/lib/billing/payment-totals';
+import { formatMXN } from '@/lib/utils/format';
 
 type PendingCharge = Charge & { calculatedLateFee: number };
 
@@ -21,7 +24,7 @@ type Props = {
   patientName: string;
   pendingCharges: PendingCharge[];
   recordedBy: string;
-  canWaiveLateFee?: boolean; // solo admin puede perdonar la mora
+  canWaiveLateFee?: boolean; // solo un administrador perdona la mora y descuenta sin tope
   quarterlyDiscountPct?: number;
   lateFeePct?: number; // recargo por mora de Configuracion (0.10 = 10%)
   graceDays?: number; // dias habiles de gracia de Configuracion
@@ -41,6 +44,7 @@ export function PaymentModal({
   graceDays = 5,
   initialSelectedIds = []
 }: Props) {
+  const router = useRouter();
   const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>(initialSelectedIds);
   const [customConcepts, setCustomConcepts] = useState<Record<string, string>>({});
   const [customDiscount, setCustomDiscount] = useState<number | ''>('');
@@ -67,21 +71,25 @@ export function PaymentModal({
     setCustomConcepts(prev => ({ ...prev, [id]: value }));
   };
 
-  // Cálculos dinámicos
+  // Cálculos dinámicos: los mismos que hace el servidor al cobrar
   const selectedCharges = pendingCharges.filter(c => selectedChargeIds.includes(c.id));
-  const totalBaseAmount = selectedCharges.reduce((acc, c) => acc + c.baseAmount, 0);
   const isWaived = (c: PendingCharge) => canWaiveLateFee && waivedChargeIds.includes(c.id);
-  const totalLateFee = selectedCharges.reduce((acc, c) => acc + (isWaived(c) ? 0 : c.calculatedLateFee), 0);
-  const totalWaived = selectedCharges.reduce((acc, c) => acc + (isWaived(c) ? c.calculatedLateFee : 0), 0);
-  
-  // Descuento trimestral automático: Solo cuenta los cargos regulares (sin concepto)
-  const regularCharges = selectedCharges.filter(c => !c.concept);
-  const isQuarterly = regularCharges.length >= 3;
-  const regularBaseAmount = regularCharges.reduce((acc, c) => acc + c.baseAmount, 0);
-  const quarterlyDiscountAmount = isQuarterly ? regularBaseAmount * quarterlyDiscountPct : 0;
-  
+  const totalsInput = {
+    charges: selectedCharges.map(c => ({ id: c.id, baseAmount: c.baseAmount, concept: c.concept, lateFee: c.calculatedLateFee })),
+    waivedIds: selectedCharges.filter(isWaived).map(c => c.id),
+    quarterlyPct: quarterlyDiscountPct,
+  };
   const discountValue = Number(customDiscount) || 0;
-  const finalAmount = totalBaseAmount + totalLateFee - quarterlyDiscountAmount - discountValue;
+  const totals = computePaymentTotals({ ...totalsInput, customDiscount: discountValue });
+  const { totalBaseAmount, totalLateFee, lateFeeWaived: totalWaived, quarterlyDiscount: quarterlyDiscountAmount, finalAmountPaid: finalAmount } = totals;
+  const isQuarterly = quarterlyDiscountAmount > 0;
+  const discountCap = maxCustomDiscount(canWaiveLateFee, totals);
+  const discountError = validateCustomDiscount({
+    customDiscount: discountValue,
+    reason: customDiscountReason,
+    isAdmin: canWaiveLateFee,
+    totals,
+  });
 
   // Warning de recargo
   const hasLateFeeWarning = totalLateFee > 0;
@@ -90,6 +98,11 @@ export function PaymentModal({
     e.preventDefault();
     if (selectedChargeIds.length === 0) {
       alert('Selecciona al menos un cargo a pagar');
+      return;
+    }
+
+    if (discountError) {
+      alert(discountError);
       return;
     }
 
@@ -108,7 +121,7 @@ export function PaymentModal({
       quarterlyDiscount: quarterlyDiscountAmount,
       customDiscount: discountValue,
       customDiscountReason,
-      finalAmountPaid: Math.max(finalAmount, 0),
+      finalAmountPaid: finalAmount,
       paymentMethod,
       recordedBy,
       customConcepts: customConceptsArray,
@@ -123,6 +136,8 @@ export function PaymentModal({
       setCustomDiscount('');
       setWaivedChargeIds([]);
     } else {
+      // si el total cambio (ej. un cargo vencio mientras estaba abierto), se recargan los montos de la pagina
+      router.refresh();
       alert(res.error || 'Ocurrió un error');
     }
   };
@@ -259,6 +274,9 @@ export function PaymentModal({
               onChange={(e) => setCustomDiscount(e.target.value === '' ? '' : Number(e.target.value))}
               placeholder="Descuento de dirección"
             />
+            <p className={`col-start-2 col-span-3 -mt-2 text-xs ${discountValue > discountCap ? 'text-red-600 font-medium' : 'text-slate-500'}`}>
+              {canWaiveLateFee ? 'Hasta el total a cobrar.' : `Máximo ${formatMXN(discountCap)} (50% sin la mora); más de eso lo autoriza un administrador.`}
+            </p>
           </div>
 
           {discountValue > 0 && (
@@ -269,6 +287,8 @@ export function PaymentModal({
                 placeholder="Razón del descuento" 
                 className="col-span-3" 
                 required 
+                minLength={3}
+                maxLength={200}
                 value={customDiscountReason}
                 onChange={(e) => setCustomDiscountReason(e.target.value)}
               />
@@ -302,35 +322,35 @@ export function PaymentModal({
           <div className="mt-4 p-4 bg-slate-50 dark:bg-slate-900 rounded-md space-y-2 text-sm">
             <div className="flex justify-between">
               <span>Cargos Seleccionados ({selectedCharges.length}):</span>
-              <span>${totalBaseAmount.toFixed(2)}</span>
+              <span>{formatMXN(totalBaseAmount)}</span>
             </div>
             {totalLateFee > 0 && (
               <div className="flex justify-between text-orange-600">
                 <span>Recargos por mora acumulados:</span>
-                <span>+${totalLateFee.toFixed(2)}</span>
+                <span>+{formatMXN(totalLateFee)}</span>
               </div>
             )}
             {totalWaived > 0 && (
               <div className="flex justify-between text-slate-500">
                 <span>Mora perdonada:</span>
-                <span>-${totalWaived.toFixed(2)}</span>
+                <span>-{formatMXN(totalWaived)}</span>
               </div>
             )}
             {isQuarterly && (
               <div className="flex justify-between text-green-600">
                 <span>Descuento Trimestral (-{Math.round(quarterlyDiscountPct * 100)}%):</span>
-                <span>-${quarterlyDiscountAmount.toFixed(2)}</span>
+                <span>-{formatMXN(quarterlyDiscountAmount)}</span>
               </div>
             )}
             {discountValue > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>Descuento Especial:</span>
-                <span>-${discountValue.toFixed(2)}</span>
+                <span>-{formatMXN(totals.customDiscount)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-lg pt-2 border-t">
               <span>Total a Cobrar:</span>
-              <span>${Math.max(finalAmount, 0).toFixed(2)}</span>
+              <span>{formatMXN(finalAmount)}</span>
             </div>
           </div>
 
