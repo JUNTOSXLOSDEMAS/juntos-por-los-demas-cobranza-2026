@@ -10,8 +10,8 @@ import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { UserPlus, Edit, UserX, UserCheck } from 'lucide-react';
-import { createUser, updateUser } from '@/lib/actions/user.actions';
+import { UserPlus, Edit, UserX, UserCheck, Lock, Unlock } from 'lucide-react';
+import { createUser, unlockUser, updateUser } from '@/lib/actions/user.actions';
 import { roleLabel } from '@/lib/roles';
 
 const ROLE_BADGE: Record<string, string> = {
@@ -26,6 +26,8 @@ type User = {
   username: string;
   role: string;
   isActive: boolean;
+  locked: boolean; // la cuenta esta bloqueada por intentos fallidos
+  lockedUntil: Date | null;
 };
 
 const sorters = {
@@ -61,6 +63,12 @@ export function UsersTab({ users }: { users: User[] }) {
       const res = await updateUser(user.id, { isActive: !user.isActive });
       if (!res.success) alert(res.error);
     }
+  };
+
+  const handleUnlock = async (user: User) => {
+    if (!confirm(`¿Desbloquear la cuenta de ${user.name}?`)) return;
+    const res = await unlockUser(user.id);
+    if (!res.success) alert(res.error);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -129,8 +137,18 @@ export function UsersTab({ users }: { users: User[] }) {
                   ) : (
                     <span className="text-red-600 flex items-center text-xs font-medium"><UserX className="w-3 h-3 mr-1"/> Inactivo</span>
                   )}
+                  {u.locked && u.lockedUntil && (
+                    <span className="mt-1 flex items-center text-xs font-medium text-amber-700">
+                      <Lock className="w-3 h-3 mr-1"/> Bloqueado hasta {new Date(u.lockedUntil).toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
+                  {u.locked && (
+                    <Button variant="ghost" size="icon" onClick={() => handleUnlock(u)} title="Desbloquear cuenta">
+                      <Unlock className="w-4 h-4 text-amber-600" />
+                    </Button>
+                  )}
                   <Button variant="ghost" size="icon" onClick={() => openEditUser(u)} title="Editar">
                     <Edit className="w-4 h-4 text-slate-500" />
                   </Button>
