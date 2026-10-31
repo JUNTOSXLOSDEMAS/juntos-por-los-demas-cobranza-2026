@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { ExportCsvButton } from './ExportCsvButton';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
+import { monthLabel } from '@/lib/utils/format';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,11 +27,12 @@ const COLUMNS: DataColumn[] = [
   { key: 'status', label: 'Estado' },
 ];
 
-export default async function AuditoriaPage({ searchParams }: { searchParams: { m?: string; y?: string } }) {
+export default async function AuditoriaPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
-  const now = new Date();
-  const month = searchParams.m ? parseInt(searchParams.m) : now.getMonth() + 1;
-  const year = searchParams.y ? parseInt(searchParams.y) : now.getFullYear();
+  const params = await searchParams;
+  const current = currentMexicoMonth();
+  const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+  const month = parseIntParam(params.m, 1, 12) ?? current.month;
 
   const reportData = await getAuditReportData(month, year);
 
@@ -69,10 +73,11 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: { 
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Auditoría (Particulares)</h1>
           <p className="text-slate-500 mt-1">
-            Bitácora operativa de cobranza para {month}/{year}.
+            Bitácora operativa de cobranza de {monthLabel(year, month)}.
           </p>
         </div>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
           <ExportCsvButton data={reportData} filename={`Auditoria_Cobranza_${year}_${month}.csv`} />
           <Link href="/dashboard/reportes">
             <Button variant="outline">Volver a Reportes</Button>
