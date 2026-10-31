@@ -25,13 +25,14 @@ type Props = {
   isAdmin: boolean;
   recordedBy: string;
   sessionBalances: Record<string, SessionBalance>;
+  defaultInscriptionFee: number;
 };
 
 const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
 
 type PatientItem = Props['patients'][number];
 
-export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances }: Props) {
+export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
   const [reasonOption, setReasonOption] = useState('');
@@ -94,6 +95,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
               </DialogHeader>
               <PatientForm
                 groupedServices={groupedServices}
+                defaultInscriptionFee={defaultInscriptionFee}
                 onSuccess={() => setIsOpen(false)}
               />
             </DialogContent>

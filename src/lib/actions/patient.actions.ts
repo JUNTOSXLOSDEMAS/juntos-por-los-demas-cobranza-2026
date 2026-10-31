@@ -68,7 +68,8 @@ export async function createPatient(data: PatientInput) {
     const { price, isOneTime, quantity, agreedPrice } = resolved;
 
     const settings = await prisma.systemSettings.findFirst();
-    const inscriptionFee = settings?.inscriptionFee || 1700;
+    // la inscripcion propia del servicio (ej. natacion) manda sobre la cuota general
+    const inscriptionFee = price.service.inscriptionFee ?? settings?.inscriptionFee ?? 1700;
 
     let newFolio = data.folio || undefined;
     if (!newFolio) {
@@ -97,7 +98,8 @@ export async function createPatient(data: PatientInput) {
     );
 
     const charges: Prisma.ChargeCreateWithoutPatientInput[] = [];
-    if (data.chargeInscription) {
+    // una inscripcion en cero (servicio sin inscripcion) no genera cargo
+    if (data.chargeInscription && inscriptionFee > 0) {
       charges.push({
         periodMonth,
         periodYear,

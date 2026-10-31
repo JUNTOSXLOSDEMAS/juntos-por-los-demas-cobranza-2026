@@ -41,7 +41,7 @@ yarn-error.log*
 next-env.d.ts
 
 # archivos locales que no van al repo
-Cronograma.xlsx
+*.xlsx
 REVERTIR-DATOS-MOCK.md
 
 

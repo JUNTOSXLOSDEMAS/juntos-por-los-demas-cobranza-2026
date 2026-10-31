@@ -25,6 +25,7 @@ model Service {
   name        String         @unique // por ejemplo la equinoterapia
   exemptFromLateFee Boolean    @default(false) // servicios que nunca cobran mora, ej. domicilio
   isOneTime   Boolean        @default(false) // pago unico por paquete; el cron no genera mensualidad
+  inscriptionFee Float?      // inscripcion propia del servicio; null usa la cuota general de SystemSettings
   prices      ServicePrice[]
   patients    PatientService[]
 }

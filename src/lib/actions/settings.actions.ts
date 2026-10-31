@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
+import { isValidPrice } from '@/lib/billing/packages';
 
 export async function getSystemSettings() {
   await assertAuthorized();
@@ -44,6 +45,10 @@ export async function updateSystemSettings(data: {
 }) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
+  // 0 significa "sin inscripcion"; un monto invalido no debe llegar a la base
+  if (data.inscriptionFee !== undefined && !isValidPrice(data.inscriptionFee)) {
+    return { success: false, error: 'La cuota de inscripción no es válida.' };
+  }
   try {
     await prisma.systemSettings.update({
       where: { id: 1 },
