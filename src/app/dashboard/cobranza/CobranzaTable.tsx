@@ -63,8 +63,8 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
             <SortableHead label="Modalidad" sortKey="modality" sort={sort} onSort={toggleSort} />
             <SortableHead label="Mes en que se factura" sortKey="billing" sort={sort} onSort={toggleSort} />
             <SortableHead label="Estado de Pago" sortKey="status" sort={sort} onSort={toggleSort} />
-            {/* la columna de acciones se queda fija a la derecha mientras la tabla no quepa completa (celular y laptops): el boton Cobrar no se pierde al deslizar */}
-            <TableHead className="text-right sticky right-0 z-10 bg-slate-50 2xl:static 2xl:bg-transparent">Acciones</TableHead>
+            {/* la columna de acciones se queda fija a la derecha: el contenido mide como maximo 1280 px, asi que aun en pantallas grandes la tabla puede no caber y el boton Cobrar no se pierde al deslizar */}
+            <TableHead className="text-right sticky right-0 z-10 bg-slate-50">Acciones</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -80,7 +80,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
               <TableCell>
                 <PaymentStatusBadge {...statusProps(patient)} />
               </TableCell>
-              <TableCell className="text-right flex items-center justify-end sticky right-0 z-10 bg-white shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)] 2xl:static 2xl:bg-transparent 2xl:shadow-none">
+              <TableCell className="text-right flex items-center justify-end sticky right-0 z-10 bg-white shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)]">
                 <CobrarButton
                   patient={patient}
                   disabled={patient.status === 'SUSPENDED'}
