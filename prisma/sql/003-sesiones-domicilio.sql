@@ -60,6 +60,8 @@ COMMIT;
 
 
 -- ===== BLOQUE 2: quitar fisioterapia por bloques y ligar compras anteriores (despues de desplegar) =====
+-- Desde el SQL 006 la fisioterapia por paquetes (ids sp-fisio-*) vuelve a existir: los tres pasos
+-- que tocan el servicio FISIOTERAPIA se saltan si ya tiene esos paquetes, para no borrarlos.
 BEGIN;
 
 -- compras de domicilio hechas antes de esta version (cargos con concepto "... - N sesion(es)") no tienen
@@ -81,16 +83,19 @@ WHERE "serviceId" IN (
   SELECT s.id FROM "Service" s
   WHERE s."name" = 'FISIOTERAPIA'
     AND NOT EXISTS (SELECT 1 FROM "PatientService" ps WHERE ps."serviceId" = s.id)
+    AND NOT EXISTS (SELECT 1 FROM "ServicePrice" sp WHERE sp."serviceId" = s.id AND sp."id" LIKE 'sp-fisio-%')
 );
 
 DELETE FROM "Service" s
 WHERE s."name" = 'FISIOTERAPIA'
-  AND NOT EXISTS (SELECT 1 FROM "PatientService" ps WHERE ps."serviceId" = s.id);
+  AND NOT EXISTS (SELECT 1 FROM "PatientService" ps WHERE ps."serviceId" = s.id)
+  AND NOT EXISTS (SELECT 1 FROM "ServicePrice" sp WHERE sp."serviceId" = s.id AND sp."id" LIKE 'sp-fisio-%');
 
 -- con pacientes: se conserva el servicio para el historial y solo se apagan sus precios
 UPDATE "ServicePrice"
 SET "isActive" = false
-WHERE "serviceId" IN (SELECT id FROM "Service" WHERE "name" = 'FISIOTERAPIA');
+WHERE "serviceId" IN (SELECT id FROM "Service" WHERE "name" = 'FISIOTERAPIA')
+  AND "id" NOT LIKE 'sp-fisio-%';
 
 COMMIT;
 
