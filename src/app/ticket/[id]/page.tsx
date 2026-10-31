@@ -47,23 +47,29 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col items-center py-10 print:bg-white print:py-0">
-      
+    <div className="min-h-screen bg-slate-100 flex flex-col items-center py-10 px-4 print:bg-white print:py-0 print:px-0 print:min-h-0 print:block">
+      {/* hoja carta con margen chico; el recibo ocupa la mitad de arriba */}
+      <style>{`@page { size: letter portrait; margin: 0.35in; }`}</style>
+
       {/* Botón de impresión (oculto al imprimir) */}
       <div className="mb-6 print:hidden">
         <PrintButton />
       </div>
 
-      {/* Contenedor del Ticket */}
-      <div className="bg-white w-full max-w-sm p-8 rounded-xl shadow-xl border border-slate-200 print:shadow-none print:border-none print:p-0 text-slate-800 print:text-black">
-        
-        <div className="text-center mb-6">
+      {/* Contenedor del Ticket: media hoja carta; si hay muchos conceptos crece hacia abajo en vez de recortarse */}
+      <div className="bg-white w-full max-w-[7.8in] p-8 rounded-xl shadow-xl border border-slate-200 print:w-full print:max-w-[7.8in] print:shadow-none print:rounded-none print:border-0 print:border-b print:border-dashed print:border-slate-400 print:px-0 print:pt-0 print:pb-4 print:break-inside-avoid text-slate-800 print:text-black">
+
+        <div className="flex items-center justify-center gap-4 mb-5 print:mb-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-jpld.png" alt="Juntos por los Demás" className="h-16 mx-auto mb-2 object-contain grayscale print:grayscale-0" />
-          <h1 className="font-bold text-xl uppercase tracking-widest">Fundación JPLD</h1>
-          <p className="text-sm text-slate-500">Comprobante de Pago</p>
+          <img src="/logo-jpld.png" alt="Juntos por los Demás" className="h-14 print:h-12 object-contain grayscale print:grayscale-0" />
+          <div className="text-left">
+            <h1 className="font-bold text-xl uppercase tracking-widest">Fundación JPLD</h1>
+            <p className="text-sm text-slate-500">Comprobante de Pago</p>
+          </div>
         </div>
 
+        <div className="grid gap-x-8 gap-y-4 md:grid-cols-2 print:grid-cols-2">
+        <div>
         <div className="space-y-2 text-sm border-b pb-4 mb-4 border-slate-200 border-dashed">
           <div className="flex justify-between">
             <span className="font-medium">Folio Transacción:</span>
@@ -92,7 +98,9 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             <p className="text-xs text-slate-500">Expediente: {payment.patient.folio}</p>
           )}
         </div>
+        </div>
 
+        <div>
         <div className="border-b pb-4 mb-4 border-slate-200 border-dashed text-sm">
           <p className="font-bold mb-2">Conceptos Pagados:</p>
           {payment.isQuickPayment ? (
@@ -106,14 +114,14 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                 const isMonthly = !ca.charge.concept;
                 const periodStr = `Mes ${ca.charge.periodMonth}/${ca.charge.periodYear}`;
                 const therapies = payment.patient?.services.map(s => s.service?.name).filter(Boolean).join(' + ');
-                
+
                 let conceptName = '';
                 if (ca.ticketConcept) {
                   conceptName = ca.ticketConcept;
                 } else {
                   conceptName = isMonthly ? (therapies ? `${periodStr} - ${therapies}` : periodStr) : (ca.charge.concept || 'Cargo Extra');
                 }
-                
+
                 return (
                   <div key={ca.id} className="flex flex-col">
                     <div className="flex justify-between gap-4">
@@ -146,15 +154,15 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           )}
         </div>
 
-        <div className="flex justify-between items-center font-black text-2xl mb-8">
+        <div className="flex justify-between items-center font-black text-2xl">
           <span>TOTAL</span>
           <span>${payment.finalAmountPaid.toFixed(2)}</span>
         </div>
+        </div>
+        </div>
 
-        <div className="text-center text-xs text-slate-500">
-          <p>¡Gracias por tu aportación!</p>
-          <p>Juntos por los Demás A.C.</p>
-          <p className="mt-4">Este recibo no tiene validez fiscal.</p>
+        <div className="text-center text-xs text-slate-500 mt-5 print:mt-3">
+          <p>¡Gracias por tu aportación! · Juntos por los Demás A.C. · Este recibo no tiene validez fiscal.</p>
         </div>
       </div>
     </div>
