@@ -3,16 +3,16 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { requirePageUser } from '@/lib/auth-guards';
 import { getChurn, type ChurnRow } from '@/lib/reports/churn';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
 import { mexicoMonthRange, mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
-import { formatMXN, monthLabel, MONTH_NAMES } from '@/lib/utils/format';
+import { formatMXN, MONTH_NAMES } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 import { BarChartView } from '@/components/reports/charts/BarChartView';
 import { SERIES_COLORS } from '@/components/reports/charts/colors';
+import { BajasTable, type BajaRow } from './BajasTable';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +34,20 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
     const { month } = mexicoYearMonth(row.deactivatedAt);
     byMonth.set(month, [...(byMonth.get(month) ?? []), row]);
   }
-  const monthsDesc = [...byMonth.keys()].sort((a, b) => b - a);
+
+  const tableRows: BajaRow[] = churn.map(r => ({
+    id: r.id,
+    folio: r.folio,
+    fullName: r.fullName,
+    serviceName: r.serviceName,
+    isOneTime: r.isOneTime,
+    reason: r.reason,
+    deactivatedAt: r.deactivatedAt.getTime(),
+    dateLabel: format(toMexicoTime(r.deactivatedAt), "d 'de' MMMM, yyyy", { locale: es }),
+    month: mexicoYearMonth(r.deactivatedAt).month,
+    monthlyLoss: r.monthlyLoss,
+    debt: r.debt,
+  }));
 
   const monthlyChart = Array.from({ length: lastMonth }, (_, i) => ({
     mes: MONTH_NAMES[i].slice(0, 3),
@@ -103,55 +116,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-225">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Folio</TableHead>
-              <TableHead>Nombre del Paciente</TableHead>
-              <TableHead>Servicio</TableHead>
-              <TableHead>Fecha de Baja</TableHead>
-              <TableHead>Motivo</TableHead>
-              <TableHead className="text-right">Monto mensual</TableHead>
-              <TableHead className="text-right">Deuda (sin mora)</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {churn.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center py-6 text-slate-500">
-                  No hay bajas registradas en {year}.
-                </TableCell>
-              </TableRow>
-            ) : monthsDesc.flatMap(month => {
-              const rows = byMonth.get(month) ?? [];
-              const monthLoss = rows.reduce((acc, r) => acc + r.monthlyLoss, 0);
-              return [
-                <TableRow key={`m-${month}`} className="bg-slate-50 hover:bg-slate-50">
-                  <TableCell colSpan={5} className="font-semibold text-slate-700">
-                    {monthLabel(year, month)} · {rows.length} {rows.length === 1 ? 'baja' : 'bajas'}
-                  </TableCell>
-                  <TableCell className="text-right font-semibold text-slate-700 tabular-nums">{formatMXN(monthLoss)}</TableCell>
-                  <TableCell />
-                </TableRow>,
-                ...rows.map(r => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.folio || 'N/A'}</TableCell>
-                    <TableCell>{r.fullName}</TableCell>
-                    <TableCell className="text-slate-600">{r.serviceName}</TableCell>
-                    <TableCell className="text-slate-600">{format(toMexicoTime(r.deactivatedAt), "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
-                    <TableCell className="max-w-xs truncate text-slate-600" title={r.reason}>{r.reason}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {r.isOneTime ? <span className="text-slate-400">Pago único</span> : formatMXN(r.monthlyLoss)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums font-semibold text-red-600">{formatMXN(r.debt)}</TableCell>
-                  </TableRow>
-                )),
-              ];
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      <BajasTable rows={tableRows} year={year} />
     </div>
   );
 }

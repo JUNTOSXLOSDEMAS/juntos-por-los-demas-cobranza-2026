@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
@@ -12,6 +12,14 @@ export const dynamic = 'force-dynamic';
 
 
 
+const COLUMNS: DataColumn[] = [
+  { key: 'receipt', label: 'Nota / Folio', className: 'font-medium text-slate-600' },
+  { key: 'date', label: 'Fecha', type: 'date' },
+  { key: 'name', label: 'Nombre', className: 'font-medium' },
+  { key: 'notes', label: 'Notas Adicionales', className: 'text-sm text-slate-600' },
+  { key: 'amount', label: 'Importe', type: 'money', align: 'right', className: 'font-bold text-slate-800' },
+];
+
 export default async function ValoracionesPage() {
   await requirePageUser();
   const valuations = await prisma.payment.findMany({
@@ -20,6 +28,22 @@ export default async function ValoracionesPage() {
   });
 
   const totalValuations = valuations.reduce((acc, p) => acc + p.finalAmountPaid, 0);
+
+  const rows: DataRow[] = valuations.map(val => ({
+    id: val.id,
+    values: {
+      receipt: val.receiptNumber,
+      date: val.paymentDate.getTime(),
+      name: val.quickPaymentName,
+      notes: val.quickPaymentNotes || '-',
+      amount: val.finalAmountPaid,
+    },
+    searchExtra: format(val.paymentDate, "d MMMM yyyy", { locale: es }),
+    display: {
+      date: format(val.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+      amount: `$${val.finalAmountPaid.toFixed(2)}`,
+    },
+  }));
 
   return (
     <div className="space-y-6">
@@ -45,38 +69,13 @@ export default async function ValoracionesPage() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nota / Folio</TableHead>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Notas Adicionales</TableHead>
-              <TableHead className="text-right">Importe</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {valuations.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-6 text-slate-500">
-                  No hay valoraciones registradas.
-                </TableCell>
-              </TableRow>
-            ) : (
-              valuations.map((val) => (
-                <TableRow key={val.id}>
-                  <TableCell className="font-medium text-slate-600">{val.receiptNumber}</TableCell>
-                  <TableCell>{format(val.paymentDate, "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
-                  <TableCell className="font-medium">{val.quickPaymentName}</TableCell>
-                  <TableCell className="text-sm text-slate-600">{val.quickPaymentNotes || '-'}</TableCell>
-                  <TableCell className="text-right font-bold text-slate-800">
-                    ${val.finalAmountPaid.toFixed(2)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={COLUMNS}
+          rows={rows}
+          searchPlaceholder="Buscar por nota, nombre o fecha"
+          emptyMessage="No hay valoraciones registradas."
+          initialSort={{ key: 'date', dir: 'desc' }}
+        />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
@@ -19,6 +19,14 @@ const methodEs: Record<string, string> = {
   DEPOSITO: 'Depósito',
   ESPECIE: 'Especie'
 };
+
+const COLUMNS: DataColumn[] = [
+  { key: 'date', label: 'Fecha', type: 'date' },
+  { key: 'concept', label: 'Concepto / Paciente' },
+  { key: 'method', label: 'Método' },
+  { key: 'recordedBy', label: 'Registrado Por', className: 'text-xs' },
+  { key: 'amount', label: 'Monto', type: 'money', align: 'right' },
+];
 
 export default async function ReportesPage() {
   await requirePageUser();
@@ -48,6 +56,51 @@ export default async function ReportesPage() {
     if (p.paymentMethod === 'ESPECIE') return acc;
     return acc + p.finalAmountPaid;
   }, 0);
+
+  // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
+  const rows: DataRow[] = allPayments.map(payment => {
+    const detail = payment as any;
+    const method = methodEs[payment.paymentMethod] || payment.paymentMethod;
+    let title: string;
+    let subtitle: string;
+    if (payment.type === 'SPONSOR') {
+      title = `Padrino: ${detail.sponsor?.name}`;
+      subtitle = `Donativo ${detail.periodCovered || ''}`;
+    } else if (detail.isQuickPayment) {
+      title = `Caja Rápida: ${detail.quickPaymentName}`;
+      subtitle = detail.quickPaymentNotes ? `Nota: ${detail.quickPaymentNotes}` : '';
+    } else {
+      title = `Paciente: ${detail.patient?.fullName}`;
+      subtitle = `Cubrió ${detail.chargeAllocations?.length} mes(es)`;
+    }
+    return {
+      id: payment.id,
+      values: {
+        date: payment.paymentDate.getTime(),
+        concept: title,
+        method,
+        recordedBy: detail.recordedBy || 'Sistema',
+        amount: payment.finalAmountPaid,
+      },
+      searchExtra: `${subtitle} ${format(payment.paymentDate, "d MMMM yyyy", { locale: es })}`,
+      display: {
+        date: format(payment.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+        concept: (
+          <div className="flex flex-col">
+            <span className="font-medium">{title}</span>
+            {subtitle && <span className="text-xs text-slate-500">{subtitle}</span>}
+          </div>
+        ),
+        method: (
+          <>
+            {method}
+            {payment.paymentMethod === 'ESPECIE' && <span className="block text-[10px] text-orange-500">(No suma al total)</span>}
+          </>
+        ),
+        amount: <span className="font-bold text-green-600">${payment.finalAmountPaid.toFixed(2)}</span>,
+      },
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -125,62 +178,14 @@ export default async function ReportesPage() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-[800px] whitespace-nowrap">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Concepto / Paciente</TableHead>
-              <TableHead>Método</TableHead>
-              <TableHead>Registrado Por</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {allPayments.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-6 text-slate-500">
-                  No hay pagos registrados aún.
-                </TableCell>
-              </TableRow>
-            ) : (
-              allPayments.map((payment) => (
-                <TableRow key={payment.id}>
-                  <TableCell>{format(payment.paymentDate, "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
-                  <TableCell>
-                    {payment.type === 'SPONSOR' ? (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Padrino: {(payment as any).sponsor?.name}</span>
-                        <span className="text-xs text-slate-500">Donativo {(payment as any).periodCovered || ''}</span>
-                      </div>
-                    ) : (payment as any).isQuickPayment ? (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Caja Rápida: {(payment as any).quickPaymentName}</span>
-                        {(payment as any).quickPaymentNotes && (
-                          <span className="text-xs text-slate-500">Nota: {(payment as any).quickPaymentNotes}</span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Paciente: {(payment as any).patient?.fullName}</span>
-                        <span className="text-xs text-slate-500">
-                          Cubrió {(payment as any).chargeAllocations?.length} mes(es)
-                        </span>
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {methodEs[payment.paymentMethod] || payment.paymentMethod}
-                    {payment.paymentMethod === 'ESPECIE' && <span className="block text-[10px] text-orange-500">(No suma al total)</span>}
-                  </TableCell>
-                  <TableCell className="text-xs">{(payment as any).recordedBy || 'Sistema'}</TableCell>
-                  <TableCell className="text-right font-bold text-green-600">
-                    ${payment.finalAmountPaid.toFixed(2)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={COLUMNS}
+          rows={rows}
+          className="min-w-[800px]"
+          searchPlaceholder="Buscar por paciente, método, monto o fecha"
+          emptyMessage="No hay pagos registrados aún."
+          initialSort={{ key: 'date', dir: 'desc' }}
+        />
       </div>
     </div>
   );

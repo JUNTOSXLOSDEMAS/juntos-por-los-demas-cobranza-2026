@@ -1,0 +1,112 @@
+"use client";
+
+import { Users } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
+import { SortableHead } from '@/components/table/SortableHead';
+import { TableSearch } from '@/components/table/TableSearch';
+import { useTableControls } from '@/components/table/useTableControls';
+import { formatModality } from '@/lib/billing/packages';
+import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
+import { CobrarButton } from './CobrarButton';
+import { ExtraChargeModal } from './ExtraChargeModal';
+import { EditPatientModal } from './EditPatientModal';
+
+type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
+
+type Props = {
+  patients: PatientRow[];
+  // misma forma que recibe EditPatientModal
+  groupedServices: React.ComponentProps<typeof EditPatientModal>['groupedServices'];
+  recordedBy: string;
+  canEdit: boolean;
+  isAdmin: boolean;
+  quarterlyDiscountPct: number;
+};
+
+const statusProps = (p: PatientRow) => ({
+  status: p.status,
+  hasPendingTransfer: p.hasPendingTransfer,
+  hasLateFee: p.hasLateFee,
+  isSuspended: p.status === 'SUSPENDED',
+  paymentColor: p.paymentColor,
+});
+
+const sorters = {
+  folio: (p: PatientRow) => p.folio,
+  fullName: (p: PatientRow) => p.fullName,
+  serviceName: (p: PatientRow) => p.serviceName,
+  modality: (p: PatientRow) => formatModality(p),
+  // ordena por urgencia: primero suspendidos y atrasados
+  status: (p: PatientRow) => paymentStatusUrgency(statusProps(p)),
+};
+
+const searchText = (p: PatientRow) =>
+  [p.folio, p.fullName, p.serviceName, formatModality(p), paymentStatusLabel(statusProps(p))].join(' ');
+
+export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct }: Props) {
+  const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
+
+  return (
+    <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
+      <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio o estado" />
+      <Table className="min-w-[900px] whitespace-nowrap">
+        <TableHeader className="bg-slate-50/50">
+          <TableRow className="hover:bg-transparent">
+            <SortableHead label="Folio" sortKey="folio" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Nombre del Paciente" sortKey="fullName" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Servicio" sortKey="serviceName" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Modalidad" sortKey="modality" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Estado de Pago" sortKey="status" sort={sort} onSort={toggleSort} />
+            <TableHead className="text-right">Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visible.map((patient) => (
+            <TableRow key={patient.id} className="hover:bg-slate-50/80 transition-colors duration-200">
+              <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
+              <TableCell className="font-medium">{patient.fullName}</TableCell>
+              <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
+              <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
+              <TableCell>
+                <PaymentStatusBadge {...statusProps(patient)} />
+              </TableCell>
+              <TableCell className="text-right flex items-center justify-end">
+                <CobrarButton
+                  patient={patient}
+                  disabled={patient.status === 'SUSPENDED'}
+                  recordedBy={recordedBy}
+                  canCharge={canEdit}
+                  canWaiveLateFee={isAdmin}
+                  canVoidPayments={isAdmin}
+                  quarterlyDiscountPct={quarterlyDiscountPct}
+                />
+                {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
+                {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
+              </TableCell>
+            </TableRow>
+          ))}
+          {visible.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={6} className="text-center py-20">
+                <div className="flex flex-col items-center justify-center space-y-3">
+                  <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-2">
+                    <Users className="w-8 h-8 text-slate-300" />
+                  </div>
+                  {total === 0 ? (
+                    <>
+                      <p className="text-lg font-semibold text-slate-700">No hay pacientes</p>
+                      <p className="text-sm text-slate-500">Comienza agregando un paciente nuevo al sistema.</p>
+                    </>
+                  ) : (
+                    <p className="text-lg font-semibold text-slate-700">Ningún paciente coincide con la búsqueda</p>
+                  )}
+                </div>
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

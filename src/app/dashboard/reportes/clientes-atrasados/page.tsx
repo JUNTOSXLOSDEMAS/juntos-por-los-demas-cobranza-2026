@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { PaymentStatusBadge } from '@/components/cobranza/PaymentStatusBadge';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
+import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
 import { StatCard } from '@/components/reports/StatCard';
 import { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { requirePageUser } from '@/lib/auth-guards';
@@ -10,6 +10,17 @@ import { roundMoney } from '@/lib/billing/packages';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
+
+const COLUMNS: DataColumn[] = [
+  { key: 'folio', label: 'Folio', className: 'font-medium' },
+  { key: 'name', label: 'Nombre del Paciente' },
+  { key: 'service', label: 'Servicio', className: 'text-slate-600' },
+  { key: 'overdue', label: 'Mensualidades vencidas', type: 'number', align: 'center' },
+  { key: 'since', label: 'Atrasado desde', className: 'text-slate-600', searchable: false },
+  { key: 'lateFee', label: 'Mora', type: 'money', align: 'right' },
+  { key: 'debt', label: 'Deuda', type: 'money', align: 'right' },
+  { key: 'status', label: 'Estado', searchable: false },
+];
 
 export default async function ClientesAtrasadosPage() {
   await requirePageUser();
@@ -44,6 +55,37 @@ export default async function ClientesAtrasadosPage() {
 
   const totalDebt = roundMoney(late.reduce((acc, p) => acc + p.debt, 0));
   const totalLateFee = roundMoney(late.reduce((acc, p) => acc + p.lateFee, 0));
+
+  const rows: DataRow[] = late.map(p => {
+    const badge = {
+      status: p.status,
+      hasPendingTransfer: false,
+      hasLateFee: p.lateFee > 0,
+      isSuspended: p.status === 'SUSPENDED',
+      paymentColor: p.paymentColor,
+    };
+    return {
+      id: p.id,
+      values: {
+        folio: p.folio || 'N/A',
+        name: p.fullName,
+        service: p.serviceName,
+        overdue: p.overdueCount,
+        // año y mes juntos para que ordene por fecha y no por nombre del mes
+        since: p.oldest ? p.oldest.year * 100 + p.oldest.month : null,
+        lateFee: p.lateFee,
+        debt: p.debt,
+        status: paymentStatusUrgency(badge),
+      },
+      searchExtra: `${p.oldest ? monthLabel(p.oldest.year, p.oldest.month) : ''} ${paymentStatusLabel(badge)}`,
+      display: {
+        since: p.oldest ? monthLabel(p.oldest.year, p.oldest.month) : '—',
+        lateFee: p.lateFee > 0 ? formatMXN(p.lateFee) : <span className="text-slate-400">—</span>,
+        debt: <span className="font-semibold text-red-600">{formatMXN(p.debt)}</span>,
+        status: <PaymentStatusBadge {...badge} />,
+      },
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -83,48 +125,14 @@ export default async function ClientesAtrasadosPage() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-225 whitespace-nowrap tabular-nums">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Folio</TableHead>
-              <TableHead>Nombre del Paciente</TableHead>
-              <TableHead>Servicio</TableHead>
-              <TableHead className="text-center">Mensualidades vencidas</TableHead>
-              <TableHead>Atrasado desde</TableHead>
-              <TableHead className="text-right">Mora</TableHead>
-              <TableHead className="text-right">Deuda</TableHead>
-              <TableHead>Estado</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {late.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-6 text-slate-500">
-                  No hay clientes atrasados.
-                </TableCell>
-              </TableRow>
-            ) : late.map(p => (
-              <TableRow key={p.id}>
-                <TableCell className="font-medium">{p.folio || 'N/A'}</TableCell>
-                <TableCell>{p.fullName}</TableCell>
-                <TableCell className="text-slate-600">{p.serviceName}</TableCell>
-                <TableCell className="text-center">{p.overdueCount}</TableCell>
-                <TableCell className="text-slate-600">{p.oldest ? monthLabel(p.oldest.year, p.oldest.month) : '—'}</TableCell>
-                <TableCell className="text-right">{p.lateFee > 0 ? formatMXN(p.lateFee) : <span className="text-slate-400">—</span>}</TableCell>
-                <TableCell className="text-right font-semibold text-red-600">{formatMXN(p.debt)}</TableCell>
-                <TableCell>
-                  <PaymentStatusBadge
-                    status={p.status}
-                    hasPendingTransfer={false}
-                    hasLateFee={p.lateFee > 0}
-                    isSuspended={p.status === 'SUSPENDED'}
-                    paymentColor={p.paymentColor}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={COLUMNS}
+          rows={rows}
+          className="min-w-225"
+          searchPlaceholder="Buscar por folio, nombre, servicio o estado"
+          emptyMessage="No hay clientes atrasados."
+          initialSort={{ key: 'debt', dir: 'desc' }}
+        />
       </div>
     </div>
   );

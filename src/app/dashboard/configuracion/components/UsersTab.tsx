@@ -5,6 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SortableHead } from '@/components/table/SortableHead';
+import { TableSearch } from '@/components/table/TableSearch';
+import { useTableControls } from '@/components/table/useTableControls';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UserPlus, Edit, UserX, UserCheck } from 'lucide-react';
@@ -25,7 +28,17 @@ type User = {
   isActive: boolean;
 };
 
+const sorters = {
+  name: (u: User) => u.name,
+  username: (u: User) => u.username,
+  role: (u: User) => roleLabel(u.role),
+  status: (u: User) => (u.isActive ? 'Activo' : 'Inactivo'),
+};
+
+const searchText = (u: User) => [u.name, u.username, roleLabel(u.role), u.isActive ? 'Activo' : 'Inactivo'].join(' ');
+
 export function UsersTab({ users }: { users: User[] }) {
+  const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: users, searchText, sorters });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [formData, setFormData] = useState({ name: '', username: '', role: 'STAFF', password: '' });
@@ -89,18 +102,19 @@ export function UsersTab({ users }: { users: User[] }) {
       </div>
 
       <div className="border rounded-md overflow-hidden">
+        <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por nombre, usuario o rol" />
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50">
-              <TableHead>Nombre</TableHead>
-              <TableHead>Usuario</TableHead>
-              <TableHead>Rol</TableHead>
-              <TableHead>Estado</TableHead>
+              <SortableHead label="Nombre" sortKey="name" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Usuario" sortKey="username" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Rol" sortKey="role" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Estado" sortKey="status" sort={sort} onSort={toggleSort} />
               <TableHead className="text-right">Acciones</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map(u => (
+            {visible.map(u => (
               <TableRow key={u.id}>
                 <TableCell className="font-medium">{u.name}</TableCell>
                 <TableCell>{u.username}</TableCell>
@@ -126,6 +140,13 @@ export function UsersTab({ users }: { users: User[] }) {
                 </TableCell>
               </TableRow>
             ))}
+            {visible.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center py-6 text-slate-500">
+                  Ningún usuario coincide con la búsqueda.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </div>
