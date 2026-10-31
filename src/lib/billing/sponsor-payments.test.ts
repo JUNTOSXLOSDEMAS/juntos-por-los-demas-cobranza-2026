@@ -38,14 +38,26 @@ describe('validateSponsorPayment', () => {
     expect(validateSponsorPayment({ ...valid, paymentDate: '2026-10-30T12:00:00Z' }, now).ok).toBe(true);
   });
 
-  it('rechaza montos que no son un numero positivo razonable', () => {
-    for (const amount of [0, -5, Number.NaN, Infinity, '100', null, 2_000_000]) rejects({ ...valid, amount }, /monto/);
+  it('rechaza montos que no son un numero positivo', () => {
+    for (const amount of [0, -5, Number.NaN, Infinity, '100', null]) rejects({ ...valid, amount }, /mayor a cero/);
+  });
+
+  it('un donativo grande legitimo pasa y uno absurdo se rechaza con su propio mensaje', () => {
+    expect(validateSponsorPayment({ ...valid, amount: 1_500_000, commission: 0 }, now).ok).toBe(true);
+    expect(validateSponsorPayment({ ...valid, amount: 10_000_000, commission: 0 }, now).ok).toBe(true);
+    rejects({ ...valid, amount: 10_000_001 }, /excede el máximo/);
+  });
+
+  it('los montos se guardan a centavos', () => {
+    const result = validateSponsorPayment({ ...valid, amount: 100.126, commission: 0.004 }, now);
+    expect(result.ok && [result.value.amount, result.value.commission]).toEqual([100.13, 0]);
   });
 
   it('la comision no puede ser negativa ni mayor al monto', () => {
     rejects({ ...valid, commission: -1 }, /comisión/);
-    rejects({ ...valid, commission: 2000 }, /comisión/);
+    rejects({ ...valid, commission: 2000 }, /comisión no puede ser mayor/);
     rejects({ ...valid, commission: Number.NaN }, /comisión/);
+    rejects({ ...valid, commission: '5' }, /comisión/);
   });
 
   it('solo acepta los metodos de pago conocidos, con la escritura exacta', () => {
