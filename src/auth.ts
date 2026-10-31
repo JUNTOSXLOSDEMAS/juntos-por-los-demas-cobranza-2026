@@ -3,6 +3,14 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt'
 import { isDemoMode } from '@/lib/demo-mode';
+import {
+  DUMMY_PASSWORD_HASH,
+  isAttemptAllowed,
+  isLocked,
+  lockExpiry,
+  MAX_FAILED_LOGINS,
+  shouldLockAfterFailure,
+} from '@/lib/auth/lockout';
 
 
 export const {
@@ -22,16 +30,63 @@ export const {
         password: { label: "Password", type: "password" }
       },
       async authorize(credentials) {
-        if (!credentials?.username || !credentials?.password) return null;
+        // Auth.js tambien acepta cuerpos JSON: usuario y contraseña pueden llegar como numero u objeto,
+        // y bcrypt lanzaria una excepcion (otra respuesta que delata si la cuenta existe y cuenta un intento)
+        const { username, password } = credentials ?? {};
+        if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { username: credentials.username as string }
+        const user = await prisma.user.findUnique({ where: { username } });
+
+        // un usuario que no existe tarda lo mismo que uno que si: no se puede averiguar quien tiene cuenta
+        if (!user) {
+          await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+          return null;
+        }
+        // una cuenta desactivada tambien tarda lo mismo que una activa
+        if (!user.isActive) {
+          await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+          return null;
+        }
+
+        // cuenta bloqueada: ni siquiera se compara la contraseña
+        const now = new Date();
+        if (isLocked(user.lockedUntil, now)) return null;
+        // un bloqueo que ya vencio se limpia antes de contar
+        if (user.lockedUntil) {
+          await prisma.user.updateMany({
+            where: { id: user.id, lockedUntil: { lte: now } },
+            data: { failedLogins: 0, lockedUntil: null }
+          });
+        }
+
+        // el intento se cuenta ANTES de comparar y de forma atomica: con muchas peticiones a la vez
+        // cada una recibe un numero distinto y solo las primeras llegan a comparar la contraseña
+        const { failedLogins: attempt } = await prisma.user.update({
+          where: { id: user.id },
+          data: { failedLogins: { increment: 1 } },
+          select: { failedLogins: true }
         });
+        if (!isAttemptAllowed(attempt)) {
+          // si por una falla no quedo fecha de fin, se pone aqui para que el bloqueo nunca sea permanente
+          // (solo si el contador sigue arriba del limite: si un login correcto ya lo reinicio, no se bloquea)
+          await prisma.user.updateMany({
+            where: { id: user.id, lockedUntil: null, failedLogins: { gt: MAX_FAILED_LOGINS } },
+            data: { lockedUntil: lockExpiry(new Date()) }
+          });
+          return null;
+        }
 
-        if (!user || !user.isActive) return null;
+        const isValid = await bcrypt.compare(password, user.passwordHash);
+        if (!isValid) {
+          if (shouldLockAfterFailure(attempt)) {
+            await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: lockExpiry(new Date()) } });
+            // rastro en el registro del servidor para notar un ataque o a alguien que olvido su contraseña
+            console.warn(`Cuenta bloqueada por intentos fallidos: ${user.username}`);
+          }
+          return null;
+        }
 
-        const isValid = await bcrypt.compare(credentials.password as string, user.passwordHash);
-        if (!isValid) return null;
+        await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
 
         return { 
           id: user.id, 
