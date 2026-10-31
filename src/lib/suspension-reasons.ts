@@ -12,6 +12,17 @@ export const SUSPENSION_REASONS = [
   OTHER_REASON,
 ];
 
+// motivos que se ofrecieron antes de noviembre de 2026: las bajas viejas los conservan y el
+// reporte debe seguir contandolos por separado en lugar de mandarlos todos a "Otro"
+export const LEGACY_REASONS = [
+  'Cambio de ciudad o domicilio',
+  'Motivos económicos',
+  'Terminó tratamiento / alta médica',
+  'Problemas de salud',
+  'Horario incompatible',
+  'Insatisfacción con el servicio',
+];
+
 // separa un motivo guardado en la opcion del select y el texto libre
 export function splitReason(saved?: string | null): { option: string; otherText: string } {
   if (!saved) return { option: '', otherText: '' };
@@ -29,5 +40,5 @@ export const NO_REASON = 'Sin motivo';
 // agrupa un motivo guardado para los reportes: el texto libre cuenta como "Otro"
 export function normalizeReason(saved?: string | null): string {
   if (!saved?.trim()) return NO_REASON;
-  return SUSPENSION_REASONS.includes(saved) ? saved : OTHER_REASON;
+  return SUSPENSION_REASONS.includes(saved) || LEGACY_REASONS.includes(saved) ? saved : OTHER_REASON;
 }
