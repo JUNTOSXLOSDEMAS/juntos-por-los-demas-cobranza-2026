@@ -81,10 +81,10 @@ export default async function ReportesPage() {
                   Reporte de Bajas
                 </DropdownMenuItem>
               </Link>
-              <Link href="/dashboard/reportes/padrinos-atrasados">
+              <Link href="/dashboard/reportes/clientes-atrasados">
                 <DropdownMenuItem className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50">
                   <AlertTriangle className="w-4 h-4 mr-2" />
-                  Padrinos Atrasados
+                  Clientes Atrasados
                 </DropdownMenuItem>
               </Link>
               <Link href="/dashboard/reportes/auditoria">
@@ -108,8 +108,8 @@ export default async function ReportesPage() {
           <Link href="/dashboard/reportes/bajas">
             <Button variant="outline">Ver Reporte de Bajas</Button>
           </Link>
-          <Link href="/dashboard/reportes/padrinos-atrasados">
-            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Ver Padrinos Atrasados</Button>
+          <Link href="/dashboard/reportes/clientes-atrasados">
+            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Clientes Atrasados</Button>
           </Link>
           <Link href="/dashboard/reportes/auditoria">
             <Button variant="outline" className="text-emerald-700 border-emerald-200 hover:bg-emerald-50">Auditoría (Particulares)</Button>
