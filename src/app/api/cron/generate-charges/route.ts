@@ -1,7 +1,15 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
 
 export const dynamic = 'force-dynamic';
+
+// compara sin que el tiempo de respuesta delate cuantos caracteres coinciden
+function isValidBearer(header: string | null, secret: string): boolean {
+  const received = Buffer.from(header ?? '');
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
 
 export async function GET(request: Request) {
   // sin CRON_SECRET configurado la ruta queda cerrada; Vercel Cron manda el secreto en el header
@@ -10,7 +18,7 @@ export async function GET(request: Request) {
     console.error('CRON_SECRET no esta configurado: no se generan mensualidades automaticas.');
   }
   const authHeader = request.headers.get('authorization');
-  if (!secret || authHeader !== `Bearer ${secret}`) {
+  if (!secret || !isValidBearer(authHeader, secret)) {
     return new NextResponse('Unauthorized', { status: 401 });
   }
 
