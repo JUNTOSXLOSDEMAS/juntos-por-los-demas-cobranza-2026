@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from '@/lib/prisma';
+import { errorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
@@ -56,8 +57,8 @@ export async function updateSystemSettings(data: {
     });
     revalidatePath('/', 'layout');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -68,7 +69,7 @@ export async function forceGenerateMonthlyCharges() {
     const { createdCount } = await generateMonthlyCharges();
     revalidatePath('/dashboard/cobranza');
     return { success: true, count: createdCount, message: `Se generaron ${createdCount} mensualidades nuevas.` };
-  } catch (error: any) {
+  } catch {
     return { success: false, error: 'Error al generar mensualidades' };
   }
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from '@/lib/prisma';
+import { errorMessage, errorCode } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isValidPrice, roundMoney } from '@/lib/billing/packages';
@@ -27,8 +28,8 @@ export async function createService(name: string) {
     });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -42,8 +43,8 @@ export async function updateService(id: string, name: string) {
     });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -59,8 +60,8 @@ export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
     revalidatePath('/dashboard/configuracion');
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -111,8 +112,8 @@ export async function deleteService(id: string) {
     });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
-    if (error.code === 'P2003') {
+  } catch (error) {
+    if (errorCode(error) === 'P2003') {
       return { success: false, error: 'No se puede eliminar porque este servicio ya está asignado a pacientes o tiene tarifas activas.' };
     }
     return { success: false, error: 'Ocurrió un error al eliminar el servicio.' };
@@ -163,8 +164,8 @@ export async function upsertServicePrice(data: {
     }
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -178,8 +179,8 @@ export async function deactivateServicePrice(id: string) {
     });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -192,7 +193,7 @@ export async function deleteServicePrice(id: string) {
     });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch (error: any) {
+  } catch {
     return { success: false, error: 'Ocurrió un error al eliminar el precio.' };
   }
 }

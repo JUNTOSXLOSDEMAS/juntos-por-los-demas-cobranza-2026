@@ -210,7 +210,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
     revalidatePath('/dashboard/reportes');
     
     return { success: true, payment: newPayment };
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error registrando pago:', error);
     return { success: false, error: 'Ocurrió un error al registrar el pago' };
   }
@@ -300,7 +300,7 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
     }
     revalidatePath('/dashboard/conciliacion');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al aprobar la transferencia' };
   }
 }
@@ -328,7 +328,7 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al rechazar la transferencia' };
   }
 }
@@ -348,7 +348,7 @@ export async function voidPayment(paymentId: string) {
     revalidatePath('/dashboard/conciliacion');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al anular el pago' };
   }
 }
@@ -366,7 +366,7 @@ export async function registerExpense(concept: string, amount: number, notes: st
     revalidatePath('/dashboard/caja-rapida');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al registrar gasto' };
   }
 }
@@ -381,7 +381,7 @@ export async function cancelExpense(expenseId: string) {
     revalidatePath('/dashboard/caja-rapida');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al cancelar gasto' };
   }
 }

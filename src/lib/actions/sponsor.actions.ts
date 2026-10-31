@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from '@/lib/prisma';
+import { errorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
@@ -65,8 +66,8 @@ export async function upsertSponsor(data: SponsorInput) {
     }
     revalidatePath('/dashboard/padrinos');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -88,7 +89,7 @@ export async function deleteSponsor(id: string) {
     });
     revalidatePath('/dashboard/padrinos');
     return { success: true };
-  } catch (error: any) {
+  } catch {
     return { success: false, error: 'Error al eliminar padrino' };
   }
 }
@@ -131,8 +132,8 @@ export async function registerSponsorPayment(data: SponsorPaymentInput) {
     revalidatePath('/dashboard/padrinos');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }
 
@@ -146,7 +147,7 @@ export async function updateSponsorPaymentReceipt(id: string, receiptNumber: str
     });
     revalidatePath('/dashboard/padrinos');
     return { success: true };
-  } catch (error: any) {
+  } catch {
     return { success: false, error: 'Error al actualizar el folio' };
   }
 }
@@ -165,7 +166,7 @@ export async function cancelSponsorPayment(paymentId: string) {
     revalidatePath('/dashboard/padrinos');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch (error: any) {
+  } catch {
     return { success: false, error: 'Error al anular el pago del padrino' };
   }
 }
