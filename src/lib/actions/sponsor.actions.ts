@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from '@/lib/prisma';
+import { validateSponsorPayment, type SponsorPaymentInput } from '@/lib/billing/sponsor-payments';
 import { errorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
@@ -94,41 +95,17 @@ export async function deleteSponsor(id: string) {
   }
 }
 
-type SponsorPaymentInput = {
-  sponsorId: string;
-  amount: number;
-  commission: number;
-  paymentDate: Date;
-  paymentMethod: string;
-  receiptNumber?: string;
-  authorizationCode?: string;
-  periodCovered?: string;
-  cfdiUse?: string;
-  notes?: string;
-};
-
 export async function registerSponsorPayment(data: SponsorPaymentInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
-  if (!Number.isFinite(data.amount) || data.amount <= 0) {
-    return { success: false, error: 'El monto debe ser mayor a cero.' };
-  }
+
+  // la accion es publica aunque ninguna pantalla la llame: se revisa todo lo que llega
+  const checked = validateSponsorPayment(data);
+  if (!checked.ok) return { success: false, error: checked.error };
+
   try {
-    // solo los campos capturables; el estado y los ids los define el servidor
-    await prisma.sponsorPayment.create({
-      data: {
-        sponsorId: data.sponsorId,
-        amount: data.amount,
-        commission: Number.isFinite(data.commission) ? data.commission : 0,
-        paymentDate: data.paymentDate,
-        paymentMethod: data.paymentMethod,
-        receiptNumber: data.receiptNumber,
-        authorizationCode: data.authorizationCode,
-        periodCovered: data.periodCovered,
-        cfdiUse: data.cfdiUse,
-        notes: data.notes
-      }
-    });
+    // solo los campos validados; el estado y los ids los define el servidor
+    await prisma.sponsorPayment.create({ data: checked.value });
     revalidatePath('/dashboard/padrinos');
     revalidatePath('/dashboard/reportes');
     return { success: true };
