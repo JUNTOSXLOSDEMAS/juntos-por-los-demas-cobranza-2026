@@ -13,6 +13,15 @@
 -- ("agreedPrice"): esto solo cambia el catalogo con el que se dan de alta los nuevos.
 -- Fisioterapia en instalaciones ($525) no esta aqui: se agrega en 006 con los paquetes.
 --
+-- CORRER UNA SOLA VEZ: el bloque 2 devuelve a los precios de la lista cualquier precio que un
+-- admin haya cambiado despues en Configuracion, y el bloque 1 vuelve a poner 400 en natacion si
+-- alguien la dejo vacia a proposito.
+--
+-- ANTES DEL BLOQUE 2, leer las filas "MORA CAMBIA" de la revision previa. El sistema deduce que
+-- un paciente "tiene descuento" (y por eso no paga mora) cuando su precio pactado es menor que el
+-- del catalogo. Cambiar el catalogo cambia esa comparacion para pacientes que ya existen, sin
+-- tocar su precio pactado. Si sale algun paciente ahi, resolverlo antes (ver el PR).
+--
 -- Natacion individual y grupal cobran $400 de inscripcion (celda "INSCRIPCION $400" de la
 -- lista); el resto usa la cuota general de Configuracion ($1,700 en Equitacion).
 
@@ -20,6 +29,12 @@
 -- ===== REVISION PREVIA (solo lectura) =====
 -- No regresa filas si el sistema ya coincide con la lista. Tipos:
 --   DIFERENTE            el precio activo del sistema no es el de la lista (el bloque 2 lo corrige)
+--   DIFERENTE, PAGO UNICO  igual, pero de un servicio de pago unico o con etiqueta: el bloque 2 NO
+--                        lo toca; corregirlo a mano en Configuracion
+--   MORA CAMBIA          pacientes ACTIVOS (columna en_sistema) cuya exencion de mora cambiaria si
+--                        el precio del catalogo pasa a ser el de la lista. Debe ser 0 antes del bloque 2
+--   NATACION GENERICA    pacientes ACTIVOS que tienen la "NATACION" generica; al quitarle los precios
+--                        no se les podra editar desde el formulario. Mover a individual o grupal antes
 --   FALTA EN EL SISTEMA  la lista trae una combinacion que no existe activa (el bloque 2 la crea)
 --   SOBRA EN EL SISTEMA  precio activo de un servicio de la lista que ya no viene en ella:
 --                        el bloque 2 NO lo toca; decidir caso por caso en Configuracion
@@ -98,7 +113,14 @@ FROM lista l
 JOIN "Service" s ON s.id = l.service_id
 JOIN "ServicePrice" sp ON sp."serviceId" = l.service_id AND sp.frequency = l.frequency
   AND sp."scheduleType" = l.schedule_type AND sp."isActive"
-WHERE sp."monthlyPrice" <> l.price
+WHERE sp."monthlyPrice" <> l.price AND sp."label" IS NULL AND NOT s."isOneTime"
+UNION ALL
+SELECT 'DIFERENTE, PAGO UNICO', s.name, l.frequency, l.schedule_type, sp."monthlyPrice", l.price
+FROM lista l
+JOIN "Service" s ON s.id = l.service_id
+JOIN "ServicePrice" sp ON sp."serviceId" = l.service_id AND sp.frequency = l.frequency
+  AND sp."scheduleType" = l.schedule_type AND sp."isActive"
+WHERE sp."monthlyPrice" <> l.price AND (sp."label" IS NOT NULL OR s."isOneTime")
 UNION ALL
 SELECT 'FALTA EN EL SISTEMA', s.name, l.frequency, l.schedule_type, NULL, l.price
 FROM lista l
@@ -120,6 +142,25 @@ SELECT 'SE DESACTIVARA', s.name, sp.frequency, sp."scheduleType", sp."monthlyPri
 FROM "ServicePrice" sp
 JOIN "Service" s ON s.id = sp."serviceId"
 WHERE sp."isActive" AND sp."serviceId" = 'cmru01dww00011151tn89jzhl'
+UNION ALL
+SELECT 'MORA CAMBIA', s.name, l.frequency, l.schedule_type, count(*), NULL
+FROM lista l
+JOIN "Service" s ON s.id = l.service_id AND NOT s."exemptFromLateFee"
+JOIN "ServicePrice" sp ON sp."serviceId" = l.service_id AND sp.frequency = l.frequency
+  AND sp."scheduleType" = l.schedule_type AND sp."isActive"
+JOIN "PatientService" ps ON ps."serviceId" = l.service_id AND ps.frequency = l.frequency
+  AND ps."scheduleType" = l.schedule_type
+JOIN "Patient" p ON p.id = ps."patientId" AND p.status = 'ACTIVE'
+WHERE sp."monthlyPrice" <> l.price AND sp."label" IS NULL AND NOT s."isOneTime"
+  AND (ps."agreedPrice" < sp."monthlyPrice") <> (ps."agreedPrice" < l.price)
+GROUP BY s.name, l.frequency, l.schedule_type
+UNION ALL
+SELECT 'NATACION GENERICA', s.name, ps.frequency, ps."scheduleType", count(*), NULL
+FROM "PatientService" ps
+JOIN "Service" s ON s.id = ps."serviceId"
+JOIN "Patient" p ON p.id = ps."patientId" AND p.status = 'ACTIVE'
+WHERE ps."serviceId" = 'cmru01dww00011151tn89jzhl'
+GROUP BY s.name, ps.frequency, ps."scheduleType"
 ORDER BY 1, 2, 3, 4;
 
 
@@ -217,7 +258,9 @@ SET "monthlyPrice" = l.price::double precision
 FROM lista_precios_2026 l
 WHERE sp."serviceId" = l.service_id AND sp."frequency" = l.frequency
   AND sp."scheduleType" = l.schedule_type AND sp."isActive"
-  AND sp."monthlyPrice" <> l.price;
+  AND sp."monthlyPrice" <> l.price
+  AND sp."label" IS NULL  -- los paquetes con etiqueta y los servicios de pago unico no se tocan
+  AND NOT EXISTS (SELECT 1 FROM "Service" s WHERE s.id = sp."serviceId" AND s."isOneTime");
 
 -- combinaciones de la lista que no existen activas (los servicios de pago unico no se tocan)
 INSERT INTO "ServicePrice" ("id", "serviceId", "frequency", "scheduleType", "monthlyPrice", "effectiveDate", "isActive")
@@ -242,7 +285,9 @@ COMMIT;
 
 
 -- ===== Verificacion (solo lectura) =====
--- Repetir la REVISION PREVIA: ya no debe regresar filas DIFERENTE, FALTA ni SE DESACTIVARA.
+-- Repetir la REVISION PREVIA: ya no debe regresar filas DIFERENTE, FALTA, MORA CAMBIA ni SE DESACTIVARA.
+-- Si una combinacion sigue en FALTA es porque existe una fila inactiva con el mismo id "lp26-...":
+-- reactivarla o borrarla en Configuracion.
 --
 -- SELECT s.name, s."inscriptionFee" FROM "Service" s
 -- WHERE s."inscriptionFee" IS NOT NULL ORDER BY s.name;
