@@ -3,7 +3,7 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
-import { isValidPrice } from '@/lib/billing/packages';
+import { isValidPrice, roundMoney } from '@/lib/billing/packages';
 
 export async function getServicesWithPrices() {
   await assertAuthorized();
@@ -79,6 +79,26 @@ export async function setServiceOneTime(id: string, isOneTime: boolean) {
     return { success: true };
   } catch {
     return { success: false, error: 'Error al actualizar el servicio.' };
+  }
+}
+
+// inscripcion propia del servicio (ej. natacion); null usa la cuota general de Configuracion
+export async function setServiceInscriptionFee(id: string, fee: number | null) {
+  const access = await authorize('ADMIN');
+  if (!access.ok) return { success: false, error: access.error };
+  if (fee !== null && !isValidPrice(fee)) {
+    return { success: false, error: 'El monto de la inscripción no es válido.' };
+  }
+  try {
+    await prisma.service.update({
+      where: { id },
+      data: { inscriptionFee: fee === null ? null : roundMoney(fee) }
+    });
+    revalidatePath('/dashboard/configuracion');
+    revalidatePath('/dashboard/pacientes');
+    return { success: true };
+  } catch {
+    return { success: false, error: 'Error al actualizar la inscripción del servicio.' };
   }
 }
 
