@@ -5,6 +5,7 @@ import { LogoutButton } from '@/components/auth/LogoutButton';
 import { SidebarNav } from './SidebarNav';
 import { MobileNav } from './MobileNav';
 import { roleLabel } from '@/lib/roles';
+import { BrandMark } from '@/components/brand/BrandMark';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -14,9 +15,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* Sidebar - Desktop Only */}
       <aside className="hidden md:flex w-72 bg-white/80 backdrop-blur-xl border-r border-slate-200/60 flex-col z-20 shadow-xl shadow-slate-200/20 shrink-0">
         <div className="p-8 flex flex-col items-center text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-jpld.png" alt="Juntos por los Demás" className="mb-4 object-contain w-[140px] h-[80px] drop-shadow-sm" />
-          <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400">Sistema de Administración</p>
+          <BrandMark />
         </div>
         
         <SidebarNav role={session?.user?.role} />
@@ -39,8 +38,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <header className="absolute top-0 w-full h-16 bg-slate-50/80 backdrop-blur-md border-b border-slate-200/50 flex items-center justify-between md:justify-end px-4 md:px-8 z-10">
           <div className="md:hidden flex items-center">
             <MobileNav role={session?.user?.role} name={session?.user?.name || ''} email={session?.user?.email || ''} />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-jpld.png" alt="Logo" className="ml-2 h-8 object-contain drop-shadow-sm" />
+            <BrandMark variant="inline" />
           </div>
           <div className="flex items-center gap-4">
             {/* Future header items can go here */}

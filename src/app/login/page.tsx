@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { auth } from '@/auth';
+import { BrandMark } from '@/components/brand/BrandMark';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,8 +12,9 @@ export default async function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md flex flex-col items-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-jpld.png" alt="Juntos por los Demás" className="h-20 w-auto object-contain mb-6 drop-shadow-sm" />
+        <div className="mb-6">
+          <BrandMark />
+        </div>
         <p className="mt-2 text-center text-sm text-slate-500 max-w-sm">
           Plataforma de gestión administrativa y seguimiento de pagos.
         </p>
