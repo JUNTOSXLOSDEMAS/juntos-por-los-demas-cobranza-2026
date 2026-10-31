@@ -45,6 +45,8 @@ export default async function CobranzaPage() {
   const canEdit = isDemoMode || canWrite(role);
   const isAdmin = role === 'ADMIN';
   const quarterlyDiscountPct = settings?.quarterlyDiscount ?? 0.10;
+  const lateFeePct = settings?.lateFeePercentage || 0.10; // mismo valor por defecto que usa el servidor al cobrar
+  const graceDays = settings?.daysBeforeLateFee || 5;
   
   const groupedServices = servicePrices.reduce((acc: Record<string, typeof servicePrices[0][]>, curr: typeof servicePrices[0]) => {
     const sName = curr.service.name;
@@ -87,6 +89,8 @@ export default async function CobranzaPage() {
         canEdit={canEdit}
         isAdmin={isAdmin}
         quarterlyDiscountPct={quarterlyDiscountPct}
+        lateFeePct={lateFeePct}
+        graceDays={graceDays}
       />
     </div>
   );

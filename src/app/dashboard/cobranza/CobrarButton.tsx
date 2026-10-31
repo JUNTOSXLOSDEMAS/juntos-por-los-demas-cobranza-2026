@@ -23,9 +23,11 @@ type Props = {
   canWaiveLateFee?: boolean;
   canVoidPayments?: boolean;
   quarterlyDiscountPct?: number;
+  lateFeePct?: number;
+  graceDays?: number;
 };
 
-export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiveLateFee, canVoidPayments, quarterlyDiscountPct }: Props) {
+export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiveLateFee, canVoidPayments, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
@@ -61,6 +63,8 @@ export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiv
           recordedBy={recordedBy}
           canWaiveLateFee={canWaiveLateFee}
           quarterlyDiscountPct={quarterlyDiscountPct}
+          lateFeePct={lateFeePct}
+          graceDays={graceDays}
         />
       )}
       {isHistoryOpen && (

@@ -23,6 +23,8 @@ type Props = {
   recordedBy: string;
   canWaiveLateFee?: boolean; // solo admin puede perdonar la mora
   quarterlyDiscountPct?: number;
+  lateFeePct?: number; // recargo por mora de Configuracion (0.10 = 10%)
+  graceDays?: number; // dias habiles de gracia de Configuracion
   initialSelectedIds?: string[]; // cargos que abren ya marcados (ej. la compra de sesiones recien generada)
 };
 
@@ -35,6 +37,8 @@ export function PaymentModal({
   recordedBy,
   canWaiveLateFee = false,
   quarterlyDiscountPct = 0.10,
+  lateFeePct = 0.10,
+  graceDays = 5,
   initialSelectedIds = []
 }: Props) {
   const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>(initialSelectedIds);
@@ -240,7 +244,7 @@ export function PaymentModal({
 
           {hasLateFeeWarning && (
             <div className="bg-orange-50 border border-orange-200 text-orange-800 p-3 rounded-md text-sm">
-              <span className="font-semibold">Aviso:</span> Se aplicará 10% de recargo automáticamente por fecha de pago posterior al 5to día hábil.
+              <span className="font-semibold">Aviso:</span> Se aplicará {Math.round(lateFeePct * 100)}% de recargo automáticamente por fecha de pago posterior al día hábil {graceDays} del mes.
             </div>
           )}
 

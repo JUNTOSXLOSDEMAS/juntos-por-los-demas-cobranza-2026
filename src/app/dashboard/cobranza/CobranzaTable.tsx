@@ -24,6 +24,8 @@ type Props = {
   canEdit: boolean;
   isAdmin: boolean;
   quarterlyDiscountPct: number;
+  lateFeePct: number;
+  graceDays: number;
 };
 
 const statusProps = (p: PatientRow) => ({
@@ -48,7 +50,7 @@ const sorters = {
 const searchText = (p: PatientRow) =>
   [p.folio, p.fullName, p.serviceName, formatModality(p), p.lastPayment ? monthLabel(p.lastPayment.year, p.lastPayment.month) : '', paymentStatusLabel(statusProps(p))].join(' ');
 
-export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct }: Props) {
+export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
 
   return (
@@ -89,6 +91,8 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                   canWaiveLateFee={isAdmin}
                   canVoidPayments={isAdmin}
                   quarterlyDiscountPct={quarterlyDiscountPct}
+                  lateFeePct={lateFeePct}
+                  graceDays={graceDays}
                 />
                 {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
                 {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}

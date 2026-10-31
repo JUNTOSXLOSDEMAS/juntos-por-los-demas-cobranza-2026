@@ -3,6 +3,7 @@ import {
   calculateMonthlyDue,
   computeLateFee,
   getBusinessDays,
+  isPastDueMexico,
   isPatientLateFeeExempt,
   mexicoMonthRange,
   mexicoYearMonth,
@@ -53,6 +54,49 @@ describe('computeLateFee (mora de un cargo)', () => {
 
   it('un paciente exento no paga mora', () => {
     expect(computeLateFee(overdue, now, 0.1, true)).toBe(0);
+  });
+});
+
+describe('isPastDueMexico (el dia limite cuenta completo, en hora de Mexico)', () => {
+  // noviembre de 2026: el quinto dia habil es el viernes 6; la fecha limite se guarda como medianoche UTC
+  const due = new Date('2026-11-06T00:00:00Z');
+
+  it('el dia limite no cobra mora, ni a las 23:59 de Mexico', () => {
+    expect(isPastDueMexico(due, new Date('2026-11-06T15:00:00Z'))).toBe(false);
+    expect(isPastDueMexico(due, new Date('2026-11-07T05:59:00Z'))).toBe(false); // 23:59 del viernes 6
+  });
+
+  it('antes no cobraba mora desde las 18:00 de Mexico del dia anterior al limite: ahora no', () => {
+    expect(isPastDueMexico(due, new Date('2026-11-06T00:30:00Z'))).toBe(false); // 18:30 del jueves 5
+    expect(isPastDueMexico(due, new Date('2026-11-07T00:00:00Z'))).toBe(false); // 18:00 del viernes 6
+  });
+
+  it('desde las 00:00 de Mexico del dia siguiente ya hay mora', () => {
+    expect(isPastDueMexico(due, new Date('2026-11-07T06:00:00Z'))).toBe(true); // 00:00 del sabado 7
+    expect(isPastDueMexico(due, new Date('2026-11-09T16:00:00Z'))).toBe(true);
+  });
+
+  it('una fecha limite guardada como medianoche local (UTC-7) cuenta como el mismo dia', () => {
+    expect(isPastDueMexico(new Date('2026-11-06T07:00:00Z'), new Date('2026-11-07T05:59:00Z'))).toBe(false);
+    expect(isPastDueMexico(new Date('2026-11-06T07:00:00Z'), new Date('2026-11-07T06:00:00Z'))).toBe(true);
+  });
+
+  it('cruza fin de mes y de año', () => {
+    expect(isPastDueMexico(new Date('2026-10-30T00:00:00Z'), new Date('2026-11-01T05:59:00Z'))).toBe(true); // 31 oct 23:59
+    expect(isPastDueMexico(new Date('2026-12-31T00:00:00Z'), new Date('2027-01-01T05:59:00Z'))).toBe(false); // 31 dic 23:59
+    expect(isPastDueMexico(new Date('2026-12-31T00:00:00Z'), new Date('2027-01-01T06:00:00Z'))).toBe(true); // 1 ene 00:00
+  });
+
+  it('la mora se redondea a centavos', () => {
+    const charge = { baseAmount: 1337, concept: null, dueDate: due };
+    expect(computeLateFee(charge, new Date('2026-11-09T16:00:00Z'), 0.1, false)).toBe(133.7);
+    expect(computeLateFee({ ...charge, baseAmount: 1234.55 }, new Date('2026-11-09T16:00:00Z'), 0.125, false)).toBe(154.32);
+  });
+
+  it('computeLateFee usa esta regla', () => {
+    const charge = { baseAmount: 1800, concept: null, dueDate: due };
+    expect(computeLateFee(charge, new Date('2026-11-07T05:59:00Z'), 0.1, false)).toBe(0);
+    expect(computeLateFee(charge, new Date('2026-11-07T06:00:00Z'), 0.1, false)).toBeCloseTo(180);
   });
 });
 
