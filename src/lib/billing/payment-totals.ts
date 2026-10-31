@@ -85,3 +85,15 @@ export function validateCustomDiscount(args: {
   }
   return null;
 }
+
+// Los descuentos (trimestral y extra) son del pago completo. Para el reporte de Auditoria, que va
+// cargo por cargo, se reparten en proporcion a lo que cada cargo aporto al pago.
+export function allocationDiscount(
+  allocated: number,
+  payment: { totalBaseAmount: number; totalLateFee: number; quarterlyDiscount: number; customDiscount: number }
+): number {
+  const gross = payment.totalBaseAmount + payment.totalLateFee;
+  const discount = payment.quarterlyDiscount + payment.customDiscount;
+  if (gross <= 0 || discount <= 0) return 0;
+  return roundMoney(Math.min(allocated / gross, 1) * discount);
+}

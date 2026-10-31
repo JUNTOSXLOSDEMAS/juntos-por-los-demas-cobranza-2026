@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocationDiscount,
   computePaymentTotals,
   maxCustomDiscount,
   validateCustomDiscount,
@@ -104,5 +105,30 @@ describe('descuento extra', () => {
     for (const bad of [-1, NaN, Infinity]) {
       expect(validateCustomDiscount({ customDiscount: bad, reason: 'Convenio', isAdmin: true, totals })).toBe('El descuento es inválido.');
     }
+  });
+});
+
+describe('allocationDiscount (descuento por cargo en Auditoria)', () => {
+  // 3 mensualidades de 1210 con 10% trimestral (363) y un descuento extra de 100
+  const payment = { totalBaseAmount: 3630, totalLateFee: 0, quarterlyDiscount: 363, customDiscount: 100 };
+
+  it('reparte el descuento del pago en proporcion a cada cargo', () => {
+    expect(allocationDiscount(1210, payment)).toBe(154.33);
+    // lo cobrado por los tres cargos suma lo que se pago de verdad
+    const net = 3 * (1210 - allocationDiscount(1210, payment));
+    expect(Math.abs(net - (3630 - 463))).toBeLessThan(0.02);
+  });
+
+  it('un pago sin descuento no resta nada', () => {
+    expect(allocationDiscount(1800, { totalBaseAmount: 1800, totalLateFee: 0, quarterlyDiscount: 0, customDiscount: 0 })).toBe(0);
+  });
+
+  it('considera la mora cobrada en el total del pago', () => {
+    const withFee = { totalBaseAmount: 1000, totalLateFee: 100, quarterlyDiscount: 0, customDiscount: 110 };
+    expect(allocationDiscount(1100, withFee)).toBe(110);
+  });
+
+  it('un pago en cero no divide entre cero', () => {
+    expect(allocationDiscount(0, { totalBaseAmount: 0, totalLateFee: 0, quarterlyDiscount: 0, customDiscount: 50 })).toBe(0);
   });
 });

@@ -4,6 +4,8 @@ import prisma from '@/lib/prisma';
 import { assertAuthorized } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
+import { allocationDiscount } from '@/lib/billing/payment-totals';
+import { roundMoney } from '@/lib/billing/packages';
 
 export async function getAuditReportData(periodMonth: number, periodYear: number) {
   await assertAuthorized();
@@ -36,8 +38,9 @@ export async function getAuditReportData(periodMonth: number, periodYear: number
     const patient = charge.patient;
     const primaryService = patient.services[0];
     
-    // sumamos cuanto han pagado de este cargo
-    const totalPaid = charge.paymentAllocations.reduce((acc, alloc) => acc + alloc.amountAllocated, 0);
+    // lo que se pagó de este cargo: lo asignado menos la parte que le toca de los descuentos del pago
+    const discount = roundMoney(charge.paymentAllocations.reduce((acc, alloc) => acc + allocationDiscount(alloc.amountAllocated, alloc.payment), 0));
+    const totalPaid = roundMoney(charge.paymentAllocations.reduce((acc, alloc) => acc + alloc.amountAllocated, 0) - discount);
     
     // agarramos la fecha del primer pago para ver en que semana pagaron
     const firstPaymentDate = charge.paymentAllocations.length > 0 
@@ -64,7 +67,7 @@ export async function getAuditReportData(periodMonth: number, periodYear: number
       pago: totalPaid,
       precioDeLista: charge.baseAmount,
       inscripcionORecargo: charge.concept || '',
-      descuento: 0, // el descuento ya se le quito antes asi que aqui ponemos 0 por si acaso
+      descuento: discount,
       recargos: charge.lateFee,
       comentarios: patient.notes || '',
       estado: charge.status,
