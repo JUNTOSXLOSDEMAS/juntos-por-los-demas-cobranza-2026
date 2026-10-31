@@ -5,14 +5,19 @@ type Props = {
   years: number[];
   // undefined: solo se elige el año; null: mes opcional con "Todo el año"; numero: mes elegido
   month?: number | null;
+  // parametros que se conservan al enviar el formulario (p. ej. la pestaña abierta)
+  hidden?: Record<string, string>;
 };
 
 const selectClass = 'h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm text-slate-700';
 
 // formulario GET sin JavaScript: cambia ?m= y ?y= en la URL
-export function MonthYearPicker({ year, years, month }: Props) {
+export function MonthYearPicker({ year, years, month, hidden }: Props) {
   return (
     <form method="get" className="flex flex-wrap items-end gap-2">
+      {Object.entries(hidden ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       {month !== undefined && (
         <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
           Mes
