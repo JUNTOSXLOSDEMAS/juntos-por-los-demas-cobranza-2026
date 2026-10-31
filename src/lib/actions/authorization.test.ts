@@ -55,8 +55,6 @@ const MATRIZ: Record<string, Record<string, Permiso>> = {
     approveTransfer: ESCRITURA,
     rejectTransfer: ESCRITURA,
     voidPayment: ADMIN,
-    registerExpense: ESCRITURA,
-    cancelExpense: ESCRITURA,
     setPaymentBillingPeriod: ESCRITURA,
     getPatientRecentPayments: CUALQUIERA,
   },
