@@ -16,6 +16,8 @@ export type DataColumn = {
   align?: 'left' | 'center' | 'right';
   className?: string;
   sortable?: boolean;
+  // false = el valor es interno (indice, fecha en numero) y no debe entrar al buscador
+  searchable?: boolean;
 };
 
 export type DataRow = {
@@ -51,10 +53,19 @@ export function DataTable({ columns, rows, searchPlaceholder = 'Buscar...', empt
     () => Object.fromEntries(columns.map(c => [c.key, (row: DataRow) => row.values[c.key]])),
     [columns]
   );
-  // las fechas son milisegundos: no sirven para buscar, para eso esta `display`/`searchExtra`
-  const searchColumns = useMemo(() => columns.filter(c => c.type !== 'date').map(c => c.key), [columns]);
+  // las fechas son milisegundos y algunos valores son indices de orden: para buscar ahi esta `searchExtra`
+  const searchColumns = useMemo(() => columns.filter(c => c.type !== 'date' && c.searchable !== false), [columns]);
   const searchText = useMemo(
-    () => (row: DataRow) => [...searchColumns.map(k => row.values[k] ?? ''), row.searchExtra ?? ''].join(' '),
+    () => (row: DataRow) => {
+      const parts = searchColumns.flatMap(c => {
+        const value = row.values[c.key];
+        if (value === null || value === undefined) return [];
+        // los montos se buscan como se escriben: 1500.50 o $1,500.50
+        if (c.type === 'money' && typeof value === 'number') return [value.toFixed(2), formatMXN(value)];
+        return [String(value)];
+      });
+      return [...parts, row.searchExtra ?? ''].join(' ');
+    },
     [searchColumns]
   );
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows, searchText, sorters, initialSort });

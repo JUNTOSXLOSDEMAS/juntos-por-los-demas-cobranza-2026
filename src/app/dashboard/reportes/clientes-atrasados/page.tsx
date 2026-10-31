@@ -16,10 +16,10 @@ const COLUMNS: DataColumn[] = [
   { key: 'name', label: 'Nombre del Paciente' },
   { key: 'service', label: 'Servicio', className: 'text-slate-600' },
   { key: 'overdue', label: 'Mensualidades vencidas', type: 'number', align: 'center' },
-  { key: 'since', label: 'Atrasado desde', className: 'text-slate-600' },
+  { key: 'since', label: 'Atrasado desde', className: 'text-slate-600', searchable: false },
   { key: 'lateFee', label: 'Mora', type: 'money', align: 'right' },
   { key: 'debt', label: 'Deuda', type: 'money', align: 'right' },
-  { key: 'status', label: 'Estado' },
+  { key: 'status', label: 'Estado', searchable: false },
 ];
 
 export default async function ClientesAtrasadosPage() {
