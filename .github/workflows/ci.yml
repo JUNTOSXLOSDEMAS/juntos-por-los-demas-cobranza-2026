@@ -1,0 +1,43 @@
+name: CI
+
+# Revisa cada cambio antes de fusionarlo: lint, tipos, pruebas y compilacion.
+# No usa secretos ni toca ninguna base de datos.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# si llega un push nuevo a la misma rama, se cancela la corrida anterior
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # instala las dependencias y genera el cliente de Prisma (script postinstall)
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npx tsc --noEmit
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Compilacion
+        run: npm run build
