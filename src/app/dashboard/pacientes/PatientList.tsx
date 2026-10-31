@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SortableHead } from '@/components/table/SortableHead';
+import { TableSearch } from '@/components/table/TableSearch';
+import { useTableControls } from '@/components/table/useTableControls';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +29,8 @@ type Props = {
 };
 
 const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
+
+type PatientItem = Props['patients'][number];
 
 export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee }: Props) {
   const [isOpen, setIsOpen] = useState(false);
@@ -58,7 +63,20 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
     else alert(res.error || 'Ocurrió un error al dar de baja.');
   };
 
-  const activePatients = patients.filter(p => p.status !== 'INACTIVE');
+  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE'), [patients]);
+  const sorters = useMemo(() => ({
+    folio: (p: PatientItem) => p.folio,
+    fullName: (p: PatientItem) => p.fullName,
+    category: (p: PatientItem) => p.category,
+    service: (p: PatientItem) => `${p.serviceName} (${formatModality(p)})`,
+    // solo los servicios de pago unico llevan saldo; el resto queda al final
+    sessions: (p: PatientItem) => (p.isOneTime ? (sessionBalances[p.id] ?? EMPTY_BALANCE).available : null),
+  }), [sessionBalances]);
+  const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({
+    rows: activePatients,
+    searchText: (p: PatientItem) => [p.folio, p.fullName, p.category, p.serviceName, formatModality(p)].join(' '),
+    sorters,
+  });
   const sessionsPatient = sessionsPatientId ? patients.find(p => p.id === sessionsPatientId) : null;
 
   return (
@@ -86,19 +104,20 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
+        <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />
         <Table className="min-w-[900px] whitespace-nowrap">
           <TableHeader className="bg-slate-50/50">
             <TableRow className="hover:bg-transparent">
-              <TableHead>Folio</TableHead>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Categoría</TableHead>
-              <TableHead>Servicio Activo</TableHead>
-              <TableHead>Sesiones</TableHead>
+              <SortableHead label="Folio" sortKey="folio" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Nombre" sortKey="fullName" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Categoría" sortKey="category" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Servicio Activo" sortKey="service" sort={sort} onSort={toggleSort} />
+              <SortableHead label="Sesiones" sortKey="sessions" sort={sort} onSort={toggleSort} />
               <TableHead className="text-right">Acciones</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {activePatients.map((patient) => (
+            {visible.map((patient) => (
               <TableRow key={patient.id} className="hover:bg-slate-50/80">
                 <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
                 <TableCell className="font-medium">{patient.fullName}</TableCell>
@@ -128,12 +147,14 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
                 </TableCell>
               </TableRow>
             ))}
-            {activePatients.length === 0 && (
+            {visible.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center py-20">
                   <div className="flex flex-col items-center justify-center space-y-3">
                     <Users className="w-8 h-8 text-slate-300" />
-                    <p className="text-lg font-semibold text-slate-700">No hay pacientes activos</p>
+                    <p className="text-lg font-semibold text-slate-700">
+                      {total === 0 ? 'No hay pacientes activos' : 'Ningún paciente coincide con la búsqueda'}
+                    </p>
                   </div>
                 </TableCell>
               </TableRow>

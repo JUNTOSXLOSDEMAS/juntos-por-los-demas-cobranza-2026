@@ -1,5 +1,5 @@
 import prisma from '@/lib/prisma';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
@@ -7,19 +7,53 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
 
 
 
-export default async function ValoracionesPage() {
+const COLUMNS: DataColumn[] = [
+  { key: 'receipt', label: 'Nota / Folio', className: 'font-medium text-slate-600' },
+  { key: 'date', label: 'Fecha', type: 'date' },
+  { key: 'name', label: 'Nombre', className: 'font-medium' },
+  { key: 'notes', label: 'Notas Adicionales', className: 'text-sm text-slate-600' },
+  { key: 'amount', label: 'Importe', type: 'money', align: 'right', className: 'font-bold text-slate-800' },
+];
+
+export default async function ValoracionesPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
+  const params = await searchParams;
+  const current = currentMexicoMonth();
+  const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+  const month = parseMonthFilter(params.m, current.month);
+  const { start, end } = periodRange(year, month);
+
+  // solo cobros confirmados: los cancelados y las transferencias sin conciliar no son ingreso
   const valuations = await prisma.payment.findMany({
-    where: { isQuickPayment: true },
+    where: { isQuickPayment: true, status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' }
   });
 
   const totalValuations = valuations.reduce((acc, p) => acc + p.finalAmountPaid, 0);
+
+  const rows: DataRow[] = valuations.map(val => ({
+    id: val.id,
+    values: {
+      receipt: val.receiptNumber,
+      date: val.paymentDate.getTime(),
+      name: val.quickPaymentName,
+      notes: val.quickPaymentNotes || '-',
+      amount: val.finalAmountPaid,
+    },
+    searchExtra: format(toMexicoTime(val.paymentDate), "d MMMM yyyy", { locale: es }),
+    display: {
+      date: format(toMexicoTime(val.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
+      amount: `$${val.finalAmountPaid.toFixed(2)}`,
+    },
+  }));
 
   return (
     <div className="space-y-6">
@@ -32,9 +66,10 @@ export default async function ValoracionesPage() {
           </Link>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Valoraciones (Caja Rápida)</h1>
-            <p className="text-slate-500 mt-1">Historial de pagos de primera vez / valoraciones médicas.</p>
+            <p className="text-slate-500 mt-1">Pagos de primera vez / valoraciones médicas de {periodLabel(year, month)}.</p>
           </div>
         </div>
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -45,38 +80,13 @@ export default async function ValoracionesPage() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nota / Folio</TableHead>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Notas Adicionales</TableHead>
-              <TableHead className="text-right">Importe</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {valuations.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-6 text-slate-500">
-                  No hay valoraciones registradas.
-                </TableCell>
-              </TableRow>
-            ) : (
-              valuations.map((val) => (
-                <TableRow key={val.id}>
-                  <TableCell className="font-medium text-slate-600">{val.receiptNumber}</TableCell>
-                  <TableCell>{format(val.paymentDate, "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
-                  <TableCell className="font-medium">{val.quickPaymentName}</TableCell>
-                  <TableCell className="text-sm text-slate-600">{val.quickPaymentNotes || '-'}</TableCell>
-                  <TableCell className="text-right font-bold text-slate-800">
-                    ${val.finalAmountPaid.toFixed(2)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={COLUMNS}
+          rows={rows}
+          searchPlaceholder="Buscar por nota, nombre o fecha"
+          emptyMessage="No hay valoraciones registradas."
+          initialSort={{ key: 'date', dir: 'desc' }}
+        />
       </div>
     </div>
   );

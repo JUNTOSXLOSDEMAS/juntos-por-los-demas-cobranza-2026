@@ -2,6 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { assertAuthorized } from '@/lib/auth-guards';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
 
 export async function getAuditReportData(periodMonth: number, periodYear: number) {
   await assertAuthorized();
@@ -21,7 +22,9 @@ export async function getAuditReportData(periodMonth: number, periodYear: number
           }
         }
       },
+      // un pago anulado regresa el cargo a pendiente pero conserva sus asignaciones: no es dinero pagado
       paymentAllocations: {
+        where: { payment: { status: { not: 'CANCELLED' } } },
         include: { payment: true }
       }
     },
@@ -41,7 +44,7 @@ export async function getAuditReportData(periodMonth: number, periodYear: number
       : null;
     
     const weekOfPayment = firstPaymentDate 
-      ? Math.ceil(firstPaymentDate.getDate() / 7) 
+      ? Math.ceil(toMexicoTime(firstPaymentDate).getDate() / 7) 
       : null;
 
     return {

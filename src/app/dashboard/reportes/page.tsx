@@ -1,13 +1,20 @@
 import prisma from '@/lib/prisma';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronDown, FileText, UserX, AlertTriangle, Receipt, Stethoscope, TrendingUp } from 'lucide-react';
+import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
+import { BarChartView } from '@/components/reports/charts/BarChartView';
+import { SERIES_COLORS } from '@/components/reports/charts/colors';
+import { roundMoney } from '@/lib/billing/packages';
+import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
+import { MONTH_NAMES } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +27,26 @@ const methodEs: Record<string, string> = {
   ESPECIE: 'Especie'
 };
 
-export default async function ReportesPage() {
+const COLUMNS: DataColumn[] = [
+  { key: 'date', label: 'Fecha', type: 'date' },
+  { key: 'concept', label: 'Concepto / Paciente' },
+  { key: 'method', label: 'Método' },
+  { key: 'recordedBy', label: 'Registrado Por', className: 'text-xs' },
+  { key: 'amount', label: 'Monto', type: 'money', align: 'right' },
+];
+
+export default async function ReportesPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
-  // Obtenemos los últimos 50 pagos para optimizar la carga de la página
+  const params = await searchParams;
+  const current = currentMexicoMonth();
+  const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+  const month = parseMonthFilter(params.m, current.month);
+  const period = periodLabel(year, month);
+  const { start, end } = periodRange(year, month);
+
+  // solo cobros confirmados: los cancelados y las transferencias sin conciliar no son ingreso todavia
   const payments = await prisma.payment.findMany({
-    take: 50,
+    where: { status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' },
     include: {
       patient: true,
@@ -33,7 +55,7 @@ export default async function ReportesPage() {
   });
 
   const sponsorPayments = await prisma.sponsorPayment.findMany({
-    take: 50,
+    where: { status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' },
     include: { sponsor: true }
   });
@@ -41,7 +63,7 @@ export default async function ReportesPage() {
   const allPayments = [
     ...payments.map(p => ({ ...p, type: 'PATIENT' as const })),
     ...sponsorPayments.map(p => ({ ...p, type: 'SPONSOR' as const, finalAmountPaid: p.amount }))
-  ].sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()).slice(0, 50);
+  ].sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime());
 
   // Sumamos el dinero real y omitimos los pagos en especie
   const totalIngresos = allPayments.reduce((acc, p) => {
@@ -49,10 +71,78 @@ export default async function ReportesPage() {
     return acc + p.finalAmountPaid;
   }, 0);
 
+  // graficas: solo dinero real, igual que el total (lo pagado en especie no entra)
+  const realPayments = allPayments.filter(p => p.paymentMethod !== 'ESPECIE');
+  const timeChart = month
+    ? Array.from({ length: Math.ceil(new Date(year, month, 0).getDate() / 7) }, (_, i) => ({ periodo: `Semana ${i + 1}`, ingresos: 0 }))
+    : MONTH_NAMES.map(name => ({ periodo: name.slice(0, 3), ingresos: 0 }));
+  for (const p of realPayments) {
+    const index = month
+      ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
+      : mexicoYearMonth(p.paymentDate).month - 1;
+    // por si el calculo de la zona horaria diera un dia fuera del mes
+    const bucket = Math.min(Math.max(index, 0), timeChart.length - 1);
+    timeChart[bucket].ingresos = roundMoney(timeChart[bucket].ingresos + p.finalAmountPaid);
+  }
+  const byMethod = new Map<string, number>();
+  for (const p of realPayments) {
+    const label = methodEs[p.paymentMethod] || p.paymentMethod;
+    byMethod.set(label, roundMoney((byMethod.get(label) ?? 0) + p.finalAmountPaid));
+  }
+  const methodChart = [...byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([metodo, ingresos]) => ({ metodo, ingresos }));
+
+  // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
+  const rows: DataRow[] = allPayments.map(payment => {
+    const detail = payment as any;
+    const method = methodEs[payment.paymentMethod] || payment.paymentMethod;
+    let title: string;
+    let subtitle: string;
+    if (payment.type === 'SPONSOR') {
+      title = `Padrino: ${detail.sponsor?.name}`;
+      subtitle = `Donativo ${detail.periodCovered || ''}`;
+    } else if (detail.isQuickPayment) {
+      title = `Caja Rápida: ${detail.quickPaymentName}`;
+      subtitle = detail.quickPaymentNotes ? `Nota: ${detail.quickPaymentNotes}` : '';
+    } else {
+      title = `Paciente: ${detail.patient?.fullName}`;
+      subtitle = `Cubrió ${detail.chargeAllocations?.length} mes(es)`;
+    }
+    return {
+      id: payment.id,
+      values: {
+        date: payment.paymentDate.getTime(),
+        concept: title,
+        method,
+        recordedBy: detail.recordedBy || 'Sistema',
+        amount: payment.finalAmountPaid,
+      },
+      searchExtra: `${subtitle} ${format(toMexicoTime(payment.paymentDate), "d MMMM yyyy", { locale: es })}`,
+      display: {
+        date: format(toMexicoTime(payment.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
+        concept: (
+          <div className="flex flex-col">
+            <span className="font-medium">{title}</span>
+            {subtitle && <span className="text-xs text-slate-500">{subtitle}</span>}
+          </div>
+        ),
+        method: (
+          <>
+            {method}
+            {payment.paymentMethod === 'ESPECIE' && <span className="block text-[10px] text-orange-500">(No suma al total)</span>}
+          </>
+        ),
+        amount: <span className="font-bold text-green-600">${payment.finalAmountPaid.toFixed(2)}</span>,
+      },
+    };
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 xl:gap-0">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Ingresos</h1>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Ingresos</h1>
+          <p className="text-slate-500 mt-1">Cobros confirmados de {period}.</p>
+        </div>
         
         {/* el menu que sale cuando lo ves en celular */}
         <div className="xl:hidden">
@@ -81,16 +171,10 @@ export default async function ReportesPage() {
                   Reporte de Bajas
                 </DropdownMenuItem>
               </Link>
-              <Link href="/dashboard/reportes/padrinos-atrasados">
+              <Link href="/dashboard/reportes/clientes-atrasados">
                 <DropdownMenuItem className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50">
                   <AlertTriangle className="w-4 h-4 mr-2" />
-                  Padrinos Atrasados
-                </DropdownMenuItem>
-              </Link>
-              <Link href="/dashboard/reportes/facturacion">
-                <DropdownMenuItem className="cursor-pointer text-blue-600 focus:text-blue-600 focus:bg-blue-50">
-                  <Receipt className="w-4 h-4 mr-2" />
-                  Recibos de Donativo
+                  Clientes Atrasados
                 </DropdownMenuItem>
               </Link>
               <Link href="/dashboard/reportes/auditoria">
@@ -114,11 +198,8 @@ export default async function ReportesPage() {
           <Link href="/dashboard/reportes/bajas">
             <Button variant="outline">Ver Reporte de Bajas</Button>
           </Link>
-          <Link href="/dashboard/reportes/padrinos-atrasados">
-            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Ver Padrinos Atrasados</Button>
-          </Link>
-          <Link href="/dashboard/reportes/facturacion">
-            <Button variant="outline" className="text-blue-600 border-blue-200 hover:bg-blue-50">Recibos de Donativo</Button>
+          <Link href="/dashboard/reportes/clientes-atrasados">
+            <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Clientes Atrasados</Button>
           </Link>
           <Link href="/dashboard/reportes/auditoria">
             <Button variant="outline" className="text-emerald-700 border-emerald-200 hover:bg-emerald-50">Auditoría (Particulares)</Button>
@@ -126,70 +207,54 @@ export default async function ReportesPage() {
         </div>
       </div>
 
+      <div className="flex justify-end">
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
+      </div>
+
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="text-sm font-medium text-slate-500">Ingresos (últimos 50 pagos)</p>
+          <p className="text-sm font-medium text-slate-500">Ingresos de {period}</p>
           <h2 className="text-3xl font-extrabold mt-2 text-green-600">${totalIngresos.toFixed(2)}</h2>
         </div>
       </div>
 
+      {realPayments.length > 0 && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">{month ? 'Ingresos por semana' : 'Ingresos por mes'}</h2>
+            <BarChartView
+              data={timeChart}
+              categoryKey="periodo"
+              valueFormat="currency"
+              ariaLabel={`Gráfica de barras: ingresos ${month ? 'por semana' : 'por mes'} en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">Ingresos por método de pago</h2>
+            <BarChartView
+              data={methodChart}
+              categoryKey="metodo"
+              orientation="bars"
+              valueFormat="currency"
+              showValueLabels
+              height={Math.max(160, methodChart.length * 40 + 40)}
+              ariaLabel={`Gráfica de barras: ingresos por método de pago en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
-        <Table className="min-w-[800px] whitespace-nowrap">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Fecha</TableHead>
-              <TableHead>Concepto / Paciente</TableHead>
-              <TableHead>Método</TableHead>
-              <TableHead>Registrado Por</TableHead>
-              <TableHead className="text-right">Monto</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {allPayments.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-6 text-slate-500">
-                  No hay pagos registrados aún.
-                </TableCell>
-              </TableRow>
-            ) : (
-              allPayments.map((payment) => (
-                <TableRow key={payment.id}>
-                  <TableCell>{format(payment.paymentDate, "d 'de' MMMM, yyyy", { locale: es })}</TableCell>
-                  <TableCell>
-                    {payment.type === 'SPONSOR' ? (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Padrino: {(payment as any).sponsor?.name}</span>
-                        <span className="text-xs text-slate-500">Donativo {(payment as any).periodCovered || ''}</span>
-                      </div>
-                    ) : (payment as any).isQuickPayment ? (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Caja Rápida: {(payment as any).quickPaymentName}</span>
-                        {(payment as any).quickPaymentNotes && (
-                          <span className="text-xs text-slate-500">Nota: {(payment as any).quickPaymentNotes}</span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col">
-                        <span className="font-medium">Paciente: {(payment as any).patient?.fullName}</span>
-                        <span className="text-xs text-slate-500">
-                          Cubrió {(payment as any).chargeAllocations?.length} mes(es)
-                        </span>
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {methodEs[payment.paymentMethod] || payment.paymentMethod}
-                    {payment.paymentMethod === 'ESPECIE' && <span className="block text-[10px] text-orange-500">(No suma al total)</span>}
-                  </TableCell>
-                  <TableCell className="text-xs">{(payment as any).recordedBy || 'Sistema'}</TableCell>
-                  <TableCell className="text-right font-bold text-green-600">
-                    ${payment.finalAmountPaid.toFixed(2)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          columns={COLUMNS}
+          rows={rows}
+          className="min-w-[800px]"
+          searchPlaceholder="Buscar por paciente, método, monto o fecha"
+          emptyMessage="No hay pagos registrados aún."
+          initialSort={{ key: 'date', dir: 'desc' }}
+        />
       </div>
     </div>
   );
