@@ -82,7 +82,7 @@ export default async function CobranzaPage() {
 
       <CobranzaTable
         patients={patients}
-        groupedServices={groupedServices}
+        groupedServices={canEdit ? groupedServices : {}}
         recordedBy={user?.name || 'Desconocido'}
         canEdit={canEdit}
         isAdmin={isAdmin}
