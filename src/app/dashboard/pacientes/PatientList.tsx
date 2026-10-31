@@ -166,6 +166,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
       {sessionsPatient && (
         <SessionsModal
           patient={sessionsPatient}
+          packages={groupedServices[sessionsPatient.serviceName] ?? []}
           balance={sessionBalances[sessionsPatient.id] ?? EMPTY_BALANCE}
           canEdit={canEdit}
           isAdmin={isAdmin}
