@@ -118,6 +118,7 @@ export async function unlockUser(id: string) {
 
   try {
     await prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
+    console.info(`Cuenta desbloqueada por ${access.user.name}: ${id}`);
     revalidatePath('/dashboard/configuracion');
     return { success: true };
   } catch {
