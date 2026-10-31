@@ -248,3 +248,17 @@ model Expense {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
+
+// hoja editable de conciliacion: una por mes, donde se pega lo que sale del CRM
+model ReconciliationSheet {
+  id          String   @id @default(cuid())
+  periodYear  Int
+  periodMonth Int
+  headers     String[] // vacio si la hoja no tiene fila de encabezados
+  rows        Json     // arreglo de arreglos de texto
+  updatedBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([periodYear, periodMonth])
+}
