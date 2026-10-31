@@ -23,6 +23,9 @@ export default async function LoginPage() {
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow-xl shadow-blue-900/5 sm:rounded-2xl sm:px-10 border border-slate-100">
           <LoginForm />
+          <p className="mt-6 text-center text-xs text-slate-400">
+            Por seguridad, después de 5 intentos fallidos la cuenta se bloquea 15 minutos.
+          </p>
         </div>
       </div>
     </div>
