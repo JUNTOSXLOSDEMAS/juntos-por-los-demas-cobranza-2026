@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 import type { getAuditReportData } from '@/lib/actions/report.actions';
+import { toCsv } from '@/lib/utils/csv';
 
 type Props = {
   data: Awaited<ReturnType<typeof getAuditReportData>>;
@@ -33,25 +34,23 @@ export function ExportCsvButton({ data, filename }: Props) {
       'Estado'
     ];
 
-    const csvContent = [
-      headers.join(','),
-      ...data.map(row => [
-        row.semanaDePago || '',
-        `"${row.mesFactura || ''}"`,
-        `"${row.area}"`,
-        `"${row.folio}"`,
-        `"${row.nombre}"`,
-        `"${row.servicio}"`,
-        row.vxs,
-        row.pago,
-        row.precioDeLista,
-        `"${row.inscripcionORecargo}"`,
-        row.descuento,
-        row.recargos,
-        `"${row.comentarios.replace(/"/g, '""')}"`,
-        row.estado
-      ].join(','))
-    ].join('\n');
+    // todas las celdas llevan comillas escapadas y las que parecen formula van con apostrofo (ver toCsv)
+    const csvContent = toCsv(headers, data.map(row => [
+      row.semanaDePago,
+      row.mesFactura,
+      row.area,
+      row.folio,
+      row.nombre,
+      row.servicio,
+      row.vxs,
+      row.pago,
+      row.precioDeLista,
+      row.inscripcionORecargo,
+      row.descuento,
+      row.recargos,
+      row.comentarios,
+      row.estado
+    ]));
 
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
