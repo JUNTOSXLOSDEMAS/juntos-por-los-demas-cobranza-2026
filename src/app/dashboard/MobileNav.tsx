@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { SidebarNav } from "./SidebarNav";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { roleLabel } from "@/lib/roles";
+import { BrandMark } from "@/components/brand/BrandMark";
 
 export function MobileNav({ role, name, email }: { role?: string, name?: string, email?: string }) {
   const [open, setOpen] = useState(false);
@@ -19,9 +20,7 @@ export function MobileNav({ role, name, email }: { role?: string, name?: string,
       </SheetTrigger>
       <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col bg-white/95 backdrop-blur-xl">
         <div className="p-8 flex flex-col items-center text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-jpld.png" alt="Juntos por los Demás" className="mb-4 object-contain w-[140px] h-[80px] drop-shadow-sm" />
-          <p className="text-[11px] uppercase tracking-widest font-semibold text-slate-400">Sistema de Administración</p>
+          <BrandMark />
         </div>
         
         <div className="flex-1 overflow-y-auto" onClick={() => setOpen(false)}>

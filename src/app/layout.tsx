@@ -8,8 +8,8 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Juntos por los Demás - Cobranza",
-  description: "Sistema de administración y cobranza para Juntos por los Demás.",
+  title: "Sistema de Cobranza",
+  description: "Sistema de administración y cobranza.",
 };
 
 export default function RootLayout({
