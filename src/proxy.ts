@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { isDemoMode } from '@/lib/demo-mode';
 
 // chequeo optimista: solo ve si existe la cookie; cada pagina y accion valida la sesion real
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const token = request.cookies.get('authjs.session-token')?.value || request.cookies.get('__Secure-authjs.session-token')?.value || request.cookies.get('next-auth.session-token')?.value || request.cookies.get('__Secure-next-auth.session-token')?.value;
   const hasSessionCookie = !!token;
 
