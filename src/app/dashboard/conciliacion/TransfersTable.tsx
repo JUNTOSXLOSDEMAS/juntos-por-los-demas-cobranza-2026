@@ -1,6 +1,5 @@
 "use client";
 
-import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SortableHead } from '@/components/table/SortableHead';
@@ -12,7 +11,8 @@ import { ConciliationActions } from './ConciliationActions';
 export type TransferRow = {
   id: string;
   type: 'PATIENT' | 'SPONSOR';
-  createdAt: number; // milisegundos
+  createdAt: number; // milisegundos, para ordenar
+  dateLabel: string; // ya en hora de Mexico, para que servidor y navegador pinten lo mismo
   name: string;
   folio: string;
   amount: number;
@@ -29,7 +29,7 @@ const sorters = {
 };
 
 const searchText = (r: TransferRow) =>
-  [r.name, r.folio, r.type === 'PATIENT' ? 'paciente' : 'padrino', r.amount.toFixed(2), r.period, r.recordedBy].join(' ');
+  [r.name, r.folio, r.dateLabel, r.type === 'PATIENT' ? 'paciente' : 'padrino', r.amount.toFixed(2), r.period, r.recordedBy].join(' ');
 
 export function TransfersTable({ rows, canEdit }: { rows: TransferRow[]; canEdit: boolean }) {
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows, searchText, sorters });
@@ -51,7 +51,7 @@ export function TransfersTable({ rows, canEdit }: { rows: TransferRow[]; canEdit
         <TableBody>
           {visible.map((payment) => (
             <TableRow key={payment.id}>
-              <TableCell>{format(new Date(payment.createdAt), 'dd/MM/yyyy HH:mm')}</TableCell>
+              <TableCell>{payment.dateLabel}</TableCell>
               <TableCell>
                 <span className="font-medium">{payment.name}</span>
                 {payment.type === 'PATIENT' ? (

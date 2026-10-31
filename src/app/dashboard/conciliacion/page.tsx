@@ -2,6 +2,8 @@ import { getPendingTransfers } from '@/lib/actions/payment.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { format } from 'date-fns';
 import { TransfersTable, type TransferRow } from './TransfersTable';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +17,7 @@ export default async function ConciliacionPage() {
       id: p.id,
       type: 'PATIENT' as const,
       createdAt: new Date(p.createdAt).getTime(),
+      dateLabel: format(toMexicoTime(new Date(p.createdAt)), 'dd/MM/yyyy HH:mm'),
       name: p.patient?.fullName ?? '',
       folio: p.patient?.folio ?? '',
       amount: p.finalAmountPaid,
@@ -25,6 +28,7 @@ export default async function ConciliacionPage() {
       id: p.id,
       type: 'SPONSOR' as const,
       createdAt: new Date(p.createdAt).getTime(),
+      dateLabel: format(toMexicoTime(new Date(p.createdAt)), 'dd/MM/yyyy HH:mm'),
       name: p.sponsor?.name ?? '',
       folio: p.sponsor?.folio ?? '',
       amount: p.amount,
