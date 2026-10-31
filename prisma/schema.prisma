@@ -17,6 +17,8 @@ model User {
   role         String   @default("STAFF") // ADMIN | STAFF | CONTABILIDAD (solo lectura)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
+  failedLogins Int      @default(0) // intentos fallidos seguidos; se reinicia al entrar bien
+  lockedUntil  DateTime? // la cuenta no entra hasta esta fecha
 }
 
 // catalogo de servicios
