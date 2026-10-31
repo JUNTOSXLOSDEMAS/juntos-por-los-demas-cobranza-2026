@@ -80,7 +80,9 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
     const index = month
       ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
       : mexicoYearMonth(p.paymentDate).month - 1;
-    timeChart[index].ingresos = roundMoney(timeChart[index].ingresos + p.finalAmountPaid);
+    // por si el calculo de la zona horaria diera un dia fuera del mes
+    const bucket = Math.min(Math.max(index, 0), timeChart.length - 1);
+    timeChart[bucket].ingresos = roundMoney(timeChart[bucket].ingresos + p.finalAmountPaid);
   }
   const byMethod = new Map<string, number>();
   for (const p of realPayments) {
@@ -114,9 +116,9 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         recordedBy: detail.recordedBy || 'Sistema',
         amount: payment.finalAmountPaid,
       },
-      searchExtra: `${subtitle} ${format(payment.paymentDate, "d MMMM yyyy", { locale: es })}`,
+      searchExtra: `${subtitle} ${format(toMexicoTime(payment.paymentDate), "d MMMM yyyy", { locale: es })}`,
       display: {
-        date: format(payment.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+        date: format(toMexicoTime(payment.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
         concept: (
           <div className="flex flex-col">
             <span className="font-medium">{title}</span>

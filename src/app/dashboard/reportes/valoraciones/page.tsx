@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
@@ -47,9 +48,9 @@ export default async function ValoracionesPage({ searchParams }: { searchParams:
       notes: val.quickPaymentNotes || '-',
       amount: val.finalAmountPaid,
     },
-    searchExtra: format(val.paymentDate, "d MMMM yyyy", { locale: es }),
+    searchExtra: format(toMexicoTime(val.paymentDate), "d MMMM yyyy", { locale: es }),
     display: {
-      date: format(val.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+      date: format(toMexicoTime(val.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
       amount: `$${val.finalAmountPaid.toFixed(2)}`,
     },
   }));
