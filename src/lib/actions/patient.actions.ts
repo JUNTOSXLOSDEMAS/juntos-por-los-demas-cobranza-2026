@@ -69,7 +69,7 @@ export async function createPatient(data: PatientInput) {
 
     const settings = await prisma.systemSettings.findFirst();
     // la inscripcion propia del servicio (ej. natacion) manda sobre la cuota general
-    const inscriptionFee = price.service.inscriptionFee ?? (settings?.inscriptionFee || 1700);
+    const inscriptionFee = price.service.inscriptionFee ?? settings?.inscriptionFee ?? 1700;
 
     let newFolio = data.folio || undefined;
     if (!newFolio) {

@@ -170,7 +170,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                     defaultValue={srv.inscriptionFee ?? ''}
                     placeholder="general"
                     className="h-8 w-24"
-                    onBlur={(e) => handleInscriptionFee(srv, e.target.value)}
+                    onBlur={(e) => { if (!e.target.validity.badInput) handleInscriptionFee(srv, e.target.value); }}
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Se cobra por paquete de sesiones; no genera mensualidad">
