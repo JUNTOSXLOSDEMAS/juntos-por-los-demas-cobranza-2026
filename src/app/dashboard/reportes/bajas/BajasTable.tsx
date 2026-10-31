@@ -37,7 +37,7 @@ const searchText = (r: BajaRow) =>
   [r.folio ?? '', r.fullName, r.serviceName, r.reason, r.dateLabel, r.isOneTime ? 'pago unico' : ''].join(' ');
 
 // las bajas se agrupan por mes (el mas reciente primero) y el orden elegido se aplica dentro de cada mes
-export function BajasTable({ rows, year }: { rows: BajaRow[]; year: number }) {
+export function BajasTable({ rows, year, periodLabel }: { rows: BajaRow[]; year: number; periodLabel: string }) {
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({
     rows,
     searchText,
@@ -70,7 +70,7 @@ export function BajasTable({ rows, year }: { rows: BajaRow[]; year: number }) {
           {groups.length === 0 ? (
             <TableRow>
               <TableCell colSpan={7} className="text-center py-6 text-slate-500">
-                {total === 0 ? `No hay bajas registradas en ${year}.` : 'Ninguna baja coincide con la búsqueda.'}
+                {total === 0 ? `No hay bajas registradas en ${periodLabel}.` : 'Ninguna baja coincide con la búsqueda.'}
               </TableCell>
             </TableRow>
           ) : groups.flatMap(([month, monthRows]) => {

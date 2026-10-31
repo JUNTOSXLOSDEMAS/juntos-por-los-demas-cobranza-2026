@@ -7,6 +7,9 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,10 +23,17 @@ const COLUMNS: DataColumn[] = [
   { key: 'amount', label: 'Importe', type: 'money', align: 'right', className: 'font-bold text-slate-800' },
 ];
 
-export default async function ValoracionesPage() {
+export default async function ValoracionesPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
+  const params = await searchParams;
+  const current = currentMexicoMonth();
+  const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+  const month = parseMonthFilter(params.m, current.month);
+  const { start, end } = periodRange(year, month);
+
+  // solo cobros confirmados: los cancelados y las transferencias sin conciliar no son ingreso
   const valuations = await prisma.payment.findMany({
-    where: { isQuickPayment: true },
+    where: { isQuickPayment: true, status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' }
   });
 
@@ -38,9 +48,9 @@ export default async function ValoracionesPage() {
       notes: val.quickPaymentNotes || '-',
       amount: val.finalAmountPaid,
     },
-    searchExtra: format(val.paymentDate, "d MMMM yyyy", { locale: es }),
+    searchExtra: format(toMexicoTime(val.paymentDate), "d MMMM yyyy", { locale: es }),
     display: {
-      date: format(val.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+      date: format(toMexicoTime(val.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
       amount: `$${val.finalAmountPaid.toFixed(2)}`,
     },
   }));
@@ -56,9 +66,10 @@ export default async function ValoracionesPage() {
           </Link>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Valoraciones (Caja Rápida)</h1>
-            <p className="text-slate-500 mt-1">Historial de pagos de primera vez / valoraciones médicas.</p>
+            <p className="text-slate-500 mt-1">Pagos de primera vez / valoraciones médicas de {periodLabel(year, month)}.</p>
           </div>
         </div>
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">

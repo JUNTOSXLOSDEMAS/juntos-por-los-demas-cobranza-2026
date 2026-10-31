@@ -8,6 +8,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
 
 import { requirePageUser } from '@/lib/auth-guards';
+import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
+import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
+import { BarChartView } from '@/components/reports/charts/BarChartView';
+import { SERIES_COLORS } from '@/components/reports/charts/colors';
+import { roundMoney } from '@/lib/billing/packages';
+import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
+import { MONTH_NAMES } from '@/lib/utils/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +35,18 @@ const COLUMNS: DataColumn[] = [
   { key: 'amount', label: 'Monto', type: 'money', align: 'right' },
 ];
 
-export default async function ReportesPage() {
+export default async function ReportesPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
-  // Obtenemos los últimos 50 pagos para optimizar la carga de la página
+  const params = await searchParams;
+  const current = currentMexicoMonth();
+  const year = parseIntParam(params.y, FIRST_REPORT_YEAR, current.year) ?? current.year;
+  const month = parseMonthFilter(params.m, current.month);
+  const period = periodLabel(year, month);
+  const { start, end } = periodRange(year, month);
+
+  // solo cobros confirmados: los cancelados y las transferencias sin conciliar no son ingreso todavia
   const payments = await prisma.payment.findMany({
-    take: 50,
+    where: { status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' },
     include: {
       patient: true,
@@ -41,7 +55,7 @@ export default async function ReportesPage() {
   });
 
   const sponsorPayments = await prisma.sponsorPayment.findMany({
-    take: 50,
+    where: { status: 'COMPLETED', paymentDate: { gte: start, lt: end } },
     orderBy: { paymentDate: 'desc' },
     include: { sponsor: true }
   });
@@ -49,13 +63,33 @@ export default async function ReportesPage() {
   const allPayments = [
     ...payments.map(p => ({ ...p, type: 'PATIENT' as const })),
     ...sponsorPayments.map(p => ({ ...p, type: 'SPONSOR' as const, finalAmountPaid: p.amount }))
-  ].sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()).slice(0, 50);
+  ].sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime());
 
   // Sumamos el dinero real y omitimos los pagos en especie
   const totalIngresos = allPayments.reduce((acc, p) => {
     if (p.paymentMethod === 'ESPECIE') return acc;
     return acc + p.finalAmountPaid;
   }, 0);
+
+  // graficas: solo dinero real, igual que el total (lo pagado en especie no entra)
+  const realPayments = allPayments.filter(p => p.paymentMethod !== 'ESPECIE');
+  const timeChart = month
+    ? Array.from({ length: Math.ceil(new Date(year, month, 0).getDate() / 7) }, (_, i) => ({ periodo: `Semana ${i + 1}`, ingresos: 0 }))
+    : MONTH_NAMES.map(name => ({ periodo: name.slice(0, 3), ingresos: 0 }));
+  for (const p of realPayments) {
+    const index = month
+      ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
+      : mexicoYearMonth(p.paymentDate).month - 1;
+    // por si el calculo de la zona horaria diera un dia fuera del mes
+    const bucket = Math.min(Math.max(index, 0), timeChart.length - 1);
+    timeChart[bucket].ingresos = roundMoney(timeChart[bucket].ingresos + p.finalAmountPaid);
+  }
+  const byMethod = new Map<string, number>();
+  for (const p of realPayments) {
+    const label = methodEs[p.paymentMethod] || p.paymentMethod;
+    byMethod.set(label, roundMoney((byMethod.get(label) ?? 0) + p.finalAmountPaid));
+  }
+  const methodChart = [...byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([metodo, ingresos]) => ({ metodo, ingresos }));
 
   // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
   const rows: DataRow[] = allPayments.map(payment => {
@@ -82,9 +116,9 @@ export default async function ReportesPage() {
         recordedBy: detail.recordedBy || 'Sistema',
         amount: payment.finalAmountPaid,
       },
-      searchExtra: `${subtitle} ${format(payment.paymentDate, "d MMMM yyyy", { locale: es })}`,
+      searchExtra: `${subtitle} ${format(toMexicoTime(payment.paymentDate), "d MMMM yyyy", { locale: es })}`,
       display: {
-        date: format(payment.paymentDate, "d 'de' MMMM, yyyy", { locale: es }),
+        date: format(toMexicoTime(payment.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
         concept: (
           <div className="flex flex-col">
             <span className="font-medium">{title}</span>
@@ -105,7 +139,10 @@ export default async function ReportesPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 xl:gap-0">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Ingresos</h1>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Ingresos</h1>
+          <p className="text-slate-500 mt-1">Cobros confirmados de {period}.</p>
+        </div>
         
         {/* el menu que sale cuando lo ves en celular */}
         <div className="xl:hidden">
@@ -170,12 +207,44 @@ export default async function ReportesPage() {
         </div>
       </div>
 
+      <div className="flex justify-end">
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
+      </div>
+
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-          <p className="text-sm font-medium text-slate-500">Ingresos (últimos 50 pagos)</p>
+          <p className="text-sm font-medium text-slate-500">Ingresos de {period}</p>
           <h2 className="text-3xl font-extrabold mt-2 text-green-600">${totalIngresos.toFixed(2)}</h2>
         </div>
       </div>
+
+      {realPayments.length > 0 && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">{month ? 'Ingresos por semana' : 'Ingresos por mes'}</h2>
+            <BarChartView
+              data={timeChart}
+              categoryKey="periodo"
+              valueFormat="currency"
+              ariaLabel={`Gráfica de barras: ingresos ${month ? 'por semana' : 'por mes'} en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+            <h2 className="text-lg font-bold text-slate-800">Ingresos por método de pago</h2>
+            <BarChartView
+              data={methodChart}
+              categoryKey="metodo"
+              orientation="bars"
+              valueFormat="currency"
+              showValueLabels
+              height={Math.max(160, methodChart.length * 40 + 40)}
+              ariaLabel={`Gráfica de barras: ingresos por método de pago en ${period}`}
+              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
         <DataTable

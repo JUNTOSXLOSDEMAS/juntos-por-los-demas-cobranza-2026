@@ -4,6 +4,9 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
 import { StatCard } from '@/components/reports/StatCard';
+import { BarChartView } from '@/components/reports/charts/BarChartView';
+import { SERIES_COLORS } from '@/components/reports/charts/colors';
+import { currentMexicoMonth } from '@/lib/reports/params';
 import { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { roundMoney } from '@/lib/billing/packages';
@@ -55,6 +58,22 @@ export default async function ClientesAtrasadosPage() {
 
   const totalDebt = roundMoney(late.reduce((acc, p) => acc + p.debt, 0));
   const totalLateFee = roundMoney(late.reduce((acc, p) => acc + p.lateFee, 0));
+
+  // antiguedad = meses entre su mensualidad vencida mas vieja y el mes actual
+  const today = currentMexicoMonth();
+  const AGE_LABELS = ['Este mes', '1 mes', '2 meses', '3 meses o más'];
+  const ageBuckets = AGE_LABELS.map(label => ({ label, clients: 0, debt: 0 }));
+  for (const p of late) {
+    if (!p.oldest) continue;
+    const age = Math.max(0, (today.year * 12 + today.month) - (p.oldest.year * 12 + p.oldest.month));
+    const bucket = ageBuckets[Math.min(age, ageBuckets.length - 1)];
+    bucket.clients += 1;
+    bucket.debt = roundMoney(bucket.debt + p.debt);
+  }
+  const ageChart = ageBuckets.map(b => ({
+    antiguedad: `${b.label} · ${b.clients} ${b.clients === 1 ? 'cliente' : 'clientes'}`,
+    deuda: b.debt,
+  }));
 
   const rows: DataRow[] = late.map(p => {
     const badge = {
@@ -123,6 +142,25 @@ export default async function ClientesAtrasadosPage() {
           tone="slate"
         />
       </div>
+
+      {late.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
+          <div>
+            <h2 className="text-lg font-bold text-slate-800">Antigüedad de la deuda</h2>
+            <p className="text-sm text-slate-500">Deuda de cada cliente según el mes de su mensualidad vencida más antigua.</p>
+          </div>
+          <BarChartView
+            data={ageChart}
+            categoryKey="antiguedad"
+            orientation="bars"
+            valueFormat="currency"
+            showValueLabels
+            height={ageChart.length * 48 + 40}
+            ariaLabel="Gráfica de barras: deuda de los clientes atrasados según la antigüedad de su mensualidad vencida"
+            series={[{ key: 'deuda', name: 'Deuda', color: SERIES_COLORS.orange }]}
+          />
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-x-auto">
         <DataTable
