@@ -6,8 +6,6 @@ Cada prueba indica el rol con el que se hace: **A** = Administrador, **S** = Sta
 
 ## Antes de empezar
 
-> Los puntos de bloqueo de login, exportación CSV y vista en celular dependen de que sus cambios ya estén fusionados y desplegados (ver los PR abiertos).
-
 - [ ] Los SQL 004 a 008 ya se corrieron en la base real, en el orden de [README → Cambios de base de datos](../README.md#cambios-de-base-de-datos).
 - [ ] Hay una cuenta de cada rol: una Administrador (mejor dos), una Staff y una Contabilidad.
 - [ ] El despliegue en producción corresponde al último cambio (ver que en Vercel el último despliegue de producción esté en verde).

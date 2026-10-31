@@ -23,6 +23,6 @@ Cosas que el sistema no puede decidir solo. Ninguna bloquea el uso, pero convien
 ## Operación
 
 10. **Dos administradores:** conviene tener al menos dos cuentas de administrador, por si una se bloquea o se olvida la contraseña.
-11. **Despliegue:** verificar con quien administra Vercel que el usuario de GitHub con el que se publican los cambios tenga acceso al equipo de Vercel. Si no lo tiene, Vercel **bloquea los despliegues** (en GitHub se ve el aviso "Deployment was blocked") y lo que se fusiona no llega a producción.
+11. **Despliegue:** el 31 de octubre Vercel bloqueaba los despliegues porque el usuario de GitHub con el que se publican los cambios no estaba ligado a la cuenta de Vercel. Ya se resolvió y los cambios se publican solos. Si algún día vuelve a aparecer el aviso "Deployment was blocked" en GitHub, lo fusionado no llega a producción hasta revisarlo con quien administra Vercel.
 12. **Respaldos:** confirmar la frecuencia de los respaldos de Supabase y quién los revisa.
 13. **Vista en celular:** hoy las tablas se deslizan hacia los lados en el teléfono. Si la recepción va a cobrar desde el celular, vale la pena una vista de tarjetas.

@@ -22,7 +22,7 @@ Escribe tu usuario y contraseña y pulsa **Iniciar Sesión**. La sesión dura un
 
 - Las contraseñas tienen **mínimo 10 caracteres**.
 - Si olvidas tu contraseña, pide a un administrador que te ponga una nueva (Configuración → Cuentas de Personal → lápiz).
-- Cuando esté activo el bloqueo por intentos fallidos (SQL 008), **después de 5 intentos con la contraseña mal la cuenta se bloquea 15 minutos**. Un administrador puede desbloquearla antes desde Configuración → Cuentas de Personal.
+- **Después de 5 intentos con la contraseña mal la cuenta se bloquea 15 minutos**. Un administrador puede desbloquearla antes desde Configuración → Cuentas de Personal.
 
 ### Qué puede hacer cada rol
 
@@ -69,10 +69,12 @@ La pantalla principal. Cada fila es un paciente.
 
 - **Reloj:** historial de pagos del paciente.
 - **Cobrar:** abre el cobro (se apaga si el paciente no debe nada).
-- **Cargo Extra:** agrega un cargo suelto (material, evaluación, etc.).
+- **+ (Cargo Extra):** agrega un cargo suelto (material, evaluación, etc.). Al pasar el cursor sobre el botón aparece su nombre.
 - **Lápiz:** edita los datos del paciente.
 
-> En una pantalla chica la tabla se desliza hacia los lados: usa el dedo o la barra de abajo para llegar a los botones.
+> En una pantalla chica la tabla se desliza hacia los lados: usa el dedo o la barra de abajo. La columna **Acciones** se queda fija a la derecha para que el botón Cobrar siempre esté a la mano.
+
+<img src="capturas/20-cobranza-celular.png" alt="Control de Cobranza en el celular" width="320">
 
 ### 2.2 Cobrar a un paciente
 
@@ -221,7 +223,7 @@ Solo para administradores. Tiene tres pestañas.
 
 - Roles: Administrador, Staff y Contabilidad (solo lectura).
 - Una cuenta desactivada ya no puede entrar. No puedes quitarte a ti mismo el rol de administrador ni desactivar tu propia cuenta.
-- Cuando el bloqueo por intentos fallidos esté activo, aquí aparece **Bloqueado hasta HH:MM** y un botón **Desbloquear**. Ponerle una contraseña nueva a alguien también lo desbloquea.
+- Una cuenta bloqueada por intentos fallidos muestra **Bloqueado hasta HH:MM** (como en la captura) y un candado naranja para **Desbloquear**. Ponerle una contraseña nueva a alguien también lo desbloquea.
 - Conviene tener **dos administradores**, por si uno olvida su contraseña.
 
 ### 3.3 Cada mes
