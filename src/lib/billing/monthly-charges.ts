@@ -12,7 +12,7 @@ export async function generateMonthlyCharges() {
   const dueDate = getBusinessDays(
     new Date(currentYear, currentMonth - 1, 1),
     settings?.holidays || [],
-    settings?.daysBeforeLateFee || 5
+    settings?.daysBeforeLateFee ?? 5
   );
 
   const activePatients = await prisma.patient.findMany({

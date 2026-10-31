@@ -26,13 +26,14 @@ type Props = {
 
 export function RulesTab({ settings }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [lateFeePercentage, setLateFeePercentage] = useState(settings.lateFeePercentage * 100);
-  const [daysBeforeLateFee, setDaysBeforeLateFee] = useState(settings.daysBeforeLateFee);
-  const [weeksBeforeSuspension, setWeeksBeforeSuspension] = useState(settings.weeksBeforeSuspension);
+  const [lateFeePercentage, setLateFeePercentage] = useState<number | ''>(Math.round(settings.lateFeePercentage * 10000) / 100);
+  const [quarterlyDiscount, setQuarterlyDiscount] = useState<number | ''>(Math.round(settings.quarterlyDiscount * 10000) / 100);
+  const [daysBeforeLateFee, setDaysBeforeLateFee] = useState<number | ''>(settings.daysBeforeLateFee);
+  const [weeksBeforeSuspension, setWeeksBeforeSuspension] = useState<number | ''>(settings.weeksBeforeSuspension);
   const [holidays, setHolidays] = useState<Date[]>(settings.holidays);
   const [newHoliday, setNewHoliday] = useState('');
   
-  const [inscriptionFee, setInscriptionFee] = useState(settings.inscriptionFee);
+  const [inscriptionFee, setInscriptionFee] = useState<number | ''>(settings.inscriptionFee);
   const [patientCategories, setPatientCategories] = useState<string[]>(settings.patientCategories);
   const [newCategory, setNewCategory] = useState('');
   const [scheduleTypes, setScheduleTypes] = useState<string[]>(settings.scheduleTypes);
@@ -55,14 +56,20 @@ export function RulesTab({ settings }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // un campo vacio no se guarda como 0: se avisa para que lo llenen
+    if ([lateFeePercentage, quarterlyDiscount, daysBeforeLateFee, weeksBeforeSuspension, inscriptionFee].some(v => v === '')) {
+      alert('Llena todos los parámetros operativos.');
+      return;
+    }
     setIsSubmitting(true);
 
     const res = await updateSystemSettings({
-      lateFeePercentage: lateFeePercentage / 100,
-      daysBeforeLateFee,
-      weeksBeforeSuspension,
+      lateFeePercentage: Number(lateFeePercentage) / 100,
+      quarterlyDiscount: Number(quarterlyDiscount) / 100,
+      daysBeforeLateFee: Number(daysBeforeLateFee),
+      weeksBeforeSuspension: Number(weeksBeforeSuspension),
       holidays,
-      inscriptionFee,
+      inscriptionFee: Number(inscriptionFee),
       patientCategories,
       scheduleTypes,
       exemptDiscountedFromLateFees: exemptDiscounted
@@ -89,9 +96,21 @@ export function RulesTab({ settings }: Props) {
               min="0"
               step="1"
               value={lateFeePercentage} 
-              onChange={e => setLateFeePercentage(Number(e.target.value))}
+              onChange={e => setLateFeePercentage(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <p className="text-xs text-slate-500">Porcentaje extra aplicado en recibos tardíos.</p>
+          </div>
+          <div className="space-y-2">
+            <Label>Descuento trimestral (%)</Label>
+            <Input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={quarterlyDiscount}
+              onChange={e => setQuarterlyDiscount(e.target.value === '' ? '' : Number(e.target.value))}
+            />
+            <p className="text-xs text-slate-500">Descuento al pagar 3 o más mensualidades juntas.</p>
           </div>
           <div className="space-y-2">
             <Label>Días de gracia (Hábiles)</Label>
@@ -100,7 +119,7 @@ export function RulesTab({ settings }: Props) {
               min="0"
               step="1"
               value={daysBeforeLateFee} 
-              onChange={e => setDaysBeforeLateFee(Number(e.target.value))}
+              onChange={e => setDaysBeforeLateFee(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <p className="text-xs text-slate-500">Días permitidos antes de aplicar el recargo.</p>
           </div>
@@ -111,7 +130,7 @@ export function RulesTab({ settings }: Props) {
               min="0"
               step="1"
               value={weeksBeforeSuspension} 
-              onChange={e => setWeeksBeforeSuspension(Number(e.target.value))}
+              onChange={e => setWeeksBeforeSuspension(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <p className="text-xs text-slate-500">Semanas de adeudo para suspender paciente.</p>
           </div>
@@ -122,7 +141,7 @@ export function RulesTab({ settings }: Props) {
               min="0"
               step="0.01"
               value={inscriptionFee} 
-              onChange={e => setInscriptionFee(Number(e.target.value))}
+              onChange={e => setInscriptionFee(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <p className="text-xs text-slate-500">Costo base de inscripción para nuevos pacientes.</p>
           </div>

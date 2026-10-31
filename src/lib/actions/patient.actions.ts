@@ -96,7 +96,7 @@ export async function createPatient(data: PatientInput) {
     const firstMonthDueDate = getBusinessDays(
       new Date(periodYear, periodMonth, 1),
       settings?.holidays || [],
-      settings?.daysBeforeLateFee || 5
+      settings?.daysBeforeLateFee ?? 5
     );
 
     const charges: Prisma.ChargeCreateWithoutPatientInput[] = [];
@@ -321,7 +321,7 @@ export async function getPatientsWithPaymentStatus() {
 
   const servicePrices = await prisma.servicePrice.findMany();
   const settings = await prisma.systemSettings.findFirst();
-  const lateFeePercentage = settings?.lateFeePercentage || 0.10;
+  const lateFeePercentage = settings?.lateFeePercentage ?? 0.10;
 
   // el ultimo pago vigente de cada paciente (los anulados no cuentan): de ahi sale "Mes en que se factura"
   const lastPayments = await prisma.payment.findMany({
@@ -423,7 +423,7 @@ export async function getPatientsWithPaymentStatus() {
 export async function getPatientsForSuspension() {
   await assertAuthorized();
   const settings = await prisma.systemSettings.findFirst();
-  const weeksLimit = settings?.weeksBeforeSuspension || 4;
+  const weeksLimit = settings?.weeksBeforeSuspension ?? 4;
   
   const limitDate = new Date();
   limitDate.setDate(limitDate.getDate() - (weeksLimit * 7));
