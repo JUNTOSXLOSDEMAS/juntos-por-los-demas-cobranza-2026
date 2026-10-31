@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { getPatientRecentPayments, voidPayment } from '@/lib/actions/payment.actions';
@@ -17,6 +17,8 @@ const methodEs: Record<string, string> = {
   ESPECIE: 'Especie'
 };
 
+type Payment = Awaited<ReturnType<typeof getPatientRecentPayments>>[number];
+
 type Props = {
   isOpen: boolean;
   onClose: () => void;
@@ -26,20 +28,28 @@ type Props = {
 };
 
 export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, canVoid }: Props) {
-  const [payments, setPayments] = useState<any[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  const loadPayments = async () => {
-    setIsLoading(true);
-    const data = await getPatientRecentPayments(patientId);
-    setPayments(data);
-    setIsLoading(false);
-  };
-
+  // al abrir, y si se cierra antes de que llegue la respuesta no se actualiza nada
   useEffect(() => {
-    if (isOpen) loadPayments();
+    if (!isOpen) return;
+    let cancelled = false;
+    getPatientRecentPayments(patientId).then(data => {
+      if (cancelled) return;
+      setPayments(data);
+      setIsLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [isOpen, patientId]);
+
+  // despues de anular un pago se vuelve a pedir la lista
+  const reloadPayments = useCallback(async () => {
+    setIsLoading(true);
+    setPayments(await getPatientRecentPayments(patientId));
+    setIsLoading(false);
+  }, [patientId]);
 
   const handleCancel = async (paymentId: string) => {
     if (!confirm('¿Estás seguro de anular este pago? Los cargos asociados regresarán a estado PENDIENTE.')) return;
@@ -50,7 +60,7 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
     
     if (res.success) {
       alert('Pago anulado exitosamente');
-      loadPayments(); // Reload list
+      reloadPayments();
     } else {
       alert(res.error);
     }
@@ -91,7 +101,7 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
                     </p>
                     {payment.chargeAllocations?.length > 0 && (
                       <div className="mt-1 text-xs text-blue-600">
-                        Meses cubiertos: {payment.chargeAllocations.map((ca: any) => `${ca.charge.periodMonth}/${ca.charge.periodYear}`).join(', ')}
+                        Meses cubiertos: {payment.chargeAllocations.map(ca => `${ca.charge.periodMonth}/${ca.charge.periodYear}`).join(', ')}
                       </div>
                     )}
                   </div>

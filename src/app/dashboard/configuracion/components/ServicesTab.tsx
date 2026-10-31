@@ -8,8 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Plus, Edit, Trash2, Tag, Archive } from 'lucide-react';
-import { createService, deleteService, updateService, upsertServicePrice, deactivateServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
+import { Plus, Edit, Trash2, Tag } from 'lucide-react';
+import { createService, deleteService, updateService, upsertServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
 import { packageLabel } from '@/lib/billing/packages';
 
 type ServicePrice = {
@@ -115,12 +115,6 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
     if (res.success) setIsPriceOpen(false);
     else alert(res.error);
     setIsSubmitting(false);
-  };
-
-  const handleDeactivatePrice = async (id: string) => {
-    if (confirm('¿Seguro que deseas desactivar este precio? Ya no estará disponible para nuevos cobros.')) {
-      await deactivateServicePrice(id);
-    }
   };
 
   const handleDeletePrice = async (id: string) => {

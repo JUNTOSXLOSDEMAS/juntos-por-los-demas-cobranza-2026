@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UserPlus, Edit, UserX, UserCheck } from 'lucide-react';
 import { createUser, updateUser } from '@/lib/actions/user.actions';

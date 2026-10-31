@@ -13,14 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Users, Trash2, Plus, Ticket } from 'lucide-react';
 import { PatientForm } from './PatientForm';
 import { SessionsModal } from './SessionsModal';
-import { updatePatientStatus } from '@/lib/actions/patient.actions';
+import { updatePatientStatus, type getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { formatModality } from '@/lib/billing/packages';
 import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 import type { SessionBalance } from '@/lib/billing/sessions';
 
 type Props = {
-  patients: any[];
-  groupedServices: any;
+  patients: Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
+  // mismo formato que recibe el formulario de alta
+  groupedServices: React.ComponentProps<typeof PatientForm>['groupedServices'];
   canEdit: boolean;
   isAdmin: boolean;
   recordedBy: string;

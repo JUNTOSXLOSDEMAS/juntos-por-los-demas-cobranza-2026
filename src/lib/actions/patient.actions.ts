@@ -2,6 +2,7 @@
 
 import { PatientStatus, Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
+import { isUniqueViolation } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
@@ -170,9 +171,9 @@ export async function createPatient(data: PatientInput) {
     revalidatePath('/dashboard/cobranza');
     
     return { success: true, patient: newPatient };
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error creating patient:', error);
-    if (error.code === 'P2002' && error.meta?.target?.includes('folio')) {
+    if (isUniqueViolation(error, 'folio')) {
       return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
     }
     return { success: false, error: 'Error al registrar el paciente' };
@@ -228,9 +229,9 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     revalidatePath('/dashboard/cobranza');
     
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error updating patient:', error);
-    if (error.code === 'P2002' && error.meta?.target?.includes('folio')) {
+    if (isUniqueViolation(error, 'folio')) {
       return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
     }
     return { success: false, error: 'Error al actualizar el paciente' };
@@ -282,7 +283,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al cambiar estatus del paciente' };
   }
 }
@@ -464,7 +465,7 @@ export async function suspendPatients(patientIds: string[], reason: string) {
     });
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al suspender pacientes' };
   }
 }
@@ -495,7 +496,7 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
     });
     revalidatePath('/dashboard/cobranza');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al generar cargo' };
   }
 }
@@ -515,7 +516,7 @@ export async function cancelCharge(chargeId: string) {
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
     return { success: true };
-  } catch (error) {
+  } catch {
     return { success: false, error: 'Error al cancelar cargo' };
   }
 }
