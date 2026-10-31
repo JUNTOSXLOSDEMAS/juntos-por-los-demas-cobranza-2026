@@ -2,7 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { validateSponsorPayment, type SponsorPaymentInput } from '@/lib/billing/sponsor-payments';
-import { errorMessage } from '@/lib/utils/errors';
+import { errorCode, errorMessage } from '@/lib/utils/errors';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 
@@ -110,7 +110,9 @@ export async function registerSponsorPayment(data: SponsorPaymentInput) {
     revalidatePath('/dashboard/reportes');
     return { success: true };
   } catch (error) {
-    return { success: false, error: errorMessage(error) };
+    // la llave foranea al padrino: un id que no existe
+    if (errorCode(error) === 'P2003') return { success: false, error: 'El padrino no existe.' };
+    return { success: false, error: 'Error al registrar el donativo.' };
   }
 }
 
