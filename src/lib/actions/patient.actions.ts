@@ -325,7 +325,8 @@ export async function getPatientsWithPaymentStatus() {
   // el ultimo pago vigente de cada paciente (los anulados no cuentan): de ahi sale "Mes en que se factura"
   const lastPayments = await prisma.payment.findMany({
     where: { patientId: { in: patients.map(p => p.id) }, status: { not: 'CANCELLED' } },
-    orderBy: { paymentDate: 'desc' },
+    // con la misma fecha exacta gana el pago mas nuevo
+    orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
     distinct: ['patientId'],
     select: { id: true, patientId: true, paymentDate: true, billingMonth: true, billingYear: true }
   });

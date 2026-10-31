@@ -82,6 +82,12 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
                         billingYear: payment.billingYear,
                         paymentDate: new Date(payment.paymentDate)
                       }))}
+                      {payment.billingChangedBy && (
+                        <span className="text-amber-700">
+                          {' '}· cambiado a mano por {payment.billingChangedBy}
+                          {payment.billingChangedAt ? ` el ${format(new Date(payment.billingChangedAt), 'dd/MM/yyyy HH:mm')}` : ''}
+                        </span>
+                      )}
                     </p>
                     {payment.chargeAllocations?.length > 0 && (
                       <div className="mt-1 text-xs text-blue-600">

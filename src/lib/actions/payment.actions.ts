@@ -400,7 +400,8 @@ export async function setPaymentBillingPeriod(paymentId: string, year: number, m
   try {
     const result = await prisma.payment.updateMany({
       where: { id: paymentId, status: { not: 'CANCELLED' } },
-      data: { billingYear: year, billingMonth: month }
+      // queda quien y cuando lo cambio: el mes en que se factura afecta lo que se declara
+      data: { billingYear: year, billingMonth: month, billingChangedBy: access.user.name, billingChangedAt: new Date() }
     });
     if (result.count === 0) {
       return { success: false as const, error: 'No se encontró el pago o ya está anulado.' };
