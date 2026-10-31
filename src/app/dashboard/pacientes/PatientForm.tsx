@@ -12,6 +12,7 @@ import { QuantityStepper } from '@/components/cobranza/QuantityStepper';
 import { createPatient, updatePatient } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib/suspension-reasons';
 import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
+import { formatMXN } from '@/lib/utils/format';
 
 type ServicePriceData = {
   id: string;
@@ -24,6 +25,7 @@ type ServicePriceData = {
     id: string;
     name: string;
     isOneTime: boolean;
+    inscriptionFee?: number | null;
   }
 };
 
@@ -40,6 +42,7 @@ type Props = {
     status?: string;
     suspensionReason?: string | null;
   };
+  defaultInscriptionFee?: number; // cuota general; la usa el servicio que no tiene inscripcion propia
   onSuccess?: () => void;
 };
 
@@ -50,7 +53,7 @@ const priceOptionLabel = (sp: ServicePriceData) =>
     ? `${packageLabel(sp)} ($${sp.monthlyPrice})`
     : `${sp.frequency}x sem - Horario ${sp.scheduleType} ($${sp.monthlyPrice})`;
 
-export function PatientForm({ groupedServices, initialData, onSuccess }: Props) {
+export function PatientForm({ groupedServices, initialData, defaultInscriptionFee, onSuccess }: Props) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -72,6 +75,8 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
   const unitPrice = selectedPriceObj ? (customPrice !== '' ? Number(customPrice) : selectedPriceObj.monthlyPrice) : 0;
   const quantityValue = quantity === '' ? 0 : Number(quantity);
   const hasSinglePrice = isOneTime && currentServiceOptions.length === 1;
+  // el servidor decide el monto real; aqui solo se muestra la misma regla
+  const inscriptionAmount = currentServiceOptions[0]?.service.inscriptionFee ?? defaultInscriptionFee;
 
   // Función que se ejecuta al presionar el botón de guardar
   const handleSubmit = async (e: React.FormEvent) => {
@@ -284,7 +289,7 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
         </div>
       )}
 
-      {!initialData && (
+      {!initialData && inscriptionAmount !== 0 && (
         <div className="flex flex-col space-y-2 p-4 bg-slate-50 border rounded-md">
           <div className="flex items-center space-x-2">
             <Checkbox
@@ -294,10 +299,11 @@ export function PatientForm({ groupedServices, initialData, onSuccess }: Props) 
             />
             <Label htmlFor="chargeInscription" className="font-medium">
               Generar cobro de inscripción inicial
+              {inscriptionAmount !== undefined && <span className="text-slate-500"> ({formatMXN(inscriptionAmount)})</span>}
             </Label>
           </div>
           <p className="text-xs text-slate-500 pl-6">
-            Se generará automáticamente un recibo pendiente por el concepto de &quot;Inscripción Anual&quot; usando la cuota base configurada.
+            Se generará automáticamente un recibo pendiente por el concepto de &quot;Inscripción Anual&quot;. La inscripción de cada servicio se configura en Configuración.
           </p>
         </div>
       )}

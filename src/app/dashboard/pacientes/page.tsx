@@ -1,5 +1,6 @@
 import { getPatientsWithPaymentStatus, getServicePrices } from '@/lib/actions/patient.actions';
 import { getSessionBalances } from '@/lib/actions/session.actions';
+import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
@@ -11,10 +12,11 @@ export default async function PacientesPage() {
   const user = await requirePageUser();
   const canEdit = isDemoMode() || canWrite(user?.role);
 
-  const [patients, servicePrices, sessionBalances] = await Promise.all([
+  const [patients, servicePrices, sessionBalances, settings] = await Promise.all([
     getPatientsWithPaymentStatus(),
     getServicePrices(),
-    getSessionBalances()
+    getSessionBalances(),
+    getSystemSettings()
   ]);
 
   const groupedServices = servicePrices.reduce((acc, curr) => {
@@ -32,6 +34,7 @@ export default async function PacientesPage() {
       isAdmin={user?.role === 'ADMIN'}
       recordedBy={user?.name || 'Desconocido'}
       sessionBalances={sessionBalances}
+      defaultInscriptionFee={settings.inscriptionFee}
     />
   );
 }
