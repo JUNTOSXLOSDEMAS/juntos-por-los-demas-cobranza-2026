@@ -26,7 +26,8 @@ Cada prueba indica el rol con el que se hace: **A** = Administrador, **S** = Sta
 - [ ] Un paciente con adeudo: **Cobrar** → se marcan los cargos → **Guardar Pago** → se abre el recibo.
 - [ ] Cobro con mora: el total incluye el recargo del 10% de la mensualidad vencida.
 - [ ] Cobro de tres mensualidades juntas: aparece el descuento trimestral.
-- [ ] Cobro con **Descuento Extra**: el total baja y no se cobra mora.
+- [ ] Cobro con **Descuento Extra**: pide un motivo, el total baja y la mora se sigue cobrando (solo un administrador la perdona). *(S)* El descuento no puede pasar del 50% de lo que se cobra sin la mora; un administrador no tiene ese tope.
+- [ ] A un paciente **suspendido por adeudo** también se le puede cobrar su deuda desde Cobranza.
 - [ ] Cobro por **transferencia**: el pago queda pendiente y aparece en Conciliación.
 - [ ] **Cargo Extra** crea un cargo suelto y se puede cobrar.
 - [ ] La columna **Mes en que se factura** muestra el mes del cobro; con el lápiz se cambia y queda guardado.

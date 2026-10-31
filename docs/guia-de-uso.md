@@ -81,7 +81,7 @@ La pantalla principal. Cada fila es un paciente.
 1. En la fila del paciente, pulsa **Cobrar**.
 2. Marca los cargos que va a pagar. Si hay mora, se suma a la mensualidad vencida. **Si paga tres mensualidades juntas, el sistema aplica el descuento trimestral.**
 3. Elige el **método de pago**: efectivo, tarjeta o transferencia.
-4. Si la dirección autorizó un descuento, escríbelo en **Descuento Extra**.
+4. Si la dirección autorizó un descuento, escríbelo en **Descuento Extra** y anota el **motivo** (es obligatorio). Recepción puede dar hasta el 50% de lo que se cobra sin la mora; un descuento mayor lo autoriza un administrador. El descuento no quita la mora: para eso un administrador la perdona.
 5. Revisa el **Total a Cobrar** y pulsa **Guardar Pago**.
 6. Pulsa **Imprimir recibo** (ver 2.6).
 
@@ -90,6 +90,7 @@ La pantalla principal. Cada fila es un paciente.
 - Una **transferencia** queda pendiente hasta que se aprueba en Conciliación; el dinero todavía no cuenta como ingreso.
 - Si te equivocaste al capturar un cargo extra, el icono de basura lo elimina antes de cobrarlo.
 - Solo un administrador puede **perdonar la mora** de un cargo.
+- A un paciente **suspendido por adeudo** también se le puede cobrar lo que debe; sigue suspendido hasta que alguien lo reactive.
 
 ### 2.3 Mes en que se factura
 

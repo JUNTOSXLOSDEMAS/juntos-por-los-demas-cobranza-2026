@@ -62,7 +62,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
   const [chargeInscription, setChargeInscription] = useState(true);
   const [selectedServiceName, setSelectedServiceName] = useState<string>(initialData?.serviceName || '');
   const [selectedPriceId, setSelectedPriceId] = useState<string>(initialData?.priceId || '');
-  const [customPrice, setCustomPrice] = useState<number | ''>(initialData?.agreedPrice || '');
+  const [customPrice, setCustomPrice] = useState<number | ''>(initialData?.agreedPrice ?? '');
   const [quantity, setQuantity] = useState<number | ''>(initialData?.quantity ?? 1);
   const [status, setStatus] = useState<string>(initialData?.status || 'ACTIVE');
   const initialReason = splitReason(initialData?.suspensionReason);

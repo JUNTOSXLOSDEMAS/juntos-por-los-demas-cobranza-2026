@@ -27,13 +27,15 @@ type Props = {
   recordedBy: string;
   sessionBalances: Record<string, SessionBalance>;
   defaultInscriptionFee: number;
+  // reglas de Configuracion para la ventana de cobro que se abre desde las sesiones
+  paymentRules: { quarterlyDiscountPct: number; lateFeePct: number; graceDays: number };
 };
 
 const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
 
 type PatientItem = Props['patients'][number];
 
-export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee }: Props) {
+export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee, paymentRules }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
   const [reasonOption, setReasonOption] = useState('');
@@ -172,6 +174,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
           canEdit={canEdit}
           isAdmin={isAdmin}
           recordedBy={recordedBy}
+          paymentRules={paymentRules}
           onClose={() => setSessionsPatientId(null)}
         />
       )}
