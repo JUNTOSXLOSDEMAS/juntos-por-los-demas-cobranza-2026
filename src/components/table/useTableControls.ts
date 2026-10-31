@@ -44,12 +44,14 @@ export function useTableControls<T>({ rows, searchText, sorters, initialSort = n
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(initialSort);
 
-  // click en la columna: ascendente, luego descendente, luego vuelve al orden original
+  // click en la columna: ascendente, luego descendente, luego vuelve al orden original.
+  // La columna del orden inicial solo alterna entre los dos sentidos: asi el primer clic siempre cambia algo
   const toggleSort = useCallback((key: string) => {
     setSort(current => {
       if (!current || current.key !== key) return { key, dir: 'asc' };
+      if (initialSort?.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
       if (current.dir === 'asc') return { key, dir: 'desc' };
-      return initialSort && initialSort.key !== key ? initialSort : null;
+      return initialSort;
     });
   }, [initialSort]);
 
