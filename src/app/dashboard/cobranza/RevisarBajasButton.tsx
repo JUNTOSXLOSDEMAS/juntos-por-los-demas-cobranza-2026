@@ -14,9 +14,10 @@ type SuspendablePatient = {
 
 type Props = {
   suspendablePatients: SuspendablePatient[];
+  weeks: number;
 };
 
-export function RevisarBajasButton({ suspendablePatients }: Props) {
+export function RevisarBajasButton({ suspendablePatients, weeks }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   const count = suspendablePatients.length;
@@ -37,6 +38,7 @@ export function RevisarBajasButton({ suspendablePatients }: Props) {
         isOpen={isOpen} 
         onClose={() => setIsOpen(false)} 
         suspendablePatients={suspendablePatients}
+        weeks={weeks}
       />
     </>
   );

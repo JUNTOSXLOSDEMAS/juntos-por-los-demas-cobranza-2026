@@ -290,6 +290,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
     });
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch {
     return { success: false, error: 'Error al cambiar estatus del paciente' };
@@ -340,6 +341,14 @@ export async function getPatientsWithPaymentStatus() {
     select: { id: true, patientId: true, paymentDate: true, billingMonth: true, billingYear: true }
   });
   const lastPaymentByPatient = new Map(lastPayments.map(lp => [lp.patientId, lp]));
+
+  // pacientes con una transferencia registrada que todavia no se aprueba en Conciliacion
+  const pendingTransfers = await prisma.payment.findMany({
+    where: { patientId: { in: patients.map(p => p.id) }, status: 'PENDING' },
+    distinct: ['patientId'],
+    select: { patientId: true }
+  });
+  const patientsWithPendingTransfer = new Set(pendingTransfers.map(t => t.patientId));
 
   return patients.map(p => {
     // si el paciente debe dinero y ya paso la fecha de pago lo marcamos como moroso
@@ -422,8 +431,7 @@ export async function getPatientsWithPaymentStatus() {
       lastPayment: lastPaymentByPatient.has(p.id)
         ? { id: lastPaymentByPatient.get(p.id)!.id, ...paymentBillingPeriod(lastPaymentByPatient.get(p.id)!) }
         : null,
-      // TODO: aqui me falta checar si la transferencia ya paso o sigue pendiente, luego lo hago
-      hasPendingTransfer: false 
+      hasPendingTransfer: patientsWithPendingTransfer.has(p.id)
     };
   });
 }
@@ -444,12 +452,14 @@ export async function getPatientsForSuspension() {
       charges: {
         some: {
           status: 'PENDING',
+          // solo mensualidades: una inscripcion, un cargo extra o un paquete sin pagar no son falta de pago
+          concept: null,
           dueDate: { lt: limitDate }
         }
       }
     },
     include: {
-      charges: { where: { status: 'PENDING' } },
+      charges: { where: { status: 'PENDING', concept: null } },
       payments: { orderBy: { paymentDate: 'desc' }, take: 1 }
     }
   });
@@ -473,6 +483,7 @@ export async function suspendPatients(patientIds: string[], reason: string) {
       }
     });
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch {
     return { success: false, error: 'Error al suspender pacientes' };
@@ -504,6 +515,7 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
       }
     });
     revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch {
     return { success: false, error: 'Error al generar cargo' };
