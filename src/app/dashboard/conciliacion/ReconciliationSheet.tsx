@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { isTabularText, parseClipboardTable } from '@/lib/reconciliation/parse';
 import { MAX_CELL_LENGTH, MAX_COLUMNS, MAX_ROWS, stripUnsafeChars, validateSheet } from '@/lib/reconciliation/sheet-limits';
 import { saveReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type Props = {
   year: number;
@@ -96,6 +97,7 @@ const GridRow = memo(function GridRow({ index, cells, columns, readOnly, onChang
 });
 
 export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
+  const confirm = useConfirm();
   const startsBlank = initial.rows.length === 0 && initial.headers.length === 0;
   const [headers, setHeaders] = useState<string[]>(initial.headers);
   const [rows, setRows] = useState<string[][]>(
@@ -189,8 +191,14 @@ export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
     touch();
   };
 
-  const removeColumn = (col: number) => {
-    if (!confirm(`¿Borrar la columna ${columnLetter(col)} con todo su contenido?`)) return;
+  const removeColumn = async (col: number) => {
+    const confirmed = await confirm({
+      title: 'Borrar columna',
+      description: `¿Borrar la columna ${columnLetter(col)} con todo su contenido?`,
+      confirmLabel: 'Borrar',
+      destructive: true
+    });
+    if (!confirmed) return;
     setRows(prev => prev.map(r => r.filter((_, c) => c !== col)));
     setHeaders(prev => prev.filter((_, c) => c !== col));
     touch();
@@ -208,8 +216,14 @@ export function ReconciliationSheet({ year, month, initial, canEdit }: Props) {
     touch();
   };
 
-  const clearSheet = () => {
-    if (!confirm('¿Limpiar toda la hoja? Se borra lo que ves; hasta que guardes no se pierde lo ya guardado.')) return;
+  const clearSheet = async () => {
+    const confirmed = await confirm({
+      title: 'Limpiar la hoja',
+      description: 'Se borra lo que ves; hasta que guardes no se pierde lo ya guardado.',
+      confirmLabel: 'Limpiar',
+      destructive: true
+    });
+    if (!confirmed) return;
     setHeaders([]);
     setRows(Array.from({ length: BLANK_ROWS }, () => blankRow(BLANK_COLUMNS)));
     touch();

@@ -3,23 +3,27 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { forceGenerateMonthlyCharges } from '@/lib/actions/settings.actions';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { runAction } from '@/lib/client/run-action';
 import { AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
 
 export function ForceGenerateButton() {
   const [isLoading, setIsLoading] = useState(false);
+  const confirm = useConfirm();
 
   const handleForceGenerate = async () => {
-    if (!confirm('¿Estás seguro de forzar la generación de mensualidades? Solo hazlo si el mes ya inició y los cargos no aparecieron automáticamente.')) return;
-    
+    const confirmed = await confirm({
+      title: 'Generar mensualidades faltantes',
+      description: 'Solo hazlo si el mes ya inició y los cargos no aparecieron automáticamente.',
+      confirmLabel: 'Generar'
+    });
+    if (!confirmed) return;
+
     setIsLoading(true);
-    const res = await forceGenerateMonthlyCharges();
+    const res = await runAction(() => forceGenerateMonthlyCharges());
     setIsLoading(false);
-    
-    if (res.success) {
-      alert(res.message);
-    } else {
-      alert(res.error);
-    }
+    if (res && 'message' in res) toast.success(res.message);
   };
 
   return (

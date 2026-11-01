@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Trash2, Save } from 'lucide-react';
 import { updateSystemSettings } from '@/lib/actions/settings.actions';
+import { toast } from 'sonner';
+import { runAction } from '@/lib/client/run-action';
 import { ForceGenerateButton } from './ForceGenerateButton';
 
 import { Checkbox } from '@/components/ui/checkbox';
@@ -58,12 +60,12 @@ export function RulesTab({ settings }: Props) {
     e.preventDefault();
     // un campo vacio no se guarda como 0: se avisa para que lo llenen
     if ([lateFeePercentage, quarterlyDiscount, daysBeforeLateFee, weeksBeforeSuspension, inscriptionFee].some(v => v === '')) {
-      alert('Llena todos los parámetros operativos.');
+      toast.error('Llena todos los parámetros operativos.');
       return;
     }
     setIsSubmitting(true);
 
-    const res = await updateSystemSettings({
+    await runAction(() => updateSystemSettings({
       lateFeePercentage: Number(lateFeePercentage) / 100,
       quarterlyDiscount: Number(quarterlyDiscount) / 100,
       daysBeforeLateFee: Number(daysBeforeLateFee),
@@ -73,14 +75,9 @@ export function RulesTab({ settings }: Props) {
       patientCategories,
       scheduleTypes,
       exemptDiscountedFromLateFees: exemptDiscounted
-    });
+    }), { success: 'Reglas guardadas correctamente' });
 
     setIsSubmitting(false);
-    if (res.success) {
-      alert('Reglas guardadas correctamente');
-    } else {
-      alert(res.error);
-    }
   };
 
   return (

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Outfit } from "next/font/google";
 import "./globals.css";
+import { Toaster } from "@/components/ui/sonner";
+import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -22,7 +24,10 @@ export default function RootLayout({
       lang="es"
       className={`${outfit.variable} h-full antialiased font-outfit`}
     >
-      <body className="min-h-full flex flex-col font-outfit">{children}</body>
+      <body className="min-h-full flex flex-col font-outfit">
+        <ConfirmProvider>{children}</ConfirmProvider>
+        <Toaster />
+      </body>
     </html>
   );
 }

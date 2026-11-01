@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag } from 'lucide-react';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { runAction } from '@/lib/client/run-action';
 import { createService, deleteService, updateService, upsertServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
 import { packageLabel } from '@/lib/billing/packages';
 
@@ -40,49 +42,65 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const [editingPrice, setEditingPrice] = useState<ServicePrice | null>(null);
   const [priceForm, setPriceForm] = useState({ frequency: 1, scheduleType: scheduleTypes[0] || 'A', monthlyPrice: 0, label: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // mientras corre una accion de la lista se apagan los controles, para no repetirla con un segundo clic
+  const [isBusy, setIsBusy] = useState(false);
+  const confirm = useConfirm();
+
+  const runBusy = async <T extends { success: boolean }>(action: () => Promise<T>, success?: string) => {
+    setIsBusy(true);
+    const res = await runAction(action, { success });
+    setIsBusy(false);
+    return res;
+  };
 
   const handleAddService = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    const res = editingServiceId 
-      ? await updateService(editingServiceId, newServiceName)
-      : await createService(newServiceName);
-      
-    if (res.success) {
+    const res = await runAction(
+      () => editingServiceId ? updateService(editingServiceId, newServiceName) : createService(newServiceName),
+      { success: editingServiceId ? 'Servicio actualizado' : 'Servicio creado' }
+    );
+    if (res) {
       setIsServiceOpen(false);
       setNewServiceName('');
       setEditingServiceId(null);
-    } else alert(res.error);
+    }
     setIsSubmitting(false);
   };
 
   const handleDeleteService = async (id: string) => {
-    if (confirm('¿Seguro que deseas eliminar este servicio?')) {
-      const res = await deleteService(id);
-      if (!res.success) alert(res.error);
-    }
+    const confirmed = await confirm({
+      title: 'Eliminar servicio',
+      description: '¿Seguro que deseas eliminar este servicio?',
+      confirmLabel: 'Eliminar',
+      destructive: true
+    });
+    if (confirmed) await runBusy(() => deleteService(id), 'Servicio eliminado');
   };
 
   const handleToggleLateFee = async (srv: Service, exempt: boolean) => {
-    const res = await setServiceLateFeeExemption(srv.id, exempt);
-    if (!res.success) alert(res.error);
+    await runBusy(() => setServiceLateFeeExemption(srv.id, exempt), 'Cambio guardado');
   };
 
   // vacio = usa la cuota general de Reglas; un numero (incluso 0) es la inscripcion propia del servicio
   const handleInscriptionFee = async (srv: Service, raw: string) => {
     const fee = raw.trim() === '' ? null : Number(raw);
     if (fee === srv.inscriptionFee) return;
-    const res = await setServiceInscriptionFee(srv.id, fee);
-    if (!res.success) alert(res.error);
+    // sin apagar los controles: este guardado se dispara al salir del campo y un clic en otro boton no debe perderse
+    await runAction(() => setServiceInscriptionFee(srv.id, fee), { success: 'Inscripción guardada' });
   };
 
   const handleToggleOneTime = async (srv: Service, isOneTime: boolean) => {
     const message = isOneTime
       ? `¿Marcar ${srv.name} como pago único? Ya no se le generará mensualidad a sus pacientes; se cobra por sesiones en el alta o con el botón Sesiones de Pacientes.`
       : `¿Quitar el pago único a ${srv.name}? Sus pacientes activos volverán a recibir mensualidad cada mes.`;
-    if (!confirm(message)) return;
-    const res = await setServiceOneTime(srv.id, isOneTime);
-    if (!res.success) alert(res.error);
+    const confirmed = await confirm({
+      title: isOneTime ? 'Marcar como pago único' : 'Quitar el pago único',
+      description: message,
+      confirmLabel: 'Sí, cambiar'
+    });
+    if (!confirmed) return;
+    await runBusy(() => setServiceOneTime(srv.id, isOneTime), 'Cambio guardado');
   };
 
   const openNewPrice = (srv: Service) => {
@@ -103,7 +121,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
     e.preventDefault();
     if (!selectedService) return;
     setIsSubmitting(true);
-    const res = await upsertServicePrice({
+    const res = await runAction(() => upsertServicePrice({
       id: editingPrice?.id,
       serviceId: selectedService.id,
       frequency: priceForm.frequency,
@@ -111,17 +129,19 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
       scheduleType: selectedService.isOneTime ? 'A' : priceForm.scheduleType,
       monthlyPrice: priceForm.monthlyPrice,
       label: selectedService.isOneTime ? priceForm.label : null,
-    });
-    if (res.success) setIsPriceOpen(false);
-    else alert(res.error);
+    }), { success: 'Tarifa guardada' });
+    if (res) setIsPriceOpen(false);
     setIsSubmitting(false);
   };
 
   const handleDeletePrice = async (id: string) => {
-    if (confirm('¿Seguro que deseas eliminar permanentemente esta tarifa?')) {
-      const res = await deleteServicePrice(id);
-      if (!res.success) alert(res.error);
-    }
+    const confirmed = await confirm({
+      title: 'Eliminar tarifa',
+      description: '¿Seguro que deseas eliminar permanentemente esta tarifa?',
+      confirmLabel: 'Eliminar',
+      destructive: true
+    });
+    if (confirmed) await runBusy(() => deleteServicePrice(id), 'Tarifa eliminada');
   };
 
   return (
@@ -149,6 +169,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Este servicio nunca genera recargo por mora">
                   <Checkbox
                     checked={srv.exemptFromLateFee}
+                    disabled={isBusy}
                     onCheckedChange={(c) => handleToggleLateFee(srv, c as boolean)}
                   />
                   Sin mora
@@ -170,6 +191,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 <label className="flex items-center gap-2 text-sm text-slate-600 mr-2 cursor-pointer" title="Se cobra por paquete de sesiones; no genera mensualidad">
                   <Checkbox
                     checked={srv.isOneTime}
+                    disabled={isBusy}
                     onCheckedChange={(c) => handleToggleOneTime(srv, c as boolean)}
                   />
                   Pago único
@@ -184,7 +206,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 }}>
                   <Edit className="w-4 h-4" />
                 </Button>
-                <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700" onClick={() => handleDeleteService(srv.id)}>
+                <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700" disabled={isBusy} aria-label={`Eliminar servicio ${srv.name}`} onClick={() => handleDeleteService(srv.id)}>
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </div>
@@ -212,7 +234,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                           <Button variant="ghost" size="icon" onClick={() => openEditPrice(srv, p)}>
                             <Edit className="w-4 h-4 text-slate-500" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDeletePrice(p.id)} title="Eliminar tarifa">
+                          <Button variant="ghost" size="icon" disabled={isBusy} aria-label="Eliminar tarifa" onClick={() => handleDeletePrice(p.id)} title="Eliminar tarifa">
                             <Trash2 className="w-4 h-4 text-red-500" />
                           </Button>
                         </TableCell>
