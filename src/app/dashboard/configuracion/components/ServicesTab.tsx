@@ -86,7 +86,8 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const handleInscriptionFee = async (srv: Service, raw: string) => {
     const fee = raw.trim() === '' ? null : Number(raw);
     if (fee === srv.inscriptionFee) return;
-    await runBusy(() => setServiceInscriptionFee(srv.id, fee), 'Inscripción guardada');
+    // sin apagar los controles: este guardado se dispara al salir del campo y un clic en otro boton no debe perderse
+    await runAction(() => setServiceInscriptionFee(srv.id, fee), { success: 'Inscripción guardada' });
   };
 
   const handleToggleOneTime = async (srv: Service, isOneTime: boolean) => {
@@ -184,7 +185,6 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                     defaultValue={srv.inscriptionFee ?? ''}
                     placeholder="general"
                     className="h-8 w-24"
-                    disabled={isBusy}
                     onBlur={(e) => { if (!e.target.validity.badInput) handleInscriptionFee(srv, e.target.value); }}
                   />
                 </label>

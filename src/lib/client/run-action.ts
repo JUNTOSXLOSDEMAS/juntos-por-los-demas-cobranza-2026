@@ -3,7 +3,8 @@ import { toast } from 'sonner';
 // Resultado de las acciones del servidor: { success: true, ... } o { success: false, error }
 type ActionResult = { success: boolean };
 
-export const NETWORK_ERROR = 'No se pudo completar. Revisa tu conexión e inténtalo de nuevo.';
+// la respuesta pudo perderse aunque el servidor SI haya guardado: se pide revisar antes de repetir
+export const NETWORK_ERROR = 'No se pudo confirmar la operación. Revisa tu conexión y comprueba si se guardó antes de volver a intentarlo.';
 
 /**
  * Ejecuta una accion del servidor y avisa el resultado con un aviso (toast). Nunca lanza error:
