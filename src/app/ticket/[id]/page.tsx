@@ -1,27 +1,59 @@
+import type { Metadata } from 'next';
 import prisma from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { PrintButton } from './PrintButton';
 import { EditableConcept } from './EditableConcept';
 import { requirePageUser } from '@/lib/auth-guards';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
+import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { roundMoney } from '@/lib/billing/packages';
 
-export default async function TicketPage({ params }: { params: Promise<{ id: string }> | { id: string } }) {
+type Params = Promise<{ id: string }> | { id: string };
+
+// el titulo de la pestaña es el nombre que propone el navegador al guardar el recibo como PDF
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  await requirePageUser();
+  const { id } = await params;
+  const payment = await prisma.payment.findUnique({ where: { id }, select: { receiptNumber: true } });
+  return { title: payment?.receiptNumber ? `Recibo ${payment.receiptNumber}` : 'Recibo' };
+}
+
+export default async function TicketPage({ params }: { params: Params }) {
   await requirePageUser();
   const resolvedParams = await params;
+  // solo los campos que el recibo muestra
   const payment = await prisma.payment.findUnique({
     where: { id: resolvedParams.id },
-    include: {
+    select: {
+      id: true,
+      receiptNumber: true,
+      paymentDate: true,
+      recordedBy: true,
+      paymentMethod: true,
+      status: true,
+      isQuickPayment: true,
+      quickPaymentName: true,
+      quickPaymentNotes: true,
+      totalBaseAmount: true,
+      totalLateFee: true,
+      quarterlyDiscount: true,
+      customDiscount: true,
+      finalAmountPaid: true,
       patient: {
-        include: {
-          services: {
-            include: {
-              service: true
-            }
-          }
+        select: {
+          fullName: true,
+          folio: true,
+          services: { select: { service: { select: { name: true } } } }
         }
       },
       chargeAllocations: {
-        include: { charge: true }
+        select: {
+          id: true,
+          ticketConcept: true,
+          amountAllocated: true,
+          charge: { select: { concept: true, periodMonth: true, periodYear: true, baseAmount: true } }
+        }
       }
     }
   });
@@ -29,12 +61,6 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   if (!payment) {
     notFound();
   }
-
-  // Fetch the actual user name if recordedBy is a username
-  const recordedUser = await prisma.user.findFirst({
-    where: { username: payment.recordedBy }
-  });
-  const userNameDisplay = recordedUser ? recordedUser.name : payment.recordedBy.split('@')[0];
 
   const methodEs: Record<string, string> = {
     CASH: 'Efectivo',
@@ -44,6 +70,16 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
     DEPOSITO: 'Depósito',
     ESPECIE: 'Especie'
   };
+
+  // un pago anulado o una transferencia sin confirmar no deben imprimirse como un recibo valido
+  const notice = payment.status === 'CANCELLED'
+    ? { title: 'ANULADO', detail: 'Este pago fue anulado: el recibo no tiene validez.' }
+    : payment.status === 'PENDING'
+      ? { title: 'PENDIENTE DE CONCILIAR', detail: 'La transferencia aún no se confirma: este recibo no es definitivo.' }
+      : null;
+
+  // mora que se imprime linea por linea (lo asignado a cada cargo menos su monto)
+  const lineLateFeeTotal = roundMoney(payment.chargeAllocations.reduce((acc, ca) => acc + Math.max(0, ca.amountAllocated - ca.charge.baseAmount), 0));
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col items-center py-10 px-4 print:bg-white print:py-0 print:px-0 print:min-h-0 print:block">
@@ -57,6 +93,13 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
 
       {/* Contenedor del Ticket: media hoja carta; si hay muchos conceptos crece hacia abajo en vez de recortarse */}
       <div className="bg-white w-full max-w-[7.8in] p-8 rounded-xl shadow-xl border border-slate-200 print:w-full print:max-w-[7.8in] print:shadow-none print:rounded-none print:border-0 print:border-b print:border-dashed print:border-slate-400 print:px-0 print:pt-0 print:pb-4 print:break-inside-avoid text-slate-800 print:text-black">
+
+        {notice && (
+          <div role="alert" className="mb-4 border-2 border-red-600 text-red-700 rounded-md px-4 py-2 text-center print:mb-2 print:py-1">
+            <p className="font-black text-xl tracking-widest">{notice.title}</p>
+            <p className="text-sm">{notice.detail}</p>
+          </div>
+        )}
 
         <div className="flex items-center justify-center gap-4 mb-5 print:mb-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,11 +119,11 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           </div>
           <div className="flex justify-between">
             <span className="font-medium">Fecha:</span>
-            <span>{format(payment.paymentDate, "dd/MM/yyyy HH:mm")}</span>
+            <span>{format(toMexicoTime(payment.paymentDate), "dd/MM/yyyy HH:mm")}</span>
           </div>
           <div className="flex justify-between">
             <span className="font-medium">Le Atendió:</span>
-            <span className="uppercase">{userNameDisplay}</span>
+            <span className="uppercase">{payment.recordedBy}</span>
           </div>
           <div className="flex justify-between">
             <span className="font-medium">Método de pago:</span>
@@ -105,14 +148,16 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
           {payment.isQuickPayment ? (
             <div className="flex justify-between gap-4">
               <EditableConcept initialValue={payment.quickPaymentNotes || 'Caja Rápida / Valoración'} />
-              <span className="shrink-0">${payment.totalBaseAmount.toFixed(2)}</span>
+              <span className="shrink-0">{formatMXN(payment.totalBaseAmount)}</span>
             </div>
           ) : (
             <div className="space-y-1">
               {payment.chargeAllocations.map(ca => {
                 const isMonthly = !ca.charge.concept;
-                const periodStr = `Mes ${ca.charge.periodMonth}/${ca.charge.periodYear}`;
+                const periodStr = monthLabel(ca.charge.periodYear, ca.charge.periodMonth);
                 const therapies = payment.patient?.services.map(s => s.service?.name).filter(Boolean).join(' + ');
+                // la mora de ESTE pago: lo que se asigno menos el cargo (lo que cobraba en su momento, no el valor actual)
+                const lateFee = roundMoney(ca.amountAllocated - ca.charge.baseAmount);
 
                 let conceptName = '';
                 if (ca.ticketConcept) {
@@ -125,12 +170,12 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                   <div key={ca.id} className="flex flex-col">
                     <div className="flex justify-between gap-4">
                       <EditableConcept initialValue={conceptName} />
-                      <span className="shrink-0">${ca.charge.baseAmount.toFixed(2)}</span>
+                      <span className="shrink-0">{formatMXN(ca.charge.baseAmount)}</span>
                     </div>
-                    {ca.charge.lateFee > 0 && (
+                    {lateFee > 0 && (
                       <div className="flex justify-between text-slate-500 mt-1">
                         <span>Otros cargos (Morosidad)</span>
-                        <span>${ca.charge.lateFee.toFixed(2)}</span>
+                        <span>{formatMXN(lateFee)}</span>
                       </div>
                     )}
                   </div>
@@ -139,23 +184,30 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
             </div>
           )}
 
+          {/* pagos anteriores no guardaban la mora por cargo: si hay mora en el pago pero ninguna linea la muestra, se imprime completa para que el total cuadre */}
+          {!payment.isQuickPayment && payment.totalLateFee > 0 && lineLateFeeTotal === 0 && (
+            <div className="flex justify-between text-slate-500 mt-1">
+              <span>Otros cargos (Morosidad)</span>
+              <span>{formatMXN(payment.totalLateFee)}</span>
+            </div>
+          )}
           {payment.quarterlyDiscount > 0 && (
             <div className="flex justify-between text-slate-500 mt-1">
               <span>Descuento Trimestral</span>
-              <span>-${payment.quarterlyDiscount.toFixed(2)}</span>
+              <span>-{formatMXN(payment.quarterlyDiscount)}</span>
             </div>
           )}
           {payment.customDiscount > 0 && (
             <div className="flex justify-between text-slate-500 mt-1">
               <span>Desc. Dirección</span>
-              <span>-${payment.customDiscount.toFixed(2)}</span>
+              <span>-{formatMXN(payment.customDiscount)}</span>
             </div>
           )}
         </div>
 
-        <div className="flex justify-between items-center font-black text-2xl">
+        <div className={`flex justify-between items-center font-black text-2xl ${payment.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}`}>
           <span>TOTAL</span>
-          <span>${payment.finalAmountPaid.toFixed(2)}</span>
+          <span>{formatMXN(payment.finalAmountPaid)}</span>
         </div>
         </div>
         </div>

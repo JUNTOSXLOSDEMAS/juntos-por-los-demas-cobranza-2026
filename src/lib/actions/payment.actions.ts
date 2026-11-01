@@ -212,6 +212,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/reportes');
+    revalidatePath('/dashboard/conciliacion'); // una transferencia queda ahi pendiente
     
     return { success: true, payment: newPayment };
   } catch (error) {
@@ -305,7 +306,11 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
     if (result.count === 0) {
       return { success: false, error: 'Esta transferencia ya fue procesada.' };
     }
+    // al aprobarla el dinero ya cuenta: cambian Cobranza (el estado), Pacientes y los reportes
     revalidatePath('/dashboard/conciliacion');
+    revalidatePath('/dashboard/cobranza');
+    revalidatePath('/dashboard/pacientes');
+    revalidatePath('/dashboard/reportes');
     return { success: true };
   } catch (error) {
     logActionError('Error al aprobar la transferencia', error);
