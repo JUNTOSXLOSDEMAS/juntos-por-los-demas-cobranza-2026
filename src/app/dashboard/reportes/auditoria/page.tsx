@@ -12,6 +12,8 @@ import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Auditoría' };
+
 const COLUMNS: DataColumn[] = [
   { key: 'week', label: 'Sem' },
   { key: 'billing', label: 'Mes de facturación' },

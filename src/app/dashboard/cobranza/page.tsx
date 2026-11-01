@@ -12,6 +12,8 @@ import { canWrite } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Cobranza' };
+
 export default async function CobranzaPage() {
   const user = await requirePageUser({ allowDemo: true });
   const isDemoMode = demoModeEnabled();

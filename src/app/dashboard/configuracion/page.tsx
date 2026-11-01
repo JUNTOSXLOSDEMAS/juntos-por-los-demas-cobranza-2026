@@ -7,7 +7,7 @@ import { ServicesTab } from './components/ServicesTab';
 import { UsersTab } from './components/UsersTab';
 
 export const metadata = {
-  title: 'Configuración | Sistema de Cobranza'
+  title: 'Configuración'
 };
 
 import { auth } from '@/auth';

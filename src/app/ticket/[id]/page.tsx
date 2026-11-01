@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   await requirePageUser();
   const { id } = await params;
   const payment = await prisma.payment.findUnique({ where: { id }, select: { receiptNumber: true } });
-  return { title: payment?.receiptNumber ? `Recibo ${payment.receiptNumber}` : 'Recibo' };
+  // titulo exacto (sin el sufijo del sistema): es el nombre que propone el navegador al guardar el PDF
+  return { title: { absolute: payment?.receiptNumber ? `Recibo ${payment.receiptNumber}` : 'Recibo' } };
 }
 
 export default async function TicketPage({ params }: { params: Params }) {

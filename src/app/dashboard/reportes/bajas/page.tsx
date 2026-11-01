@@ -16,6 +16,8 @@ import { BajasTable, type BajaRow } from './BajasTable';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Reporte de Bajas' };
+
 export default async function BajasPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
   const params = await searchParams;

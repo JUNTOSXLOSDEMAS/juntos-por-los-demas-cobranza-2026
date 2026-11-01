@@ -14,6 +14,8 @@ import { ReconciliationSheet } from './ReconciliationSheet';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Conciliación' };
+
 const tabClass = (active: boolean) =>
   `rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`;
 

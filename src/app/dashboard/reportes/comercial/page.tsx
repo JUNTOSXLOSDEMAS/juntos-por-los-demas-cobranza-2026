@@ -17,6 +17,8 @@ import { SERIES_COLORS } from '@/components/reports/charts/colors';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Área Comercial' };
+
 const CHURN_COLUMNS: DataColumn[] = [
   { key: 'name', label: 'Paciente', className: 'font-medium' },
   { key: 'service', label: 'Servicio', className: 'text-slate-600' },
