@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
 import type { getAuditReportData } from '@/lib/actions/report.actions';
 import { toCsv } from '@/lib/utils/csv';
+import { chargeStatusText } from '@/lib/utils/labels';
 
 type Props = {
   data: Awaited<ReturnType<typeof getAuditReportData>>;
@@ -46,7 +47,7 @@ export function ExportCsvButton({ data, filename }: Props) {
       row.descuento,
       row.recargos,
       row.comentarios,
-      row.estado
+      chargeStatusText(row.estado)
     ]));
 
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });

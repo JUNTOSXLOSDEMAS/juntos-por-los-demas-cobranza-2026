@@ -6,7 +6,8 @@ import { ExportCsvButton } from './ExportCsvButton';
 
 import { requirePageUser } from '@/lib/auth-guards';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
-import { monthLabel } from '@/lib/utils/format';
+import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { chargeStatusText } from '@/lib/utils/labels';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
@@ -56,14 +57,14 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: Pr
       status: row.estado,
     },
     display: {
-      paid: <span className="font-bold text-green-600">${row.pago.toFixed(2)}</span>,
-      listPrice: `$${row.precioDeLista.toFixed(2)}`,
-      discount: `$${row.descuento.toFixed(2)}`,
-      lateFees: <span className="text-red-600">${row.recargos.toFixed(2)}</span>,
+      paid: <span className="font-bold text-green-600">{formatMXN(row.pago)}</span>,
+      listPrice: formatMXN(row.precioDeLista),
+      discount: formatMXN(row.descuento),
+      lateFees: <span className="text-red-600">{formatMXN(row.recargos)}</span>,
       comments: <span title={row.comentarios}>{row.comentarios}</span>,
       status: (
         <span className={`px-2 py-1 rounded-full text-xs font-semibold ${row.estado === 'PAID' ? 'bg-green-100 text-green-700' : row.estado === 'PENDING' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
-          {row.estado}
+          {chargeStatusText(row.estado)}
         </span>
       ),
     },

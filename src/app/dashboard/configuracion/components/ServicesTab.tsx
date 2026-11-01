@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag } from 'lucide-react';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { runAction } from '@/lib/client/run-action';
+import { formatMXN } from '@/lib/utils/format';
 import { createService, deleteService, updateService, upsertServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
 import { packageLabel } from '@/lib/billing/packages';
 
@@ -229,7 +230,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                       <TableRow key={p.id}>
                         <TableCell className="font-medium">{srv.isOneTime ? packageLabel(p) : `${p.frequency}x por semana`}</TableCell>
                         <TableCell>{srv.isOneTime ? `${p.frequency} sesión(es)` : `Horario ${p.scheduleType}`}</TableCell>
-                        <TableCell>${p.monthlyPrice.toLocaleString()}</TableCell>
+                        <TableCell>{formatMXN(p.monthlyPrice)}</TableCell>
                         <TableCell className="text-right">
                           <Button variant="ghost" size="icon" onClick={() => openEditPrice(srv, p)}>
                             <Edit className="w-4 h-4 text-slate-500" />

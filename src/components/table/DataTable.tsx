@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { Table, TableBody, TableCell, TableHeader, TableHead, TableRow } from '@/components/ui/table';
-import { formatMXN } from '@/lib/utils/format';
+import { formatDateMX, formatMXN } from '@/lib/utils/format';
 import { cn } from '@/lib/utils';
 import { SortableHead } from './SortableHead';
 import { TableSearch } from './TableSearch';
@@ -43,7 +43,7 @@ function defaultDisplay(column: DataColumn, value: string | number | null): Reac
   if (value === null || value === '') return <span className="text-slate-400">—</span>;
   if (column.type === 'money' && typeof value === 'number') return formatMXN(value);
   if (column.type === 'number' && typeof value === 'number') return value.toLocaleString('es-MX');
-  if (column.type === 'date' && typeof value === 'number') return new Date(value).toLocaleDateString('es-MX');
+  if (column.type === 'date' && typeof value === 'number') return formatDateMX(value);
   return value;
 }
 

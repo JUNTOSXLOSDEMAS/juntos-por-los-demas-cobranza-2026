@@ -6,6 +6,7 @@ import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
 import { ConciliationActions } from './ConciliationActions';
+import { formatMXN } from '@/lib/utils/format';
 
 // forma plana que arma la pagina: asi la tabla no depende de las relaciones de Prisma
 export type TransferRow = {
@@ -61,7 +62,7 @@ export function TransfersTable({ rows, canEdit }: { rows: TransferRow[]; canEdit
                 )}
                 <span className="text-xs text-muted-foreground block">Folio: {payment.folio}</span>
               </TableCell>
-              <TableCell className="font-bold text-green-600">${payment.amount.toFixed(2)}</TableCell>
+              <TableCell className="font-bold text-green-600">{formatMXN(payment.amount)}</TableCell>
               <TableCell>{payment.period}</TableCell>
               <TableCell>{payment.recordedBy}</TableCell>
               <TableCell className="text-right">

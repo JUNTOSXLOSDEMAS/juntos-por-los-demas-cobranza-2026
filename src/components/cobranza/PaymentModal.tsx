@@ -16,7 +16,7 @@ import { cancelCharge } from '@/lib/actions/patient.actions';
 import { PaymentMethod, Charge } from '@prisma/client';
 import { Trash2, BadgePercent } from 'lucide-react';
 import { computePaymentTotals, maxCustomDiscount, validateCustomDiscount } from '@/lib/billing/payment-totals';
-import { formatMXN } from '@/lib/utils/format';
+import { formatMXN, monthLabel } from '@/lib/utils/format';
 
 type PendingCharge = Charge & { calculatedLateFee: number };
 
@@ -201,7 +201,7 @@ export function PaymentModal({
               ) : (
                 pendingCharges.map(c => {
                   const isChecked = selectedChargeIds.includes(c.id);
-                  const defaultConceptName = !c.concept ? `Mes ${c.periodMonth}/${c.periodYear}` : (c.concept || 'Cargo Extra');
+                  const defaultConceptName = !c.concept ? monthLabel(c.periodYear, c.periodMonth) : (c.concept || 'Cargo Extra');
                   return (
                   <div key={c.id} className="flex flex-col space-y-2 border-b border-slate-100 last:border-0 pb-2">
                     <div className="flex items-center space-x-3">
@@ -211,10 +211,10 @@ export function PaymentModal({
                         onCheckedChange={(checked) => handleToggleCharge(c.id, checked as boolean)}
                       />
                       <label htmlFor={`charge-${c.id}`} className="text-sm flex-1 cursor-pointer">
-                        {c.concept ? `${c.concept} (${c.periodMonth}/${c.periodYear})` : `Mes ${c.periodMonth}/${c.periodYear}`}
-                        <span className="ml-2 font-semibold">${c.baseAmount}</span>
+                        {c.concept ? `${c.concept} (${monthLabel(c.periodYear, c.periodMonth)})` : monthLabel(c.periodYear, c.periodMonth)}
+                        <span className="ml-2 font-semibold">{formatMXN(c.baseAmount)}</span>
                         {c.calculatedLateFee > 0 && (
-                          <span className={`ml-2 text-xs ${isWaived(c) ? 'text-slate-400 line-through' : 'text-orange-600'}`}>(+${c.calculatedLateFee} mora)</span>
+                          <span className={`ml-2 text-xs ${isWaived(c) ? 'text-slate-400 line-through' : 'text-orange-600'}`}>(+{formatMXN(c.calculatedLateFee)} mora)</span>
                         )}
                       </label>
                       {canWaiveLateFee && c.calculatedLateFee > 0 && (

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { runAction } from '@/lib/client/run-action';
+import { formatDateMX } from '@/lib/utils/format';
 import { suspendPatients } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 
@@ -99,7 +100,7 @@ export function BajasModal({ isOpen, onClose, suspendablePatients, weeks }: Prop
                       {p.fullName}
                     </label>
                     <p className="text-xs text-muted-foreground">
-                      Último pago: {p.lastPaymentDate ? new Date(p.lastPaymentDate).toLocaleDateString() : 'Ninguno'}
+                      Último pago: {p.lastPaymentDate ? formatDateMX(p.lastPaymentDate) : 'Ninguno'}
                     </p>
                   </div>
                 </div>

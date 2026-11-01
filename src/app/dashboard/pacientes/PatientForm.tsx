@@ -52,8 +52,8 @@ const isOneTimeService = (options?: ServicePriceData[]) => options?.[0]?.service
 
 const priceOptionLabel = (sp: ServicePriceData) =>
   sp.service.isOneTime
-    ? `${packageLabel(sp)} ($${sp.monthlyPrice})`
-    : `${sp.frequency}x sem - Horario ${sp.scheduleType} ($${sp.monthlyPrice})`;
+    ? `${packageLabel(sp)} (${formatMXN(sp.monthlyPrice)})`
+    : `${sp.frequency}x sem - Horario ${sp.scheduleType} (${formatMXN(sp.monthlyPrice)})`;
 
 export function PatientForm({ groupedServices, initialData, defaultInscriptionFee, onSuccess }: Props) {
   const router = useRouter();
@@ -236,7 +236,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
         <div className="p-4 bg-blue-50 border border-blue-100 rounded-md space-y-4">
           <div className="flex justify-between items-center">
             <span className="font-medium text-blue-900">{isOneTime ? (hasSinglePrice ? 'Precio por sesión:' : 'Precio del paquete:') : 'Tarifa Base Sugerida:'}</span>
-            <span className="text-xl font-bold text-blue-900">${selectedPriceObj.monthlyPrice}</span>
+            <span className="text-xl font-bold text-blue-900">{formatMXN(selectedPriceObj.monthlyPrice)}</span>
           </div>
           <div className="space-y-2">
             <Label htmlFor="customPrice" className="text-blue-800">
@@ -246,7 +246,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
               id="customPrice"
               type="number"
               min="0"
-              placeholder={`Dejar en blanco para usar $${selectedPriceObj.monthlyPrice}`}
+              placeholder={`Dejar en blanco para usar ${formatMXN(selectedPriceObj.monthlyPrice)}`}
               value={customPrice}
               onChange={(e) => setCustomPrice(e.target.value === '' ? '' : Number(e.target.value))}
             />
@@ -272,7 +272,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
               <div className="text-right">
                 <p className="text-sm text-blue-800">{initialData ? 'Total del alta' : 'Total a cobrar'}</p>
                 <p className="text-2xl font-bold text-blue-900">
-                  ${packageTotal(unitPrice, quantityValue).toLocaleString('es-MX')}
+                  {formatMXN(packageTotal(unitPrice, quantityValue))}
                 </p>
               </div>
             </div>

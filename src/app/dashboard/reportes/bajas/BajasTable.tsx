@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
-import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { EMPTY_VALUE, formatMXN, monthLabel } from '@/lib/utils/format';
 
 // la pagina arma estas filas con la fecha ya en hora de Mexico, para no depender de la zona del navegador
 export type BajaRow = {
@@ -85,7 +85,7 @@ export function BajasTable({ rows, year, periodLabel }: { rows: BajaRow[]; year:
               </TableRow>,
               ...monthRows.map(r => (
                 <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.folio || 'N/A'}</TableCell>
+                  <TableCell className="font-medium">{r.folio || EMPTY_VALUE}</TableCell>
                   <TableCell>{r.fullName}</TableCell>
                   <TableCell className="text-slate-600">{r.serviceName}</TableCell>
                   <TableCell className="text-slate-600">{r.dateLabel}</TableCell>

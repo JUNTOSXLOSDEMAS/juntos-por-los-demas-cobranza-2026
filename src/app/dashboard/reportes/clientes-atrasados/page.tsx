@@ -10,7 +10,7 @@ import { currentMexicoMonth } from '@/lib/reports/params';
 import { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { roundMoney } from '@/lib/billing/packages';
-import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { EMPTY_VALUE, formatMXN, monthLabel } from '@/lib/utils/format';
 import { isPastDueMexico } from '@/lib/utils/financial-rules';
 
 export const dynamic = 'force-dynamic';
@@ -88,7 +88,7 @@ export default async function ClientesAtrasadosPage() {
     return {
       id: p.id,
       values: {
-        folio: p.folio || 'N/A',
+        folio: p.folio || EMPTY_VALUE,
         name: p.fullName,
         service: p.serviceName,
         overdue: p.overdueCount,

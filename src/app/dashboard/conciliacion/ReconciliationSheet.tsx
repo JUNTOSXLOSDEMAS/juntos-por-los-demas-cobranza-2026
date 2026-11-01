@@ -7,6 +7,7 @@ import { isTabularText, parseClipboardTable } from '@/lib/reconciliation/parse';
 import { MAX_CELL_LENGTH, MAX_COLUMNS, MAX_ROWS, stripUnsafeChars, validateSheet } from '@/lib/reconciliation/sheet-limits';
 import { saveReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { formatDateTimeMX } from '@/lib/utils/format';
 
 type Props = {
   year: number;
@@ -32,8 +33,7 @@ const columnLetter = (index: number) => {
 
 const blankRow = (columns: number) => Array.from({ length: columns }, () => '');
 
-const formatStamp = (ms: number) =>
-  new Date(ms).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
+const formatStamp = (ms: number) => formatDateTimeMX(ms);
 
 // recorta filas y columnas vacias del final y deja todas las filas del mismo ancho
 function compact(headers: string[], rows: string[][]): { headers: string[]; rows: string[][] } {
