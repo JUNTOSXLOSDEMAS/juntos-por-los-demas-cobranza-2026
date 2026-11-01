@@ -7,6 +7,10 @@ import { availableSessions, lockPatient, ONE_TIME_SERVICE_INCLUDE } from '@/lib/
 import { nowInMexico } from '@/lib/utils/financial-rules';
 import { buildPackageConcept, isValidQuantity, MAX_PACKAGE_QUANTITY, packageTotal } from '@/lib/billing/packages';
 import { isValidAdjustment, MAX_SESSION_ADJUSTMENT, MAX_SESSION_NOTE_LENGTH, type SessionBalance } from '@/lib/billing/sessions';
+import { logActionError } from '@/lib/utils/errors';
+import { isId } from '@/lib/utils/ids';
+
+const INVALID_PATIENT = 'El paciente no es válido.';
 
 function refreshViews() {
   revalidatePath('/dashboard/pacientes');
@@ -47,6 +51,8 @@ export async function getSessionBalances(): Promise<Record<string, SessionBalanc
 
 export async function getSessionHistory(patientId: string) {
   await assertAuthorized();
+  // un id-objeto ({ not: 'x' }) lo tomaria Prisma como filtro y listaria los movimientos de otros pacientes
+  if (!isId(patientId)) throw new Error(INVALID_PATIENT);
   const movements = await prisma.sessionMovement.findMany({
     where: { patientId },
     include: { charge: { select: { status: true, concept: true, baseAmount: true } } },
@@ -71,6 +77,7 @@ export async function buySessions(patientId: string, quantity: number, servicePr
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false as const, error: access.error };
 
+  if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
   if (!isValidQuantity(quantity)) {
     return { success: false as const, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
   }
@@ -144,7 +151,7 @@ export async function buySessions(patientId: string, quantity: number, servicePr
     refreshViews();
     return { success: true as const, charge };
   } catch (error) {
-    console.error('Error comprando sesiones:', error);
+    logActionError('Error comprando sesiones', error);
     return { success: false as const, error: 'Error al generar el cargo de las sesiones.' };
   }
 }
@@ -154,6 +161,7 @@ export async function registerSessionUse(patientId: string, notes?: string) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false as const, error: access.error };
 
+  if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
   const note = cleanNote(notes);
   if (!note.ok) return { success: false as const, error: note.error };
 
@@ -183,7 +191,7 @@ export async function registerSessionUse(patientId: string, notes?: string) {
     refreshViews();
     return { success: true as const };
   } catch (error) {
-    console.error('Error registrando sesion:', error);
+    logActionError('Error registrando sesion', error);
     return { success: false as const, error: 'Error al registrar la sesión.' };
   }
 }
@@ -193,6 +201,7 @@ export async function adjustSessions(patientId: string, delta: number, reason: s
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false as const, error: access.error };
 
+  if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
   if (!isValidAdjustment(delta)) {
     return { success: false as const, error: `El ajuste debe ser un entero distinto de cero, hasta ${MAX_SESSION_ADJUSTMENT}.` };
   }
@@ -227,7 +236,7 @@ export async function adjustSessions(patientId: string, delta: number, reason: s
     refreshViews();
     return { success: true as const };
   } catch (error) {
-    console.error('Error ajustando sesiones:', error);
+    logActionError('Error ajustando sesiones', error);
     return { success: false as const, error: 'Error al ajustar el saldo.' };
   }
 }

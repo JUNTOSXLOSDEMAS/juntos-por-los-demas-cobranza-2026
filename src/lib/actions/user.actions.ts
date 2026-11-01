@@ -7,8 +7,13 @@ import bcrypt from 'bcrypt';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isRole } from '@/lib/roles';
 import { isLocked } from '@/lib/auth/lockout';
+import { validatePassword } from '@/lib/auth/password';
+import { logActionError } from '@/lib/utils/errors';
+import { isId } from '@/lib/utils/ids';
+import { cleanText } from '@/lib/utils/text';
 
-const MIN_PASSWORD_LENGTH = 10;
+const MAX_NAME_LENGTH = 80;
+const MAX_USERNAME_LENGTH = 50;
 
 export async function getUsers() {
   await assertAuthorized('ADMIN');
@@ -29,17 +34,18 @@ export async function createUser(data: { name: string; username: string; role: s
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
 
-  const name = data.name?.trim();
-  const username = data.username?.trim();
-  if (!name || !username) {
-    return { success: false, error: 'El nombre y el usuario son obligatorios.' };
-  }
+  if (!data || typeof data !== 'object') return { success: false, error: 'Los datos del usuario no son válidos.' };
+  const nameCheck = cleanText(data.name, 'El nombre', { max: MAX_NAME_LENGTH, required: true });
+  if (!nameCheck.ok) return { success: false, error: nameCheck.error };
+  const usernameCheck = cleanText(data.username, 'El usuario', { max: MAX_USERNAME_LENGTH, required: true });
+  if (!usernameCheck.ok) return { success: false, error: usernameCheck.error };
+  const name = nameCheck.value as string;
+  const username = usernameCheck.value as string;
   if (!isRole(data.role)) {
     return { success: false, error: 'Rol inválido.' };
   }
-  if (!data.password || data.password.length < MIN_PASSWORD_LENGTH) {
-    return { success: false, error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.` };
-  }
+  const passwordError = validatePassword(data.password);
+  if (passwordError) return { success: false, error: passwordError };
 
   try {
     const existing = await prisma.user.findUnique({ where: { username } });
@@ -47,14 +53,15 @@ export async function createUser(data: { name: string; username: string; role: s
       return { success: false, error: 'El nombre de usuario ya está en uso.' };
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await bcrypt.hash(data.password as string, 10);
     await prisma.user.create({
       data: { name, username, role: data.role, passwordHash }
     });
 
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al crear el usuario', error);
     return { success: false, error: 'Error al crear el usuario.' };
   }
 }
@@ -63,28 +70,35 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
 
+  if (!isId(id)) return { success: false, error: 'Usuario inválido.' };
+  if (!data || typeof data !== 'object') return { success: false, error: 'Los datos del usuario no son válidos.' };
+
   // solo estos campos se pueden cambiar; el usuario de acceso no se edita
   const updateData: Prisma.UserUpdateInput = {};
   if (data.name !== undefined) {
-    const name = data.name.trim();
-    if (!name) return { success: false, error: 'El nombre es obligatorio.' };
-    updateData.name = name;
+    const name = cleanText(data.name, 'El nombre', { max: MAX_NAME_LENGTH, required: true });
+    if (!name.ok) return { success: false, error: name.error };
+    updateData.name = name.value as string;
   }
   if (data.role !== undefined) {
     if (!isRole(data.role)) return { success: false, error: 'Rol inválido.' };
     updateData.role = data.role;
   }
   if (data.isActive !== undefined) {
-    updateData.isActive = Boolean(data.isActive);
+    if (typeof data.isActive !== 'boolean') return { success: false, error: 'El estado de la cuenta no es válido.' };
+    updateData.isActive = data.isActive;
+    // al desactivar se cierran las sesiones abiertas: reactivar la cuenta no las revive
+    if (!data.isActive) updateData.sessionVersion = { increment: 1 };
   }
-  if (data.password) {
-    if (data.password.length < MIN_PASSWORD_LENGTH) {
-      return { success: false, error: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.` };
-    }
+  if (data.password !== undefined && data.password !== null && data.password !== '') {
+    const passwordError = validatePassword(data.password);
+    if (passwordError) return { success: false, error: passwordError };
     updateData.passwordHash = await bcrypt.hash(data.password, 10);
     // quien recibe una contraseña nueva entra de inmediato aunque estuviera bloqueado
     updateData.failedLogins = 0;
     updateData.lockedUntil = null;
+    // y las sesiones abiertas con la contraseña anterior dejan de valer
+    updateData.sessionVersion = { increment: 1 };
   }
 
   // evita que el sistema se quede sin administrador por error
@@ -105,7 +119,8 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
 
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al actualizar el usuario', error);
     return { success: false, error: 'Error al actualizar el usuario.' };
   }
 }
@@ -114,14 +129,15 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
 export async function unlockUser(id: string) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
-  if (typeof id !== 'string' || id === '') return { success: false, error: 'Usuario inválido.' };
+  if (!isId(id)) return { success: false, error: 'Usuario inválido.' };
 
   try {
     await prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
     console.info(`Cuenta desbloqueada por ${access.user.name}: ${id}`);
     revalidatePath('/dashboard/configuracion');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al desbloquear el usuario', error);
     return { success: false, error: 'Error al desbloquear el usuario.' };
   }
 }

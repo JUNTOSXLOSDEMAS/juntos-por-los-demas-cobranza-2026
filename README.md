@@ -75,7 +75,7 @@ npx prisma db seed   # servicios y precios (prisma/seed.ts)
 | `npm run build` | Build de producción. |
 | `npm run start` | Sirve el build. |
 | `npm run lint` | ESLint. |
-| `npm test` | Pruebas automáticas (Vitest) de la lógica de dinero, fechas, reportes y tablas. No usan la base de datos. |
+| `npm test` | Pruebas automáticas (Vitest) de la lógica de dinero, fechas, reportes, tablas y la matriz de permisos de las acciones. No usan la base de datos. |
 
 En cada cambio, GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre `lint`, `tsc`, `npm test` y `build`. Antes de fusionar un PR, el check **verificar** debe estar en verde.
 
@@ -95,6 +95,7 @@ Corren **en orden**. Cuando el nombre dice "antes de desplegar", ese bloque debe
 | `006-fisioterapia-paquetes.sql` | Servicio Fisioterapia con sus 5 paquetes (pago único). | Cuando se quiera ofrecer; una sola vez. |
 | `007-mes-facturacion.sql` | Mes en que se factura cada pago, con quién y cuándo lo cambió. | Bloque 1 antes de desplegar; bloque 2 llena los pagos anteriores. |
 | `008-bloqueo-login.sql` | Bloqueo de la cuenta tras 5 intentos fallidos. | **Antes de desplegar**: el inicio de sesión lee esas columnas siempre. |
+| `009-sesiones-y-privilegios.sql` | Versión de sesión (cambiar la contraseña cierra las sesiones abiertas) y permisos de `anon`/`authenticated` cerrados. | Bloque 1 **antes de desplegar**: el inicio de sesión lee `sessionVersion` siempre. Bloque 2 cuando quieras. |
 
 Los archivos son idempotentes (se pueden volver a correr), salvo los que dicen "correr una sola vez" en su encabezado.
 
@@ -128,6 +129,8 @@ El cron está en [vercel.json](vercel.json): `/api/cron/generate-charges`, el d�
 - [docs/checklist-capacitacion.md](docs/checklist-capacitacion.md): lista de verificación para la capacitación.
 - [docs/pendientes-fundacion.md](docs/pendientes-fundacion.md): preguntas que solo la fundación puede responder.
 - [docs/zona-horaria.md](docs/zona-horaria.md): Ciudad de México y Todos Santos, y qué cambiaría.
+- [docs/seguridad/pruebas-de-seguridad.md](docs/seguridad/pruebas-de-seguridad.md): auditoría de seguridad: pruebas, resultados, riesgos aceptados y cómo repetirlas.
+- [docs/seguridad/vulnerabilidades-corregidas.md](docs/seguridad/vulnerabilidades-corregidas.md): las vulnerabilidades que existieron y se corrigieron.
 
 ## Estructura
 

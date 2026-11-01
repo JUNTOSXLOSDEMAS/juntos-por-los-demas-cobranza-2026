@@ -1,0 +1,2 @@
+# los scripts de shell siempre con LF: con CRLF bash falla en Windows
+*.sh text eol=lf

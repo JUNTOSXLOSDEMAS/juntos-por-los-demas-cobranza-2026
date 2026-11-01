@@ -9,6 +9,41 @@ import { computePaymentTotals, validateCustomDiscount } from '@/lib/billing/paym
 import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
 import { isValidBillingPeriod } from '@/lib/billing/billing-period';
 import { currentMexicoMonth } from '@/lib/reports/params';
+import { isUniqueViolation, logActionError } from '@/lib/utils/errors';
+import { areIds, isId } from '@/lib/utils/ids';
+import { cleanText } from '@/lib/utils/text';
+
+const MAX_TICKET_CONCEPT = 120;
+const MAX_CONCEPTS = 100;
+const MAX_RECEIPT_ATTEMPTS = 10;
+const INVALID_TRANSFER_TYPE = 'El tipo de transferencia es inválido.';
+
+const isTransferType = (type: unknown): type is 'PATIENT' | 'SPONSOR' => type === 'PATIENT' || type === 'SPONSOR';
+
+// siguiente folio REC consecutivo segun el ultimo cobro
+async function nextReceiptNumber() {
+  // el numero mas alto, no el ultimo por fecha: un cobro lento que se confirma fuera de orden no debe
+  // dejar a todos los cobros siguientes calculando un folio que ya existe
+  const [row] = await prisma.$queryRaw<{ max: number | null }[]>`
+    SELECT MAX(CAST(SUBSTRING("receiptNumber" FROM 5) AS INTEGER)) AS max
+    FROM "Payment" WHERE "receiptNumber" ~ '^REC-[0-9]{1,9}$'`;
+  const nextId = Number(row?.max ?? 0) + 1;
+  return `REC-${nextId.toString().padStart(4, '0')}`;
+}
+
+// dos cobros simultaneos pueden calcular el mismo folio: el segundo choca con la llave unica y su
+// transaccion completa se revierte. En lugar de mostrarle un error a quien cobra, se reintenta con el
+// siguiente folio (con una pausa corta al azar para que no choquen otra vez al mismo tiempo)
+async function withReceiptNumber<T>(save: (receiptNumber: string) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await save(await nextReceiptNumber());
+    } catch (error) {
+      if (attempt >= MAX_RECEIPT_ATTEMPTS || !isUniqueViolation(error, 'receiptNumber')) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10 + Math.random() * 40));
+    }
+  }
+}
 
 
 type RegisterPaymentInput = {
@@ -22,9 +57,6 @@ type RegisterPaymentInput = {
   finalAmountPaid: number;
   paymentMethod: PaymentMethod;
   recordedBy: string;
-  isQuickPayment?: boolean;
-  quickPaymentName?: string;
-  quickPaymentNotes?: string;
   customConcepts?: { chargeId: string, concept: string }[];
   waivedLateFeeChargeIds?: string[]; // cargos a los que un admin les perdona la mora
 };
@@ -36,41 +68,37 @@ export async function registerPayment(data: RegisterPaymentInput) {
   // el mes en que se factura arranca en el mes actual de Mexico (el del servidor, no el del navegador)
   const { year: billingYear, month: billingMonth } = currentMexicoMonth();
 
-  try {
-    // si es un cobro rapido sin paciente registrado
-    if (data.isQuickPayment) {
-      if (!Number.isFinite(data.totalBaseAmount) || data.totalBaseAmount <= 0) {
-        return { success: false, error: 'El monto debe ser mayor a cero.' };
-      }
-      const receiptNumber = `N${Math.floor(10000 + Math.random() * 90000)}`;
-      const newPayment = await prisma.payment.create({
-        data: {
-          totalBaseAmount: data.totalBaseAmount,
-          finalAmountPaid: data.totalBaseAmount,
-          paymentMethod: data.paymentMethod,
-          recordedBy: currentUser.name,
-          isQuickPayment: true,
-          quickPaymentName: data.quickPaymentName,
-          quickPaymentNotes: data.quickPaymentNotes,
-          billingMonth,
-          billingYear,
-          receiptNumber,
-          status: data.paymentMethod === 'TRANSFER' ? 'PENDING' : 'COMPLETED',
-        }
-      });
-      revalidatePath('/dashboard/caja-rapida');
-      revalidatePath('/dashboard/reportes');
-      return { success: true, payment: newPayment };
+  // la accion es publica: todo lo que llega se revisa, tambien los ids (un objeto { not } lo tomaria Prisma como filtro)
+  if (!data || typeof data !== 'object') return { success: false, error: 'Datos incompletos para procesar el pago' };
+  if (!isId(data.patientId) || !areIds(data.chargeIds) || data.chargeIds.length === 0) {
+    return { success: false, error: 'Datos incompletos para procesar el pago' };
+  }
+  if (!Object.values(PaymentMethod).includes(data.paymentMethod)) {
+    return { success: false, error: 'El método de pago no es válido.' };
+  }
+  const waivedIds = data.waivedLateFeeChargeIds ?? [];
+  if (!areIds(waivedIds)) return { success: false, error: 'Datos incompletos para procesar el pago' };
+  if (data.customDiscountReason != null && typeof data.customDiscountReason !== 'string') {
+    return { success: false, error: 'El motivo del descuento no es válido.' };
+  }
+  // concepto que se imprime en el ticket por cargo, con tope de largo
+  const rawConcepts = data.customConcepts ?? [];
+  if (!Array.isArray(rawConcepts) || rawConcepts.length > MAX_CONCEPTS) {
+    return { success: false, error: 'Los conceptos del ticket no son válidos.' };
+  }
+  const ticketConcepts = new Map<string, string>();
+  for (const item of rawConcepts) {
+    const concept = cleanText(item?.concept, 'El concepto del ticket', { max: MAX_TICKET_CONCEPT });
+    if (!isId(item?.chargeId) || !concept.ok) {
+      return { success: false, error: concept.ok ? 'Los conceptos del ticket no son válidos.' : concept.error };
     }
+    if (concept.value) ticketConcepts.set(item.chargeId, concept.value);
+  }
 
-    // aqui cobramos a un paciente que si esta en la base de datos
-    if (!data.patientId || !data.chargeIds || data.chargeIds.length === 0) {
-      return { success: false, error: 'Datos incompletos para procesar el pago' };
-    }
+  try {
     const patientId = data.patientId;
     const chargeIds = data.chargeIds;
 
-    const waivedIds = data.waivedLateFeeChargeIds ?? [];
     if (waivedIds.length > 0 && currentUser.role !== 'ADMIN') {
       return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
     }
@@ -131,27 +159,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
       return { success: false, error: 'El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo.' };
     }
 
-    // Lógica para obtener el número de recibo consecutivo
-    let receiptNumber = '';
-    if (data.isQuickPayment) {
-      receiptNumber = `N${Math.floor(10000 + Math.random() * 90000)}`;
-    } else {
-      const lastPayment = await prisma.payment.findFirst({
-        where: { receiptNumber: { startsWith: 'REC-' } },
-        orderBy: { createdAt: 'desc' }
-      });
-      let nextId = 1;
-      if (lastPayment && lastPayment.receiptNumber) {
-        const match = lastPayment.receiptNumber.match(/REC-(\d+)/);
-        if (match && match[1]) {
-          nextId = parseInt(match[1], 10) + 1;
-        }
-      }
-      receiptNumber = `REC-${nextId.toString().padStart(4, '0')}`;
-    }
-
-    // guardamos el pago y ponemos los cargos como pagados en la base de datos
-    const newPayment = await prisma.$transaction(async (tx) => {
+    // guardamos el pago y ponemos los cargos como pagados en la base de datos (con el folio consecutivo)
+    const newPayment = await withReceiptNumber((receiptNumber) => prisma.$transaction(async (tx) => {
       // paso 1: guardar el pago
       const payment = await tx.payment.create({
         data: {
@@ -185,7 +194,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
           throw new Error('El cargo ya fue pagado en otra sesión. Transacción abortada para prevenir cobro doble.');
         }
 
-        const customConcept = data.customConcepts?.find(c => c.chargeId === charge.id)?.concept;
+        const customConcept = ticketConcepts.get(charge.id);
 
         await tx.paymentCharge.create({
           data: {
@@ -198,7 +207,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
       }
 
       return payment;
-    });
+    }));
 
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
@@ -207,7 +216,7 @@ export async function registerPayment(data: RegisterPaymentInput) {
     
     return { success: true, payment: newPayment };
   } catch (error) {
-    console.error('Error registrando pago:', error);
+    logActionError('Error registrando pago', error);
     return { success: false, error: 'Ocurrió un error al registrar el pago' };
   }
 }
@@ -281,6 +290,9 @@ const SESSIONS_USED_MESSAGE = 'Este pago compró sesiones que ya se usaron. No s
 export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  // un id-objeto ({ not: 'x' }) en este updateMany aprobaria TODAS las transferencias pendientes sin conciliar
+  if (!isId(paymentId)) return { success: false, error: 'La transferencia no es válida.' };
+  if (!isTransferType(type)) return { success: false, error: INVALID_TRANSFER_TYPE };
   try {
     const result = type === 'PATIENT'
       ? await prisma.payment.updateMany({
@@ -300,7 +312,8 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al aprobar la transferencia', error);
     return { success: false, error: 'Error al aprobar la transferencia' };
   }
 }
@@ -308,6 +321,8 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
 export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
+  if (!isId(paymentId)) return { success: false, error: 'La transferencia no es válida.' };
+  if (!isTransferType(type)) return { success: false, error: INVALID_TRANSFER_TYPE };
   try {
     let rejected: boolean;
     if (type === 'PATIENT') {
@@ -328,7 +343,8 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
     revalidatePath('/dashboard/cobranza');
     revalidatePath('/dashboard/pacientes');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al rechazar la transferencia', error);
     return { success: false, error: 'Error al rechazar la transferencia' };
   }
 }
@@ -337,6 +353,7 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
 export async function voidPayment(paymentId: string) {
   const access = await authorize('ADMIN');
   if (!access.ok) return { success: false, error: access.error };
+  if (!isId(paymentId)) return { success: false, error: 'El pago no es válido.' };
   try {
     const outcome = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING']);
     if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
@@ -348,41 +365,9 @@ export async function voidPayment(paymentId: string) {
     revalidatePath('/dashboard/conciliacion');
     revalidatePath('/dashboard/reportes');
     return { success: true };
-  } catch {
+  } catch (error) {
+    logActionError('Error al anular el pago', error);
     return { success: false, error: 'Error al anular el pago' };
-  }
-}
-
-export async function registerExpense(concept: string, amount: number, notes: string) {
-  const access = await authorize('ADMIN', 'STAFF');
-  if (!access.ok) return { success: false, error: access.error };
-  if (!concept?.trim() || !Number.isFinite(amount) || amount <= 0) {
-    return { success: false, error: 'Escribe el concepto y un monto mayor a cero.' };
-  }
-  try {
-    await prisma.expense.create({
-      data: { concept, amount, notes, recordedBy: access.user.name }
-    });
-    revalidatePath('/dashboard/caja-rapida');
-    revalidatePath('/dashboard/reportes');
-    return { success: true };
-  } catch {
-    return { success: false, error: 'Error al registrar gasto' };
-  }
-}
-
-export async function cancelExpense(expenseId: string) {
-  const access = await authorize('ADMIN', 'STAFF');
-  if (!access.ok) return { success: false, error: access.error };
-  try {
-    await prisma.expense.delete({
-      where: { id: expenseId }
-    });
-    revalidatePath('/dashboard/caja-rapida');
-    revalidatePath('/dashboard/reportes');
-    return { success: true };
-  } catch {
-    return { success: false, error: 'Error al cancelar gasto' };
   }
 }
 
@@ -390,7 +375,7 @@ export async function cancelExpense(expenseId: string) {
 export async function setPaymentBillingPeriod(paymentId: string, year: number, month: number) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false as const, error: access.error };
-  if (typeof paymentId !== 'string' || paymentId === '') {
+  if (!isId(paymentId)) {
     return { success: false as const, error: 'El pago no es válido.' };
   }
   if (!isValidBillingPeriod(year, month, currentMexicoMonth().year)) {
@@ -410,13 +395,15 @@ export async function setPaymentBillingPeriod(paymentId: string, year: number, m
     revalidatePath('/dashboard/reportes');
     return { success: true as const };
   } catch (error) {
-    console.error('Error al cambiar el mes de facturación:', (error as { name?: string })?.name ?? 'Error');
+    logActionError('Error al cambiar el mes de facturación', error);
     return { success: false as const, error: 'No se pudo cambiar el mes de facturación.' };
   }
 }
 
 export async function getPatientRecentPayments(patientId: string) {
   await assertAuthorized();
+  // un id-objeto ({ not: 'x' }) listaria los pagos de otros pacientes
+  if (!isId(patientId)) throw new Error('El paciente no es válido.');
   return prisma.payment.findMany({
     where: { patientId, status: { in: ['COMPLETED', 'PENDING'] } },
     include: {

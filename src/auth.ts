@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt'
 import { isDemoMode } from '@/lib/demo-mode';
+import { logActionError } from '@/lib/utils/errors';
 import {
   DUMMY_PASSWORD_HASH,
   isAttemptAllowed,
@@ -48,9 +49,13 @@ export const {
           return null;
         }
 
-        // cuenta bloqueada: ni siquiera se compara la contraseña
+        // cuenta bloqueada: no se cuentan intentos, pero tarda lo mismo que una activa para que el tiempo
+        // de respuesta no delate que la cuenta existe y esta bloqueada
         const now = new Date();
-        if (isLocked(user.lockedUntil, now)) return null;
+        if (isLocked(user.lockedUntil, now)) {
+          await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+          return null;
+        }
         // un bloqueo que ya vencio se limpia antes de contar
         if (user.lockedUntil) {
           await prisma.user.updateMany({
@@ -73,6 +78,7 @@ export const {
             where: { id: user.id, lockedUntil: null, failedLogins: { gt: MAX_FAILED_LOGINS } },
             data: { lockedUntil: lockExpiry(new Date()) }
           });
+          await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
           return null;
         }
 
@@ -91,7 +97,8 @@ export const {
         return { 
           id: user.id, 
           name: user.name, 
-          role: user.role 
+          role: user.role,
+          sessionVersion: user.sessionVersion
         };
       }
     })
@@ -100,6 +107,8 @@ export const {
     async jwt({ token, user }) {
       if (user) {
         token.role = user.role
+        // version de sesion con la que se emitio el token: si cambia en la base, el token deja de valer
+        token.sv = user.sessionVersion ?? 0
         return token
       }
       if (!token.sub) return null
@@ -107,14 +116,17 @@ export const {
       try {
         const dbUser = await prisma.user.findUnique({
           where: { id: token.sub },
-          select: { name: true, role: true, isActive: true }
+          select: { name: true, role: true, isActive: true, sessionVersion: true }
         });
         if (!dbUser || !dbUser.isActive) return null
+        // cambiar la contraseña o desactivar la cuenta sube la version: las sesiones anteriores se cierran
+        // (un token emitido antes de existir la version cuenta como 0, igual que la base al crear la columna)
+        if ((token.sv ?? 0) !== dbUser.sessionVersion) return null
         token.role = dbUser.role
         token.name = dbUser.name
       } catch (error) {
         // si la BD no responde se conserva el rol del token para no cerrar todas las sesiones
-        console.error('No se pudo refrescar el rol de la sesion:', error)
+        logActionError('No se pudo refrescar el rol de la sesion', error)
       }
       return token
     },
