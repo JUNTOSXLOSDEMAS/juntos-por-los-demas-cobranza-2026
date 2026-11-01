@@ -17,6 +17,8 @@ import { updatePatientStatus, type getPatientsWithPaymentStatus } from '@/lib/ac
 import { formatModality } from '@/lib/billing/packages';
 import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 import type { SessionBalance } from '@/lib/billing/sessions';
+import { toast } from 'sonner';
+import { runAction } from '@/lib/client/run-action';
 
 type Props = {
   patients: Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
@@ -56,14 +58,13 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
     if (!bajaPatient) return;
     const reason = joinReason(reasonOption, reasonOther);
     if (!reason) {
-      alert('Selecciona el motivo de la baja');
+      toast.error('Selecciona el motivo de la baja');
       return;
     }
     setIsSaving(true);
-    const res = await updatePatientStatus(bajaPatient.id, 'INACTIVE', reason);
+    const res = await runAction(() => updatePatientStatus(bajaPatient.id, 'INACTIVE', reason), { success: 'Paciente dado de baja' });
     setIsSaving(false);
-    if (res.success) setBajaPatient(null);
-    else alert(res.error || 'Ocurrió un error al dar de baja.');
+    if (res) setBajaPatient(null);
   };
 
   const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE'), [patients]);

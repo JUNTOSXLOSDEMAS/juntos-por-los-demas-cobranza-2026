@@ -20,6 +20,8 @@ import {
   type SessionBalance
 } from '@/lib/billing/sessions';
 import { Minus, Plus, SlidersHorizontal } from 'lucide-react';
+import { toast } from 'sonner';
+import { runAction } from '@/lib/client/run-action';
 
 type HistoryRow = Awaited<ReturnType<typeof getSessionHistory>>[number];
 type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
@@ -66,11 +68,12 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
 
   // el historial se vuelve a pedir al abrir y cada vez que cambia el saldo (tras comprar, pagar o restar)
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [historyFailed, setHistoryFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     getSessionHistory(patient.id)
-      .then(rows => { if (!cancelled) setHistory(rows); })
-      .catch(() => { if (!cancelled) setHistory([]); })
+      .then(rows => { if (!cancelled) { setHistory(rows); setHistoryFailed(false); } })
+      .catch(() => { if (!cancelled) { setHistory([]); setHistoryFailed(true); } })
       .finally(() => { if (!cancelled) setIsLoading(false); });
     return () => { cancelled = true; };
   }, [patient.id, balance.available, balance.pending, historyVersion]);
@@ -86,38 +89,34 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
 
   const handleUse = async () => {
     setIsWorking(true);
-    const res = await registerSessionUse(patient.id, useNote);
+    const res = await runAction(() => registerSessionUse(patient.id, useNote), { success: 'Sesión registrada' });
     setIsWorking(false);
-    if (res.success) reset();
-    else alert(res.error);
+    if (res) reset();
   };
 
   const handleBuy = async () => {
     setIsWorking(true);
-    const res = await buySessions(patient.id, buyQuantity, packageId || undefined);
+    const res = await runAction(() => buySessions(patient.id, buyQuantity, packageId || undefined));
     setIsWorking(false);
-    if (!res.success) {
-      alert(res.error);
-      return;
-    }
+    const charge = res && 'charge' in res ? res.charge : undefined;
+    if (!charge) return;
     // se cobra ahi mismo: el cargo nuevo abre marcado en la ventana de cobro de siempre
     reset();
     setPaying({
-      chargeId: res.charge.id,
-      charges: [...patient.pendingCharges, { ...res.charge, calculatedLateFee: 0 }]
+      chargeId: charge.id,
+      charges: [...patient.pendingCharges, { ...charge, calculatedLateFee: 0 }]
     });
   };
 
   const handleAdjust = async () => {
     if (adjustDelta === '' || !Number.isInteger(adjustDelta) || adjustDelta === 0) {
-      alert('Escribe un número entero distinto de cero.');
+      toast.error('Escribe un número entero distinto de cero.');
       return;
     }
     setIsWorking(true);
-    const res = await adjustSessions(patient.id, adjustDelta, adjustReason);
+    const res = await runAction(() => adjustSessions(patient.id, adjustDelta, adjustReason), { success: 'Saldo ajustado' });
     setIsWorking(false);
-    if (res.success) reset();
-    else alert(res.error);
+    if (res) reset();
   };
 
   if (paying) {
@@ -283,6 +282,8 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
           <p className="text-sm font-semibold text-slate-700">Historial</p>
           {isLoading ? (
             <p className="text-sm text-slate-500">Cargando...</p>
+          ) : historyFailed ? (
+            <p className="text-sm text-red-600">No se pudo cargar el historial. Cierra la ventana e inténtalo de nuevo.</p>
           ) : history.length === 0 ? (
             <p className="text-sm text-slate-500">Sin movimientos todavía.</p>
           ) : (

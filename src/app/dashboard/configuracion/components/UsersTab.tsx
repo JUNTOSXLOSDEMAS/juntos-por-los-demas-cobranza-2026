@@ -13,6 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { UserPlus, Edit, UserX, UserCheck, Lock, Unlock } from 'lucide-react';
 import { createUser, unlockUser, updateUser } from '@/lib/actions/user.actions';
 import { roleLabel } from '@/lib/roles';
+import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { runAction } from '@/lib/client/run-action';
 
 const ROLE_BADGE: Record<string, string> = {
   ADMIN: 'bg-purple-100 text-purple-700',
@@ -58,17 +61,32 @@ export function UsersTab({ users }: { users: User[] }) {
     setIsDialogOpen(true);
   };
 
+  const [isBusy, setIsBusy] = useState(false);
+  const confirm = useConfirm();
+
   const handleToggleActive = async (user: User) => {
-    if (confirm(`¿Seguro que deseas ${user.isActive ? 'desactivar' : 'activar'} a ${user.name}?`)) {
-      const res = await updateUser(user.id, { isActive: !user.isActive });
-      if (!res.success) alert(res.error);
-    }
+    const confirmed = await confirm({
+      title: user.isActive ? 'Desactivar cuenta' : 'Activar cuenta',
+      description: `¿Seguro que deseas ${user.isActive ? 'desactivar' : 'activar'} a ${user.name}?${user.isActive ? ' Ya no podrá entrar al sistema.' : ''}`,
+      confirmLabel: user.isActive ? 'Desactivar' : 'Activar',
+      destructive: user.isActive
+    });
+    if (!confirmed) return;
+    setIsBusy(true);
+    await runAction(() => updateUser(user.id, { isActive: !user.isActive }), { success: user.isActive ? 'Cuenta desactivada' : 'Cuenta activada' });
+    setIsBusy(false);
   };
 
   const handleUnlock = async (user: User) => {
-    if (!confirm(`¿Desbloquear la cuenta de ${user.name}?`)) return;
-    const res = await unlockUser(user.id);
-    if (!res.success) alert(res.error);
+    const confirmed = await confirm({
+      title: 'Desbloquear cuenta',
+      description: `¿Desbloquear la cuenta de ${user.name}?`,
+      confirmLabel: 'Desbloquear'
+    });
+    if (!confirmed) return;
+    setIsBusy(true);
+    await runAction(() => unlockUser(user.id), { success: 'Cuenta desbloqueada' });
+    setIsBusy(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,22 +94,20 @@ export function UsersTab({ users }: { users: User[] }) {
     setIsSubmitting(true);
 
     if (editingUser) {
-      const res = await updateUser(editingUser.id, {
+      const res = await runAction(() => updateUser(editingUser.id, {
         name: formData.name,
         role: formData.role,
         password: formData.password || undefined
-      });
-      if (res.success) setIsDialogOpen(false);
-      else alert(res.error);
+      }), { success: 'Cuenta actualizada' });
+      if (res) setIsDialogOpen(false);
     } else {
       if (!formData.password) {
-        alert('La contraseña es requerida para nuevos usuarios');
+        toast.error('La contraseña es requerida para nuevos usuarios');
         setIsSubmitting(false);
         return;
       }
-      const res = await createUser(formData);
-      if (res.success) setIsDialogOpen(false);
-      else alert(res.error);
+      const res = await runAction(() => createUser(formData), { success: 'Cuenta creada' });
+      if (res) setIsDialogOpen(false);
     }
     setIsSubmitting(false);
   };
@@ -145,14 +161,14 @@ export function UsersTab({ users }: { users: User[] }) {
                 </TableCell>
                 <TableCell className="text-right">
                   {u.locked && (
-                    <Button variant="ghost" size="icon" onClick={() => handleUnlock(u)} title="Desbloquear cuenta">
+                    <Button variant="ghost" size="icon" disabled={isBusy} onClick={() => handleUnlock(u)} title="Desbloquear cuenta" aria-label={`Desbloquear la cuenta de ${u.name}`}>
                       <Unlock className="w-4 h-4 text-amber-600" />
                     </Button>
                   )}
                   <Button variant="ghost" size="icon" onClick={() => openEditUser(u)} title="Editar">
                     <Edit className="w-4 h-4 text-slate-500" />
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleToggleActive(u)} title={u.isActive ? 'Desactivar' : 'Activar'}>
+                  <Button variant="ghost" size="icon" disabled={isBusy} onClick={() => handleToggleActive(u)} title={u.isActive ? 'Desactivar' : 'Activar'} aria-label={`${u.isActive ? 'Desactivar' : 'Activar'} a ${u.name}`}>
                     {u.isActive ? <UserX className="w-4 h-4 text-red-500" /> : <UserCheck className="w-4 h-4 text-green-500" />}
                   </Button>
                 </TableCell>

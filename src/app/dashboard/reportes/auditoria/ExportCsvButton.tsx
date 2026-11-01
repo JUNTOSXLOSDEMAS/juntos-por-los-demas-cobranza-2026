@@ -12,10 +12,7 @@ type Props = {
 
 export function ExportCsvButton({ data, filename }: Props) {
   const handleExport = () => {
-    if (data.length === 0) {
-      alert('No hay datos para exportar');
-      return;
-    }
+    if (data.length === 0) return;
 
     const headers = [
       'Semana',
@@ -64,7 +61,7 @@ export function ExportCsvButton({ data, filename }: Props) {
   };
 
   return (
-    <Button onClick={handleExport} className="bg-green-600 hover:bg-green-700 text-white gap-2">
+    <Button onClick={handleExport} disabled={data.length === 0} title={data.length === 0 ? 'No hay datos para exportar' : undefined} className="bg-green-600 hover:bg-green-700 text-white gap-2">
       <Download className="w-4 h-4" />
       Exportar CSV
     </Button>

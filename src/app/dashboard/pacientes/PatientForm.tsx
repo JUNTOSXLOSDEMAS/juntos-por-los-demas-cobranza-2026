@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { runAction } from '@/lib/client/run-action';
 import type { PatientStatus } from '@prisma/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -86,11 +88,11 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
     const isBaja = status === 'SUSPENDED' || status === 'INACTIVE';
     const suspensionReason = joinReason(reasonOption, reasonOther);
     if (isBaja && !suspensionReason) {
-      alert('Selecciona el motivo de la baja');
+      toast.error('Selecciona el motivo de la baja');
       return;
     }
     if (isOneTime && (!Number.isInteger(quantityValue) || quantityValue < 1 || quantityValue > MAX_PACKAGE_QUANTITY)) {
-      alert(`La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.`);
+      toast.error(`La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.`);
       return;
     }
 
@@ -108,23 +110,18 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
       suspensionReason
     };
 
-    let res;
-    if (initialData) {
-      res = await updatePatient(initialData.id, dataToSave);
-    } else {
-      res = await createPatient(dataToSave);
-    }
+    const res = await runAction(
+      () => initialData ? updatePatient(initialData.id, dataToSave) : createPatient(dataToSave),
+      { success: initialData ? 'Paciente actualizado' : 'Paciente registrado' }
+    );
 
     setIsSubmitting(false);
-    if (res.success) {
-      alert(initialData ? 'Paciente actualizado con éxito' : 'Paciente creado con éxito');
+    if (res) {
       if (onSuccess) {
         onSuccess();
       } else {
         router.push('/dashboard/cobranza');
       }
-    } else {
-      alert(res.error);
     }
   };
 
