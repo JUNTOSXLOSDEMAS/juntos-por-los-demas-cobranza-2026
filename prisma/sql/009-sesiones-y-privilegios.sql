@@ -1,4 +1,4 @@
--- Dos endurecimientos de seguridad de la auditoria (docs/seguridad/):
+-- Dos endurecimientos de seguridad de la auditoria (docs-local/seguridad/, solo local):
 --   1. Version de sesion: cambiar la contraseña o desactivar una cuenta cierra las sesiones abiertas.
 --   2. Cerrar los permisos de los roles "anon" y "authenticated" de Supabase sobre las tablas.
 -- Pegar en Supabase > SQL Editor. Idempotente: se puede correr mas de una vez.
