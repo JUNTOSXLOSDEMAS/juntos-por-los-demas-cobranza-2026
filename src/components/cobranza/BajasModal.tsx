@@ -20,9 +20,10 @@ type Props = {
   isOpen: boolean;
   onClose: () => void;
   suspendablePatients: SuspendablePatient[];
+  weeks: number; // semanas de adeudo que marca Configuracion
 };
 
-export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
+export function BajasModal({ isOpen, onClose, suspendablePatients, weeks }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [reasonOption, setReasonOption] = useState('');
   const [reasonOther, setReasonOther] = useState('');
@@ -68,7 +69,7 @@ export function BajasModal({ isOpen, onClose, suspendablePatients }: Props) {
         <DialogHeader>
           <DialogTitle>Revisar Bajas por Falta de Pago</DialogTitle>
           <DialogDescription>
-            Estos pacientes tienen más de 4 semanas sin registrar un pago. Selecciona los que deseas suspender del sistema. Recuerda que la deuda histórica se mantendrá.
+            Estos pacientes tienen una mensualidad vencida desde hace más de {weeks} {weeks === 1 ? 'semana' : 'semanas'}. Selecciona los que deseas suspender del sistema. Recuerda que la deuda histórica se mantendrá.
           </DialogDescription>
         </DialogHeader>
         

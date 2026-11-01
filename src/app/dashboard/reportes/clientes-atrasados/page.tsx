@@ -48,6 +48,7 @@ export default async function ClientesAtrasadosPage() {
         serviceName: p.serviceName,
         status: p.status,
         paymentColor: p.paymentColor,
+        hasPendingTransfer: p.hasPendingTransfer,
         overdueCount: overdue.length,
         oldest,
         lateFee: roundMoney(p.pendingCharges.reduce((acc, c) => acc + c.calculatedLateFee, 0)),
@@ -79,7 +80,7 @@ export default async function ClientesAtrasadosPage() {
   const rows: DataRow[] = late.map(p => {
     const badge = {
       status: p.status,
-      hasPendingTransfer: false,
+      hasPendingTransfer: p.hasPendingTransfer,
       hasLateFee: p.lateFee > 0,
       isSuspended: p.status === 'SUSPENDED',
       paymentColor: p.paymentColor,
