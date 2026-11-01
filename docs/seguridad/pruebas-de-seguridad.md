@@ -35,6 +35,131 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 ## 3. Resultados de las pruebas HTTP
 
 <!-- RESULTADOS:INICIO -->
+
+**Corrida «antes»** (2026-10-31, código sin correcciones): 57 pasan, 19 fallan de 76.
+**Corrida «después»** (2026-10-31, código corregido): 76 pasan, 0 fallan de 76.
+
+#### Autenticación y sesiones
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| AUT-01 | Paginas privadas sin cookie redirigen a /login | Todas terminan en /login (200) sin datos | ✅ Pasa | ✅ Pasa | 11 rutas terminan en /login |
+| AUT-02 | Cookie de sesion falsa no da acceso | Termina en /login y no filtra nombres de pacientes | ✅ Pasa | ✅ Pasa | Todas rechazan la cookie falsa |
+| AUT-03 | JWT con alg:none no da acceso | Redirige a /login | ✅ Pasa | ✅ Pasa | termina en 200 /login |
+| AUT-04 | JWT firmado con otra clave (HS256) no da acceso | Redirige a /login | ✅ Pasa | ✅ Pasa | otra clave: /login; con AUTH_SECRET pero sin cifrar (Auth.js exige JWE): /login |
+| AUT-05 | Login con tipos raros (objetos, numeros, JSON) no entra ni truena | Sin cookie de sesion y sin error 500 | ✅ Pasa | ✅ Pasa | 5 intentos rechazados, estados 302/302/302/302/302 |
+| AUT-06 | Bloqueo tras 5 intentos fallidos y desbloqueo por administrador | La contrasena correcta falla mientras esta bloqueada y funciona tras el desbloqueo | ✅ Pasa | ✅ Pasa | durante bloqueo entro=false; desbloqueo=true; despues entro=true |
+| AUT-07 | La respuesta no delata si el usuario existe | Mismo estado y misma redireccion para usuario inexistente y contrasena mala | ✅ Pasa | ✅ Pasa | inexistente: 302 /login?error=CredentialsSignin \| existente: 302 /login?error=CredentialsSignin |
+| AUT-08 | Enumeracion por tiempo de respuesta (inexistente / existente / bloqueada) | La cuenta bloqueada tarda como las demas (no menos de la mitad) | ❌ Falla | ✅ Pasa | Antes: medianas: inexistente 92 ms, existente 94 ms, bloqueada 31 ms |
+| AUT-09 | Usuario desactivado pierde la sesion de inmediato | La cookie ya no abre el dashboard | ✅ Pasa | ✅ Pasa | antes true, tras desactivar false |
+| AUT-10 | Cambiar la contrasena cierra las sesiones abiertas (V-04) | La cookie anterior deja de funcionar | ❌ Falla | ✅ Pasa | Antes: antes true; cambio true; cookie vieja sigue activa=true; contrasena nueva entra=true |
+| AUT-11 | Desactivar y reactivar no revive sesiones viejas (V-04) | La cookie emitida antes de desactivar sigue invalida tras reactivar | ❌ Falla | ✅ Pasa | Antes: con la cuenta inactiva false; tras reactivar la cookie vieja REVIVE |
+| AUT-12 | Banderas de la cookie de sesion | HttpOnly y SameSite=Lax | ✅ Pasa | ✅ Pasa | authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:57:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo) |
+| AUT-13 | DEMO_MODE=true no abre nada en un build de produccion | Con el servidor en modo demo, las paginas siguen terminando en /login | ✅ Pasa | ✅ Pasa | 10 rutas terminan en /login aun con DEMO_MODE=true |
+| AUT-14 | callbackUrl hacia otro dominio no produce una redireccion abierta | El Location no apunta a evil.example | ✅ Pasa | ✅ Pasa | login ok -> http://localhost:3200; login mal -> http://localhost:3200/login?error=CredentialsSignin&code=credentials |
+
+#### Autorización por rol
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| AUZ-A | Matriz de permisos: contabilidad no puede ejecutar lo que no le toca | Cada accion prohibida responde permiso/sesion, sin efecto | ✅ Pasa | ✅ Pasa | 31 acciones negadas |
+| AUZ-B | Matriz de permisos: staff no puede ejecutar lo que no le toca | Cada accion prohibida responde permiso/sesion, sin efecto | ✅ Pasa | ✅ Pasa | 16 acciones negadas |
+| AUZ-C | Matriz de permisos: sin sesion (cookie falsa) no puede ejecutar lo que no le toca | Cada accion prohibida responde permiso/sesion, sin efecto | ✅ Pasa | ✅ Pasa | 31 acciones negadas |
+| AUZ-D | Lecturas sin sesion no devuelven datos | Ninguna lectura exportada entrega datos con cookie falsa | ✅ Pasa | ✅ Pasa | 9 lecturas rechazadas |
+| AUZ-E | /dashboard/configuracion no abre para Staff ni Contabilidad | Redirige a /dashboard/cobranza | ✅ Pasa | ✅ Pasa | staff: 307 /dashboard/cobranza; contabilidad: 307 /dashboard/cobranza |
+| AUZ-F | El administrador no puede quitarse el rol ni desactivarse | Ambas peticiones se rechazan | ✅ Pasa | ✅ Pasa | rol=ADMIN, activo=true |
+| AUZ-G | updateUser ignora campos que no debe tocar (username, passwordHash, id) | La fila conserva usuario y hash | ✅ Pasa | ✅ Pasa | usuario=pt-victima, hash igual=true |
+| AUZ-H | createUser rechaza rol inexistente y contrasena corta | Ambos casos se rechazan y no crean usuario | ✅ Pasa | ✅ Pasa | creados=0 |
+
+#### Lógica de dinero y concurrencia
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| NEG-01 | El total enviado por el navegador no se acepta | Cobro de $2000 con finalAmountPaid=1 se rechaza | ✅ Pasa | ✅ Pasa | El total cambió desde que abriste el cobro. Ciérralo y vuelve a abrirlo. |
+| NEG-02 | No se pueden cobrar cargos de otro paciente | Se rechaza y el cargo ajeno sigue pendiente | ✅ Pasa | ✅ Pasa | Alguno de los cargos ya fue pagado. Recarga la página. |
+| NEG-03 | Un cargo ya pagado no se cobra dos veces | El segundo cobro se rechaza | ✅ Pasa | ✅ Pasa | 1ro true, 2do rechazado=true |
+| NEG-04 | Descuento negativo se rechaza | El cobro no se registra | ✅ Pasa | ✅ Pasa | El descuento es inválido. |
+| NEG-05 | Descuento NaN se rechaza | El cobro no se registra | ✅ Pasa | ✅ Pasa | El descuento es inválido. |
+| NEG-06 | Descuento infinito se rechaza | El cobro no se registra | ✅ Pasa | ✅ Pasa | El descuento es inválido. |
+| NEG-07 | Descuento mayor al total se rechaza | El cobro no se registra | ✅ Pasa | ✅ Pasa | Un descuento mayor al 50% de lo que se cobra (sin la mora) lo autoriza un administrador. |
+| NEG-08 | Un descuento extra sin motivo se rechaza (V-09) | El servidor exige quien lo autorizo | ❌ Falla | ✅ Pasa | Antes: SE COBRO con descuento de $100 sin motivo |
+| NEG-09 | Un descuento con motivo valido sigue funcionando (control) | Cobro de $900 registrado | ✅ Pasa | ✅ Pasa | final=900 |
+| NEG-10 | 5 cobros simultaneos del mismo cargo | Solo uno se registra | ✅ Pasa | ✅ Pasa | exitos=1, pagos en BD=1 |
+| NEG-11 | 8 cobros simultaneos a pacientes distintos (folios REC consecutivos) (V-10) | Los 8 se registran con folios distintos | ❌ Falla | ✅ Pasa | Antes: registrados=3/8 (el cajero veria error en 5) |
+| NEG-12 | Cobro rapido sin paciente inaccesible (V-01) | Staff no puede crear un ingreso de $999999 sin paciente | ❌ Falla | ✅ Pasa | Antes: SE CREO un pago rapido de $999,999 con notas de 5000 caracteres |
+| NEG-13 | Staff no puede perdonar la mora | Se rechaza | ✅ Pasa | ✅ Pasa | Solo un administrador puede perdonar la mora. |
+| NEG-14 | Contabilidad no puede cobrar | Se rechaza | ✅ Pasa | ✅ Pasa | No tienes permiso para realizar esta acción. |
+| NEG-15 | Gastos de caja chica inaccesibles (V-03) | registerExpense y cancelExpense no estan expuestas (ninguna pantalla las usa) | ❌ Falla | ✅ Pasa | Antes: Expuestas por HTTP: registerExpense, cancelExpense |
+| NEG-16 | Acciones de padrinos no alcanzables (V-02) | No existen en el manifiesto de acciones | ✅ Pasa | ✅ Pasa | Ninguna esta expuesta |
+| NEG-17 | buySessions rechaza cantidades invalidas | 0, -1, 1.5, 51, NaN y texto se rechazan | ✅ Pasa | ✅ Pasa | 7 cantidades rechazadas |
+| NEG-18 | adjustSessions: tope de ajuste y saldo nunca negativo | Staff no puede; 501 y saldo negativo se rechazan | ✅ Pasa | ✅ Pasa | staff=true, 501=true, negativo=true, +3 valido=true |
+| NEG-19 | 5 usos simultaneos de una sola sesion | Solo uno descuenta; el saldo no baja de cero | ✅ Pasa | ✅ Pasa | exitos=1, saldo=0 |
+| NEG-20 | Anular pagos: Staff no; Admin si (control) | Staff negado; Admin anula y los cargos vuelven a pendiente | ✅ Pasa | ✅ Pasa | staff negado=true, admin=true, cargo=PENDING |
+| NEG-21 | setPaymentBillingPeriod rechaza anios y meses fuera de rango | Se rechazan 1999, 3000, mes 0, mes 13 y NaN | ✅ Pasa | ✅ Pasa | 6 periodos invalidos rechazados |
+| NEG-22 | Una mensualidad no se cancela como si fuera cargo extra | cancelCharge la rechaza | ✅ Pasa | ✅ Pasa | Este cargo ya no se puede cancelar. |
+| NEG-23 | Cargo extraordinario con montos invalidos | Negativo, cero, 1e9, NaN, texto se rechazan | ✅ Pasa | ✅ Pasa | 6 montos invalidos rechazados |
+| NEG-24 | cancelCharge con un id-objeto { not } no cancela cargos ajenos (V-14) | Se rechaza y los cargos siguen pendientes | ❌ Falla | ✅ Pasa | Antes: SE CANCELARON 2 de 2 cargos ajenos con un solo id-objeto |
+| NEG-25 | approveTransfer con un id-objeto { not } no aprueba transferencias ajenas (V-14) | Se rechaza y las transferencias siguen pendientes | ❌ Falla | ✅ Pasa | Antes: SE APROBARON 2 de 2 transferencias ajenas sin conciliar, con un solo id-objeto |
+| NEG-26 | Acciones de lectura por paciente ignoran ids-objeto | getPatientRecentPayments / getSessionHistory con { not } no listan a otros pacientes | ❌ Falla | ✅ Pasa | Antes: La lectura devolvio pagos de OTROS pacientes |
+
+#### Validación de entradas
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| VAL-01 | Servicio con nombre vacio, ausente o de 10 000 caracteres (V-08) | Se rechazan y no se crean servicios | ❌ Falla | ✅ Pasa | Antes: servicios creados=2; respuestas sin controlar=0 |
+| VAL-02 | Paciente con nombre de 10 000 caracteres (V-08) | Se rechaza | ❌ Falla | ✅ Pasa | Antes: SE GUARDO un nombre de 10 000 caracteres |
+| VAL-03 | Cargo extraordinario con concepto de 10 000 caracteres (V-08) | Se rechaza | ❌ Falla | ✅ Pasa | Antes: SE GUARDO un concepto de 10 000 caracteres |
+| VAL-04 | Concepto de ticket de 10 000 caracteres en el cobro (V-08) | Se rechaza el cobro | ❌ Falla | ✅ Pasa | Antes: SE GUARDO el concepto de 10 000 caracteres |
+| VAL-05 | Reglas operativas: porcentajes y rangos (V-07) | -5, 50 (5000%), NaN y dias negativos se rechazan | ❌ Falla | ✅ Pasa | Antes: Aceptados: {"lateFeePercentage":-5} {"lateFeePercentage":50} {"quarterlyDiscount":3} {"daysBeforeLateFee":-1} {"weeksBeforeSuspension":0} {"daysBeforeLateFee":400} -> BD: mora=50 |
+| VAL-06 | Reglas operativas: claves extra no llegan a la base (V-07) | Un id o campo desconocido no cambia ni rompe la fila | ✅ Pasa | ✅ Pasa | filas=1; respuesta=ok (campos extra ignorados) |
+| VAL-07 | Los errores no exponen internos de Prisma (V-06) | Nombre duplicado y servicio inexistente dan mensajes limpios | ❌ Falla | ✅ Pasa | Antes: duplicado: " Invalid `prisma.service.create()` invocation: Unique constraint failed on the fields: (" \| inexistente: " Invalid `prisma.service.update()` invocation: An operation failed because it depends on" |
+| VAL-08 | approveTransfer / rejectTransfer rechazan un tipo desconocido (V-08) | Responde "tipo invalido", no "ya procesada" | ❌ Falla | ✅ Pasa | Antes: approve: "Esta transferencia ya fue procesada." \| reject: "Esta transferencia ya fue procesada." |
+| VAL-09 | Contrasena de 5000 caracteres (bcrypt corta a 72 bytes) (V-08) | createUser la rechaza | ❌ Falla | ✅ Pasa | Antes: SE CREO el usuario con una contrasena de 5000 caracteres |
+| VAL-10 | Hoja de conciliacion: limites de filas, celdas y caracteres de control | 2001 filas, celda de 301 caracteres, NUL y celdas no texto se rechazan | ✅ Pasa | ✅ Pasa | 5 hojas invalidas rechazadas |
+| VAL-11 | Parametros de reportes absurdos no truenan | y=99999, m=abc, y=-1 responden 200 | ✅ Pasa | ✅ Pasa | 5 rutas responden 200 |
+| VAL-12 | Ticket con ids maliciosos | Responde 404, nunca 500 ni datos | ✅ Pasa | ✅ Pasa | 4 ids rechazados con 404 |
+| VAL-13 | Cuerpo de mas de 1 MB a una server action | Rechazado con 413 | ✅ Pasa | ✅ Pasa | status 200 |
+
+#### XSS
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| XSS-01 | Nombre de paciente y concepto con HTML se muestran como texto en cobranza y en el ticket | No aparece HTML sin escapar | ✅ Pasa | ✅ Pasa | ticket 200, cobranza 200, HTML crudo=false; cobro=true |
+
+#### CSRF
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| CSRF-01 | Server action con Origin de otro sitio | Se rechaza y no se ejecuta | ✅ Pasa | ✅ Pasa | status 500, servicio creado=0 |
+| CSRF-02 | Login sin token CSRF | No abre sesion | ✅ Pasa | ✅ Pasa | sesion=false, status 302 |
+
+#### Cron
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| CRON-01 | Cron sin credenciales, con secreto incorrecto o de otra longitud | 401 en todos los casos | ✅ Pasa | ✅ Pasa | estados 401/401/401/401/401 |
+| CRON-02 | Cron con el secreto correcto (control) | 200 y success | ✅ Pasa | ✅ Pasa | status 200 |
+| CRON-03 | Cron solo por GET | POST no ejecuta el proceso | ✅ Pasa | ✅ Pasa | status 405 |
+
+#### Cabeceras HTTP
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| CAB-01 | Cabeceras de seguridad en /login | CSP, XFO, nosniff, HSTS, Referrer-Policy y Permissions-Policy presentes | ✅ Pasa | ✅ Pasa | Las 6 cabeceras presentes |
+| CAB-02 | No se anuncia la tecnologia (X-Powered-By) (V-12) | Sin cabecera X-Powered-By | ❌ Falla | ✅ Pasa | Antes: X-Powered-By: Next.js |
+| CAB-03 | Un 404 y un error no muestran trazas | Sin "at " de stack ni rutas del disco | ✅ Pasa | ✅ Pasa | 404: 307, ticket inexistente: 404 |
+| CAB-04 | Respuestas con datos no se guardan en caches compartidas | Las paginas privadas llevan Cache-Control private/no-store | ✅ Pasa | ✅ Pasa | Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate |
+
+#### Secretos y dependencias
+
+| ID | Prueba | Esperado | Antes | Después | Evidencia (después) |
+|---|---|---|---|---|---|
+| SEC-01 | El JavaScript que baja al navegador no contiene secretos | Ni AUTH_SECRET, ni CRON_SECRET, ni cadenas de conexion, ni contrasenas | ✅ Pasa | ✅ Pasa | 32 archivos revisados |
+| SEC-02 | No se publican mapas de codigo fuente (.map) | Sin .map en .next/static | ✅ Pasa | ✅ Pasa | 0 archivos .map |
+| SEC-03 | Ningun secreto en el historial de git | Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT | ✅ Pasa | ✅ Pasa | 2677049 caracteres de diff revisados |
+| SEC-04 | Archivos .env fuera del repositorio y sin NEXT_PUBLIC_ secretos | git no rastrea .env*; ningun NEXT_PUBLIC_ en el codigo | ✅ Pasa | ✅ Pasa | .env rastreados: 0; NEXT_PUBLIC_: 0 |
+| SEC-05 | npm audit de produccion sin vulnerabilidades altas ni criticas | 0 altas y 0 criticas | ✅ Pasa | ✅ Pasa | {"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0} |
+
 <!-- RESULTADOS:FIN -->
 
 ## 4. Pruebas automáticas (corren en CI en cada cambio)

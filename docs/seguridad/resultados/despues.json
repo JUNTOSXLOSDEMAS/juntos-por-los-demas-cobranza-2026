@@ -1,10 +1,10 @@
 {
-  "etiqueta": "despues-parcial",
-  "fecha": "2026-10-31T23:51:08.549Z",
+  "etiqueta": "despues",
+  "fecha": "2026-10-31T23:58:05.020Z",
   "base": "http://localhost:3200",
   "resumen": {
-    "PASA": 64,
-    "FALLA": 12,
+    "PASA": 76,
+    "FALLA": 0,
     "ERROR": 0,
     "OMITIDA": 0
   },
@@ -71,7 +71,7 @@
       "titulo": "Enumeracion por tiempo de respuesta (inexistente / existente / bloqueada)",
       "esperado": "La cuenta bloqueada tarda como las demas (no menos de la mitad)",
       "estado": "PASA",
-      "detalle": "medianas: inexistente 77 ms, existente 77 ms, bloqueada 74 ms"
+      "detalle": "medianas: inexistente 91 ms, existente 85 ms, bloqueada 87 ms"
     },
     {
       "id": "AUT-09",
@@ -103,7 +103,7 @@
       "titulo": "Banderas de la cookie de sesion",
       "esperado": "HttpOnly y SameSite=Lax",
       "estado": "PASA",
-      "detalle": "authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:50:58 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo)"
+      "detalle": "authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:57:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo)"
     },
     {
       "id": "AUT-13",
@@ -239,15 +239,15 @@
       "titulo": "Descuento mayor al total se rechaza",
       "esperado": "El cobro no se registra",
       "estado": "PASA",
-      "detalle": "El descuento no puede ser mayor al total a cobrar."
+      "detalle": "Un descuento mayor al 50% de lo que se cobra (sin la mora) lo autoriza un administrador."
     },
     {
       "id": "NEG-08",
       "area": "NEG",
       "titulo": "Un descuento extra sin motivo se rechaza (V-09)",
       "esperado": "El servidor exige quien lo autorizo",
-      "estado": "FALLA",
-      "detalle": "SE COBRO con descuento de $100 sin motivo"
+      "estado": "PASA",
+      "detalle": "Escribe el motivo del descuento (de 3 a 200 caracteres)."
     },
     {
       "id": "NEG-09",
@@ -270,16 +270,16 @@
       "area": "NEG",
       "titulo": "8 cobros simultaneos a pacientes distintos (folios REC consecutivos) (V-10)",
       "esperado": "Los 8 se registran con folios distintos",
-      "estado": "FALLA",
-      "detalle": "registrados=1/8 (el cajero veria error en 7)"
+      "estado": "PASA",
+      "detalle": "registrados=8/8 (el cajero veria error en 0)"
     },
     {
       "id": "NEG-12",
       "area": "NEG",
       "titulo": "Cobro rapido sin paciente inaccesible (V-01)",
       "esperado": "Staff no puede crear un ingreso de $999999 sin paciente",
-      "estado": "FALLA",
-      "detalle": "SE CREO un pago rapido de $999,999 con notas de 5000 caracteres"
+      "estado": "PASA",
+      "detalle": "Datos incompletos para procesar el pago"
     },
     {
       "id": "NEG-13",
@@ -302,8 +302,8 @@
       "area": "NEG",
       "titulo": "Gastos de caja chica inaccesibles (V-03)",
       "esperado": "registerExpense y cancelExpense no estan expuestas (ninguna pantalla las usa)",
-      "estado": "FALLA",
-      "detalle": "Expuestas por HTTP: registerExpense, cancelExpense"
+      "estado": "PASA",
+      "detalle": "No estan en el manifiesto de acciones"
     },
     {
       "id": "NEG-16",
@@ -374,24 +374,24 @@
       "area": "NEG",
       "titulo": "cancelCharge con un id-objeto { not } no cancela cargos ajenos (V-14)",
       "esperado": "Se rechaza y los cargos siguen pendientes",
-      "estado": "FALLA",
-      "detalle": "SE CANCELARON 2 de 2 cargos ajenos con un solo id-objeto"
+      "estado": "PASA",
+      "detalle": "El cargo no es válido."
     },
     {
       "id": "NEG-25",
       "area": "NEG",
       "titulo": "approveTransfer con un id-objeto { not } no aprueba transferencias ajenas (V-14)",
       "esperado": "Se rechaza y las transferencias siguen pendientes",
-      "estado": "FALLA",
-      "detalle": "SE APROBARON 2 de 2 transferencias ajenas sin conciliar, con un solo id-objeto"
+      "estado": "PASA",
+      "detalle": "La transferencia no es válida."
     },
     {
       "id": "NEG-26",
       "area": "NEG",
       "titulo": "Acciones de lectura por paciente ignoran ids-objeto",
       "esperado": "getPatientRecentPayments / getSessionHistory con { not } no listan a otros pacientes",
-      "estado": "FALLA",
-      "detalle": "La lectura devolvio pagos de OTROS pacientes"
+      "estado": "PASA",
+      "detalle": "status 500, sin datos ajenos"
     },
     {
       "id": "VAL-01",
@@ -406,32 +406,32 @@
       "area": "VAL",
       "titulo": "Paciente con nombre de 10 000 caracteres (V-08)",
       "esperado": "Se rechaza",
-      "estado": "FALLA",
-      "detalle": "SE GUARDO un nombre de 10 000 caracteres"
+      "estado": "PASA",
+      "detalle": "El nombre del paciente no puede pasar de 120 caracteres."
     },
     {
       "id": "VAL-03",
       "area": "VAL",
       "titulo": "Cargo extraordinario con concepto de 10 000 caracteres (V-08)",
       "esperado": "Se rechaza",
-      "estado": "FALLA",
-      "detalle": "SE GUARDO un concepto de 10 000 caracteres"
+      "estado": "PASA",
+      "detalle": "El concepto del cargo no puede pasar de 120 caracteres."
     },
     {
       "id": "VAL-04",
       "area": "VAL",
       "titulo": "Concepto de ticket de 10 000 caracteres en el cobro (V-08)",
       "esperado": "Se rechaza el cobro",
-      "estado": "FALLA",
-      "detalle": "SE GUARDO el concepto de 10 000 caracteres"
+      "estado": "PASA",
+      "detalle": "El concepto del ticket no puede pasar de 120 caracteres."
     },
     {
       "id": "VAL-05",
       "area": "VAL",
       "titulo": "Reglas operativas: porcentajes y rangos (V-07)",
       "esperado": "-5, 50 (5000%), NaN y dias negativos se rechazan",
-      "estado": "FALLA",
-      "detalle": "Aceptados: {\"lateFeePercentage\":-5} {\"lateFeePercentage\":50} {\"quarterlyDiscount\":3} {\"daysBeforeLateFee\":-1} {\"weeksBeforeSuspension\":0} {\"daysBeforeLateFee\":400} -> BD: mora=50"
+      "estado": "PASA",
+      "detalle": "Todos rechazados"
     },
     {
       "id": "VAL-06",
@@ -439,7 +439,7 @@
       "titulo": "Reglas operativas: claves extra no llegan a la base (V-07)",
       "esperado": "Un id o campo desconocido no cambia ni rompe la fila",
       "estado": "PASA",
-      "detalle": "filas=1; respuesta= Invalid `prisma.systemSettings.update()` invocation: { where: { id: 1 }, data: { lateFeePercentage: 0.12, id: 99, inventado: \"x\", ~~~~~~~~~ ? quarterlyDiscount?: Float | FloatFieldUpdateOperationsInput, ? daysBeforeLateFee?: Int | IntFieldUpdateOperationsInput, ? weeksBeforeSuspension?: Int | IntFieldUpdateOperationsInput, ? holidays?: SystemSettingsUpdateholidaysInput | DateTime[], ? inscriptionFee?: Float | FloatFieldUpdateOperationsInput, ? patientCategories?: SystemSettingsUpdatepatientCategoriesInput | String[], ? scheduleTypes?: SystemSettingsUpdatescheduleTypesInput | String[], ? exemptDiscountedFromLateFees?: Boolean | BoolFieldUpdateOperationsInput } } Unknown argument `inventado`. Available options are marked with ?."
+      "detalle": "filas=1; respuesta=ok (campos extra ignorados)"
     },
     {
       "id": "VAL-07",
@@ -454,8 +454,8 @@
       "area": "VAL",
       "titulo": "approveTransfer / rejectTransfer rechazan un tipo desconocido (V-08)",
       "esperado": "Responde \"tipo invalido\", no \"ya procesada\"",
-      "estado": "FALLA",
-      "detalle": "approve: \"Esta transferencia ya fue procesada.\" | reject: \"Esta transferencia ya fue procesada.\""
+      "estado": "PASA",
+      "detalle": "approve: \"El tipo de transferencia es inválido.\" | reject: \"El tipo de transferencia es inválido.\""
     },
     {
       "id": "VAL-09",
@@ -599,7 +599,7 @@
       "titulo": "Ningun secreto en el historial de git",
       "esperado": "Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT",
       "estado": "PASA",
-      "detalle": "2584478 caracteres de diff revisados"
+      "detalle": "2677049 caracteres de diff revisados"
     },
     {
       "id": "SEC-04",
