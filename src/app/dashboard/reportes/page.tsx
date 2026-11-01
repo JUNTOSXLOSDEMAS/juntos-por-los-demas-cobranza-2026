@@ -19,6 +19,8 @@ import { paymentMethodLabel } from '@/lib/utils/labels';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Reporte de Ingresos' };
+
 const COLUMNS: DataColumn[] = [
   { key: 'date', label: 'Fecha', type: 'date' },
   { key: 'concept', label: 'Concepto / Paciente' },

@@ -8,6 +8,8 @@ import { PatientList } from './PatientList';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Pacientes' };
+
 export default async function PacientesPage() {
   const user = await requirePageUser();
   const canEdit = isDemoMode() || canWrite(user?.role);

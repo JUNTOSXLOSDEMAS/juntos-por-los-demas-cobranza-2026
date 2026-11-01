@@ -14,6 +14,8 @@ import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Valoraciones' };
+
 
 
 const COLUMNS: DataColumn[] = [

@@ -15,6 +15,8 @@ import { isPastDueMexico } from '@/lib/utils/financial-rules';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Clientes Atrasados' };
+
 const COLUMNS: DataColumn[] = [
   { key: 'folio', label: 'Folio', className: 'font-medium' },
   { key: 'name', label: 'Nombre del Paciente' },

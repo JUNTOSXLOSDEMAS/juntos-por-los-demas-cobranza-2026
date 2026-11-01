@@ -10,7 +10,8 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Sistema de Cobranza",
+  // cada pantalla pone su nombre y la pestaña queda "Cobranza | Sistema de Cobranza"
+  title: { default: "Sistema de Cobranza", template: "%s | Sistema de Cobranza" },
   description: "Sistema de administración y cobranza.",
 };
 
@@ -21,7 +22,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="es"
+      lang="es-MX"
       className={`${outfit.variable} h-full antialiased font-outfit`}
     >
       <body className="min-h-full flex flex-col font-outfit">
