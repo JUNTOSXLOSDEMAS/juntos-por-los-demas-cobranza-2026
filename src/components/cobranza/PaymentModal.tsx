@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { runAction } from '@/lib/client/run-action';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +48,7 @@ export function PaymentModal({
   initialSelectedIds = []
 }: Props) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [selectedChargeIds, setSelectedChargeIds] = useState<string[]>(initialSelectedIds);
   const [customConcepts, setCustomConcepts] = useState<Record<string, string>>({});
   const [customDiscount, setCustomDiscount] = useState<number | ''>('');
@@ -97,12 +101,12 @@ export function PaymentModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedChargeIds.length === 0) {
-      alert('Selecciona al menos un cargo a pagar');
+      toast.error('Selecciona al menos un cargo a pagar');
       return;
     }
 
     if (discountError) {
-      alert(discountError);
+      toast.error(discountError);
       return;
     }
 
@@ -113,7 +117,7 @@ export function PaymentModal({
       concept: customConcepts[id] || ''
     })).filter(c => c.concept !== '');
 
-    const res = await registerPayment({
+    const res = await runAction(() => registerPayment({
       patientId,
       chargeIds: selectedChargeIds,
       totalBaseAmount,
@@ -126,10 +130,10 @@ export function PaymentModal({
       recordedBy,
       customConcepts: customConceptsArray,
       waivedLateFeeChargeIds: selectedCharges.filter(isWaived).map(c => c.id)
-    });
+    }));
 
     setIsSubmitting(false);
-    if (res.success && res.payment) {
+    if (res && 'payment' in res && res.payment) {
       setSuccessPaymentId(res.payment.id);
       setSelectedChargeIds([]);
       setCustomConcepts({});
@@ -138,22 +142,22 @@ export function PaymentModal({
     } else {
       // si el total cambio (ej. un cargo vencio mientras estaba abierto), se recargan los montos de la pagina
       router.refresh();
-      alert(res.error || 'Ocurrió un error');
     }
   };
 
   const handleCancelCharge = async (chargeId: string) => {
-    if (!confirm('¿Estás seguro de que deseas eliminar este cargo extraordinario?')) return;
+    const confirmed = await confirm({
+      title: 'Eliminar cargo extra',
+      description: '¿Estás seguro de que deseas eliminar este cargo extraordinario?',
+      confirmLabel: 'Eliminar',
+      destructive: true
+    });
+    if (!confirmed) return;
     setCancellingChargeId(chargeId);
-    const res = await cancelCharge(chargeId);
+    const res = await runAction(() => cancelCharge(chargeId), { success: 'Cargo eliminado' });
     setCancellingChargeId(null);
-    if (res.success) {
-      // The parent component should ideally reload the charges, but closing the modal 
-      // and letting the page revalidate works too for this MVP.
-      onClose();
-    } else {
-      alert(res.error);
-    }
+    // se cierra la ventana y la pagina recarga los cargos
+    if (res) onClose();
   };
 
   return (

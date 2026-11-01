@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Plus } from 'lucide-react';
 import { Label } from '@/components/ui/label';
+import { runAction } from '@/lib/client/run-action';
 import { createExtraordinaryCharge } from '@/lib/actions/patient.actions';
 
 type Props = {
@@ -24,15 +25,13 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
     if (!concept || !amount) return;
 
     setIsSubmitting(true);
-    const res = await createExtraordinaryCharge(patientId, concept, Number(amount));
+    const res = await runAction(() => createExtraordinaryCharge(patientId, concept, Number(amount)), { success: 'Cargo extra agregado' });
     setIsSubmitting(false);
 
-    if (res.success) {
+    if (res) {
       setIsOpen(false);
       setConcept('');
       setAmount('');
-    } else {
-      alert(res.error);
     }
   };
 

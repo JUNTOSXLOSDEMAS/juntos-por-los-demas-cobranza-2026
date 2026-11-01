@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { toast } from 'sonner';
+import { runAction } from '@/lib/client/run-action';
 import { suspendPatients } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
 
@@ -49,17 +51,15 @@ export function BajasModal({ isOpen, onClose, suspendablePatients, weeks }: Prop
   const handleSubmit = async () => {
     if (selectedIds.length === 0) return;
     if (!reason) {
-      alert('Por favor selecciona un motivo para la baja');
+      toast.error('Selecciona un motivo para la baja');
       return;
     }
     setIsSubmitting(true);
-    const res = await suspendPatients(selectedIds, reason);
+    const res = await runAction(() => suspendPatients(selectedIds, reason), { success: 'Pacientes suspendidos' });
     setIsSubmitting(false);
-    if (res.success) {
+    if (res) {
       onClose();
       setSelectedIds([]);
-    } else {
-      alert(res.error);
     }
   };
 

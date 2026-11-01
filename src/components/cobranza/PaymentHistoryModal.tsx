@@ -7,6 +7,8 @@ import { getPatientRecentPayments, voidPayment } from '@/lib/actions/payment.act
 import { format } from 'date-fns';
 import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { Trash2, Printer } from 'lucide-react';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { runAction } from '@/lib/client/run-action';
 
 const methodEs: Record<string, string> = {
   CASH: 'Efectivo',
@@ -31,6 +33,8 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
   const [payments, setPayments] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const confirm = useConfirm();
 
   // al abrir, y si se cierra antes de que llegue la respuesta no se actualiza nada
   useEffect(() => {
@@ -39,6 +43,11 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
     getPatientRecentPayments(patientId).then(data => {
       if (cancelled) return;
       setPayments(data);
+      setLoadFailed(false);
+      setIsLoading(false);
+    }).catch(() => {
+      if (cancelled) return;
+      setLoadFailed(true);
       setIsLoading(false);
     });
     return () => { cancelled = true; };
@@ -47,23 +56,29 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
   // despues de anular un pago se vuelve a pedir la lista
   const reloadPayments = useCallback(async () => {
     setIsLoading(true);
-    setPayments(await getPatientRecentPayments(patientId));
-    setIsLoading(false);
+    setLoadFailed(false);
+    try {
+      setPayments(await getPatientRecentPayments(patientId));
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setIsLoading(false);
+    }
   }, [patientId]);
 
   const handleCancel = async (paymentId: string) => {
-    if (!confirm('¿Estás seguro de anular este pago? Los cargos asociados regresarán a estado PENDIENTE.')) return;
-    
+    const confirmed = await confirm({
+      title: 'Anular pago',
+      description: 'Los cargos asociados regresarán a pendientes y el recibo quedará marcado como anulado.',
+      confirmLabel: 'Anular pago',
+      destructive: true
+    });
+    if (!confirmed) return;
+
     setCancellingId(paymentId);
-    const res = await voidPayment(paymentId);
+    const res = await runAction(() => voidPayment(paymentId), { success: 'Pago anulado' });
     setCancellingId(null);
-    
-    if (res.success) {
-      alert('Pago anulado exitosamente');
-      reloadPayments();
-    } else {
-      alert(res.error);
-    }
+    if (res) reloadPayments();
   };
 
   return (
@@ -76,6 +91,8 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
         <div className="mt-4 space-y-4">
           {isLoading ? (
             <p className="text-sm text-slate-500">Cargando pagos...</p>
+          ) : loadFailed ? (
+            <p className="text-sm text-red-600">No se pudo cargar el historial. Cierra la ventana e inténtalo de nuevo.</p>
           ) : payments.length === 0 ? (
             <p className="text-sm text-slate-500">No hay pagos recientes registrados para este paciente.</p>
           ) : (

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { billingYears } from '@/lib/billing/billing-period';
+import { runAction } from '@/lib/client/run-action';
 import { setPaymentBillingPeriod } from '@/lib/actions/payment.actions';
 import { currentMexicoMonth } from '@/lib/reports/params';
 import { MONTH_NAMES, monthLabel } from '@/lib/utils/format';
@@ -33,15 +34,9 @@ export function BillingMonthCell({ patientName, payment, canEdit }: Props) {
 
   const save = async () => {
     setSaving(true);
-    try {
-      const res = await setPaymentBillingPeriod(payment.id, year, month);
-      if (res.success) setEditing(false);
-      else alert(res.error);
-    } catch {
-      alert('No se pudo cambiar el mes. Revisa tu conexión e inténtalo de nuevo.');
-    } finally {
-      setSaving(false);
-    }
+    const res = await runAction(() => setPaymentBillingPeriod(payment.id, year, month), { success: 'Mes de facturación actualizado' });
+    setSaving(false);
+    if (res) setEditing(false);
   };
 
   if (editing) {
