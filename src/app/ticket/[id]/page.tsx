@@ -36,6 +36,7 @@ export default async function TicketPage({ params }: { params: Params }) {
       quickPaymentName: true,
       quickPaymentNotes: true,
       totalBaseAmount: true,
+      totalLateFee: true,
       quarterlyDiscount: true,
       customDiscount: true,
       finalAmountPaid: true,
@@ -76,6 +77,9 @@ export default async function TicketPage({ params }: { params: Params }) {
     : payment.status === 'PENDING'
       ? { title: 'PENDIENTE DE CONCILIAR', detail: 'La transferencia aún no se confirma: este recibo no es definitivo.' }
       : null;
+
+  // mora que se imprime linea por linea (lo asignado a cada cargo menos su monto)
+  const lineLateFeeTotal = roundMoney(payment.chargeAllocations.reduce((acc, ca) => acc + Math.max(0, ca.amountAllocated - ca.charge.baseAmount), 0));
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col items-center py-10 px-4 print:bg-white print:py-0 print:px-0 print:min-h-0 print:block">
@@ -180,6 +184,13 @@ export default async function TicketPage({ params }: { params: Params }) {
             </div>
           )}
 
+          {/* pagos anteriores no guardaban la mora por cargo: si hay mora en el pago pero ninguna linea la muestra, se imprime completa para que el total cuadre */}
+          {!payment.isQuickPayment && payment.totalLateFee > 0 && lineLateFeeTotal === 0 && (
+            <div className="flex justify-between text-slate-500 mt-1">
+              <span>Otros cargos (Morosidad)</span>
+              <span>{formatMXN(payment.totalLateFee)}</span>
+            </div>
+          )}
           {payment.quarterlyDiscount > 0 && (
             <div className="flex justify-between text-slate-500 mt-1">
               <span>Descuento Trimestral</span>

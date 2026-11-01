@@ -290,7 +290,6 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
     });
     revalidatePath('/dashboard/pacientes');
     revalidatePath('/dashboard/cobranza');
-    revalidatePath('/dashboard/pacientes');
     return { success: true };
   } catch {
     return { success: false, error: 'Error al cambiar estatus del paciente' };
