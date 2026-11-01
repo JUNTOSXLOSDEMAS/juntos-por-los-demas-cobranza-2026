@@ -21,7 +21,7 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 | [V-02](#v-02) | Baja (latente) | Acciones de padrinos sin validación | Corregida (código eliminado) |
 | [V-12](#v-12) | Informativa | La cabecera `X-Powered-By` anunciaba la tecnología | Corregida |
 
-**Resultado de las pruebas HTTP:** antes, 57 de 76 pasaban (19 fallas = estos hallazgos); después, **76 de 76**. Las pruebas de cobros simultáneos se repitieron 5 veces seguidas sin una sola falla.
+**Resultado de las pruebas HTTP:** antes, 57 de 78 pasaban (21 fallas = estos hallazgos); después, **78 de 78**. Las pruebas de cobros simultáneos se repitieron 5 veces seguidas sin una sola falla.
 
 > **Acciones tuyas antes de fusionar a `master`** (fusionar publica a producción en Vercel):
 > 1. **SQL 009, bloque 1** en Supabase → SQL Editor, **antes** de desplegar. El inicio de sesión lee la columna `sessionVersion` en cada petición: sin ella, **nadie podría entrar** (igual que pasó con el SQL 008).
@@ -33,10 +33,10 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 ## V-14
 **Un id enviado como objeto actuaba como filtro de Prisma.** Gravedad **media-alta**. *Hallazgo nuevo, no estaba en el plan inicial: apareció al revisar `updateMany` con ids del navegador.*
 
-- **Dónde:** `approveTransfer` y `rejectTransfer` (`payment.actions.ts`), `cancelCharge` y `suspendPatients` (`patient.actions.ts`), `getPatientRecentPayments`, `getSessionHistory` y las acciones de sesiones, servicios y usuarios.
+- **Dónde:** `approveTransfer` y `rejectTransfer` (`payment.actions.ts`), `cancelCharge` y `suspendPatients` (`patient.actions.ts`), `getPatientRecentPayments`, `getSessionHistory`, `getAuditReportData` (periodo) y las acciones de sesiones, servicios y usuarios.
 - **Qué pasaba:** las acciones recibían `paymentId` o `chargeId` y los metían tal cual en `where: { id }`. Si el navegador mandaba `{ "not": "x" }` en lugar de un texto, Prisma lo tomaba como un filtro («todos los ids distintos de x»).
 - **Impacto:** con **una sola petición**, un usuario Staff con sesión podía **aprobar todas las transferencias pendientes sin conciliarlas** contra el banco, o **cancelar todos los cargos extra pendientes**. También podía leer los pagos de otros pacientes (esto último ya lo podía ver en pantalla).
-- **Prueba que lo demostró:** NEG-24 («se cancelaron 2 de 2 cargos ajenos con un solo id-objeto»), NEG-25 («se aprobaron 2 de 2 transferencias ajenas sin conciliar») y NEG-26 (lectura de pagos de otros pacientes).
+- **Prueba que lo demostró:** NEG-24 («se cancelaron 2 de 2 cargos ajenos con un solo id-objeto»), NEG-25 («se aprobaron 2 de 2 transferencias ajenas sin conciliar»), NEG-26 (lectura de pagos de otros pacientes) y VAL-14 (el reporte de auditoría aceptaba `{ gt: 0 }` como mes o año y listaba cargos de todos los periodos; lo encontró la revisión del subagente).
 - **Corrección:** `isId`/`areIds` ([ids.ts](../../src/lib/utils/ids.ts)) exigen un texto no vacío de hasta 100 caracteres antes de usar cualquier id en una consulta; `suspendPatients` exige una lista de ids. Ahora responde «La transferencia no es válida», «El cargo no es válido», etc.
 - **Commits:** `386759a` (cobros), `63b5b1e` (pacientes), `5f05c66` (servicios), `2360dad` (usuarios), `e6830af` (sesiones), `6b77478` (ayuda `isId`).
 - **Regresión:** NEG-24/25/26 en el arnés y [ids.test.ts](../../src/lib/utils/ids.test.ts).
@@ -60,6 +60,7 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 - **Prueba que lo demostró:** AUT-10 («cookie vieja sigue activa = true») y AUT-11 («tras reactivar la cookie vieja REVIVE»).
 - **Corrección:** columna `User.sessionVersion`. El token la lleva (`sv`); en cada petición se compara con la base y, si no coincide, la sesión se cierra. Cambiar la contraseña o desactivar la cuenta la incrementa. Un token emitido antes de la corrección cuenta como versión 0, igual que la columna recién creada: **nadie pierde su sesión al desplegar**.
 - **Commits:** `c18bbdc` (esquema y SQL 009), `2360dad` (código). **Regresión:** AUT-10 y AUT-11.
+- **Efecto a tener en cuenta:** un administrador que cambia **su propia** contraseña cierra su sesión y tiene que entrar de nuevo.
 - **Acción manual:** SQL 009, bloque 1, **antes de desplegar**.
 
 ## V-03
@@ -86,8 +87,8 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 - **Dónde:** `registerPayment`, número de recibo `REC-####`.
 - **Qué pasaba:** el folio se calcula leyendo el último cobro. Dos cobros a la vez calculaban el mismo folio; el segundo chocaba con la llave única y a quien cobraba le salía «Ocurrió un error al registrar el pago» **aunque el cliente ya había pagado**. Con 8 cobros simultáneos, solo 3 se registraban.
 - **Prueba que lo demostró:** NEG-11 («registrados = 3/8; el cajero vería error en 5»).
-- **Corrección:** `withReceiptNumber` reintenta con el siguiente folio (hasta 10 veces, con una pausa corta al azar) **solo** cuando el error es el folio repetido; la transacción del intento fallido se revierte completa, así que no queda un cobro a medias.
-- **Commit:** `386759a`. **Regresión:** NEG-11 (8 de 8, cinco corridas seguidas) y NEG-10 (5 cobros del mismo cargo siguen dando un solo pago).
+- **Corrección:** `withReceiptNumber` reintenta con el siguiente folio (hasta 10 veces, con una pausa corta al azar) **solo** cuando el error es el folio repetido; la transacción del intento fallido se revierte completa, así que no queda un cobro a medias. Además, el folio ahora sale del **número más alto** y no del último cobro por fecha: la revisión del subagente señaló que un cobro confirmado fuera de orden dejaría a todos los siguientes calculando un folio que ya existe, y el reintento no lo habría resuelto (NEG-27: con `REC-0900` en la base, el siguiente cobro recibía `REC-0061`).
+- **Commits:** `386759a` y el de la revisión (folio por número más alto). **Regresión:** NEG-11 (8 de 8, cinco corridas seguidas), NEG-27 y NEG-10 (5 cobros del mismo cargo siguen dando un solo pago).
 
 ## V-13
 **Permisos de `anon` y `authenticated` sobre las tablas.** Gravedad **baja** (defensa en profundidad).
@@ -138,7 +139,7 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 
 - **Dónde:** `console.error(…, error)` en cobros, pacientes y sesiones.
 - **Qué pasaba:** el error completo de Prisma incluye los datos de la consulta (nombres, montos). Esos registros quedan en Vercel.
-- **Corrección:** `logActionError` registra **solo el nombre y el código** del error.
+- **Corrección:** `logActionError` registra **solo el nombre y el código** del error. También en el refresco de sesión (`auth.ts`) y en el cron de mensualidades, donde la revisión del subagente encontró `console.error` con el error completo.
 - **Commits:** `386759a`, `63b5b1e`, `e6830af`, `5f05c66`, `8173c5b`, `6b77478`. *No hay prueba HTTP: se verifica por revisión de código.*
 
 ## V-02
@@ -148,6 +149,7 @@ Resultado de la auditoría del 31 de octubre de 2026. Cada hallazgo se **demostr
 - **Qué había:** `upsertSponsor` pasaba el objeto recibido tal cual a Prisma (asignación masiva: se podían mandar escrituras anidadas) y `deleteSponsor` borraba los donativos del padrino, ambas con rol Staff.
 - **Por qué era latente:** ninguna pantalla las importa, y Next las deja fuera del manifiesto de acciones por no usarse (la prueba NEG-16 pasaba **antes** de la corrección). Un cambio futuro que las importara las habría expuesto sin validación.
 - **Corrección:** se eliminaron. La validación de donativos (`lib/billing/sponsor-payments.ts`, con sus pruebas) se conserva como base para cuando regresen los padrinos.
+- **Consecuencia que conviene saber:** los donativos de padrinos que ya estén `PENDING` se pueden aprobar o rechazar en Conciliación, pero uno `COMPLETED` ya no se puede anular desde ninguna parte hasta que regrese esa sección.
 - **Commit:** `cf8f1bc`. **Regresión:** NEG-16 y la meta-prueba de la matriz de permisos.
 
 ## V-12

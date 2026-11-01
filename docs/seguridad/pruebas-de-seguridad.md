@@ -10,7 +10,7 @@ Auditoría de seguridad del sistema de cobranza (Next.js 16, Auth.js v5, Prisma 
 
 | Concepto | Resultado |
 |---|---|
-| Pruebas HTTP contra un servidor de producción local | Catálogo de 76 pruebas en 9 áreas (sección 3) |
+| Pruebas HTTP contra un servidor de producción local | Catálogo de 78 pruebas en 9 áreas (sección 3) |
 | Pruebas automáticas en CI (vitest) | Matriz de permisos de **todas** las server actions y pruebas de las ayudas de validación (sección 4) |
 | Revisión de código | Inyección SQL, XSS, secretos, sesiones, autorización, concurrencia y dinero (sección 6) |
 | Base de producción | RLS activo en las 14 tablas; permisos amplios de `anon` y `authenticated` (corregido con el SQL 009) |
@@ -30,14 +30,14 @@ Auditoría de seguridad del sistema de cobranza (Next.js 16, Auth.js v5, Prisma 
 - Invoca las **server actions** directamente con un `POST` y la cabecera `Next-Action`. El identificador de cada acción sale de `.next/server/server-reference-manifest.json`, que además muestra **qué acciones están realmente expuestas**.
 - Cada prueba define el comportamiento seguro esperado. Una prueba que **falla antes de la corrección** demuestra la vulnerabilidad; la misma prueba **pasando después** es la regresión.
 
-Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **«después»** (código corregido). Los resultados crudos están en [resultados/antes.json](resultados/antes.json) y [resultados/despues.json](resultados/despues.json).
+Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **«después»** (código corregido). Una revisión independiente del diff por un subagente (`revisor-pagos`) no encontró nada bloqueante y aportó dos pruebas más (NEG-27 y VAL-14), que también se corrieron antes y después. Los resultados crudos están en [resultados/antes.json](resultados/antes.json) y [resultados/despues.json](resultados/despues.json).
 
 ## 3. Resultados de las pruebas HTTP
 
 <!-- RESULTADOS:INICIO -->
 
-**Corrida «antes»** (2026-10-31, código sin correcciones): 57 pasan, 19 fallan de 76.
-**Corrida «después»** (2026-10-31, código corregido): 76 pasan, 0 fallan de 76.
+**Corrida «antes»** (2026-10-31, código sin correcciones): 57 pasan, 21 fallan de 78.
+**Corrida «después»** (2026-11-01, código corregido): 78 pasan, 0 fallan de 78.
 
 #### Autenticación y sesiones
 
@@ -54,7 +54,7 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 | AUT-09 | Usuario desactivado pierde la sesion de inmediato | La cookie ya no abre el dashboard | ✅ Pasa | ✅ Pasa | antes true, tras desactivar false |
 | AUT-10 | Cambiar la contrasena cierra las sesiones abiertas (V-04) | La cookie anterior deja de funcionar | ❌ Falla | ✅ Pasa | Antes: antes true; cambio true; cookie vieja sigue activa=true; contrasena nueva entra=true |
 | AUT-11 | Desactivar y reactivar no revive sesiones viejas (V-04) | La cookie emitida antes de desactivar sigue invalida tras reactivar | ❌ Falla | ✅ Pasa | Antes: con la cuenta inactiva false; tras reactivar la cookie vieja REVIVE |
-| AUT-12 | Banderas de la cookie de sesion | HttpOnly y SameSite=Lax | ✅ Pasa | ✅ Pasa | authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:57:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo) |
+| AUT-12 | Banderas de la cookie de sesion | HttpOnly y SameSite=Lax | ✅ Pasa | ✅ Pasa | authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 12:06:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo) |
 | AUT-13 | DEMO_MODE=true no abre nada en un build de produccion | Con el servidor en modo demo, las paginas siguen terminando en /login | ✅ Pasa | ✅ Pasa | 10 rutas terminan en /login aun con DEMO_MODE=true |
 | AUT-14 | callbackUrl hacia otro dominio no produce una redireccion abierta | El Location no apunta a evil.example | ✅ Pasa | ✅ Pasa | login ok -> http://localhost:3200; login mal -> http://localhost:3200/login?error=CredentialsSignin&code=credentials |
 
@@ -101,6 +101,7 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 | NEG-24 | cancelCharge con un id-objeto { not } no cancela cargos ajenos (V-14) | Se rechaza y los cargos siguen pendientes | ❌ Falla | ✅ Pasa | Antes: SE CANCELARON 2 de 2 cargos ajenos con un solo id-objeto |
 | NEG-25 | approveTransfer con un id-objeto { not } no aprueba transferencias ajenas (V-14) | Se rechaza y las transferencias siguen pendientes | ❌ Falla | ✅ Pasa | Antes: SE APROBARON 2 de 2 transferencias ajenas sin conciliar, con un solo id-objeto |
 | NEG-26 | Acciones de lectura por paciente ignoran ids-objeto | getPatientRecentPayments / getSessionHistory con { not } no listan a otros pacientes | ❌ Falla | ✅ Pasa | Antes: La lectura devolvio pagos de OTROS pacientes |
+| NEG-27 | El folio REC sale del numero mas alto, no del ultimo por fecha (V-10) | Un folio alto con fecha antigua no hace que los cobros siguientes repitan folio | ❌ Falla | ✅ Pasa | Antes: folio asignado: REC-0061 |
 
 #### Validación de entradas
 
@@ -119,6 +120,7 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 | VAL-11 | Parametros de reportes absurdos no truenan | y=99999, m=abc, y=-1 responden 200 | ✅ Pasa | ✅ Pasa | 5 rutas responden 200 |
 | VAL-12 | Ticket con ids maliciosos | Responde 404, nunca 500 ni datos | ✅ Pasa | ✅ Pasa | 4 ids rechazados con 404 |
 | VAL-13 | Cuerpo de mas de 1 MB a una server action | Rechazado con 413 | ✅ Pasa | ✅ Pasa | status 200 |
+| VAL-14 | El reporte de auditoria rechaza periodos que no son numeros validos (V-14) | Un objeto { gt: 0 } o un mes 13 no listan cargos de todos los periodos | ❌ Falla | ✅ Pasa | Antes: Aceptados: [{"gt":0},2026] [11,{"gt":0}] [13,2026] [0,2026] [11,1999] ["$NaN",2026] |
 
 #### XSS
 
@@ -156,7 +158,7 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 |---|---|---|---|---|---|
 | SEC-01 | El JavaScript que baja al navegador no contiene secretos | Ni AUTH_SECRET, ni CRON_SECRET, ni cadenas de conexion, ni contrasenas | ✅ Pasa | ✅ Pasa | 32 archivos revisados |
 | SEC-02 | No se publican mapas de codigo fuente (.map) | Sin .map en .next/static | ✅ Pasa | ✅ Pasa | 0 archivos .map |
-| SEC-03 | Ningun secreto en el historial de git | Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT | ✅ Pasa | ✅ Pasa | 2677049 caracteres de diff revisados |
+| SEC-03 | Ningun secreto en el historial de git | Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT | ✅ Pasa | ✅ Pasa | 2719418 caracteres de diff revisados |
 | SEC-04 | Archivos .env fuera del repositorio y sin NEXT_PUBLIC_ secretos | git no rastrea .env*; ningun NEXT_PUBLIC_ en el codigo | ✅ Pasa | ✅ Pasa | .env rastreados: 0; NEXT_PUBLIC_: 0 |
 | SEC-05 | npm audit de produccion sin vulnerabilidades altas ni criticas | 0 altas y 0 criticas | ✅ Pasa | ✅ Pasa | {"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0} |
 
@@ -172,7 +174,7 @@ Se corrió dos veces: **«antes»** (código de `master`, sin correcciones) y **
 | [password.test.ts](../../src/lib/auth/password.test.ts) | Contraseña de 10 caracteres a 72 bytes (bcrypt corta después de 72 bytes). |
 | Existentes | Bloqueo de login, reglas financieras, CSV con protección contra fórmulas, hoja de conciliación, parámetros de reportes, donativos. |
 
-Total al cierre de esta auditoría: ver la salida de `npm test` en la sección 8.
+Total al cierre de esta auditoría: **16 archivos y 256 pruebas**, todas en verde (`npm test`).
 
 ## 5. Base de datos de producción (solo lectura)
 

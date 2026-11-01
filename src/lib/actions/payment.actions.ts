@@ -22,13 +22,12 @@ const isTransferType = (type: unknown): type is 'PATIENT' | 'SPONSOR' => type ==
 
 // siguiente folio REC consecutivo segun el ultimo cobro
 async function nextReceiptNumber() {
-  const lastPayment = await prisma.payment.findFirst({
-    where: { receiptNumber: { startsWith: 'REC-' } },
-    orderBy: { createdAt: 'desc' }
-  });
-  let nextId = 1;
-  const match = lastPayment?.receiptNumber?.match(/REC-(\d+)/);
-  if (match?.[1]) nextId = parseInt(match[1], 10) + 1;
+  // el numero mas alto, no el ultimo por fecha: un cobro lento que se confirma fuera de orden no debe
+  // dejar a todos los cobros siguientes calculando un folio que ya existe
+  const [row] = await prisma.$queryRaw<{ max: number | null }[]>`
+    SELECT MAX(CAST(SUBSTRING("receiptNumber" FROM 5) AS INTEGER)) AS max
+    FROM "Payment" WHERE "receiptNumber" ~ '^REC-[0-9]{1,9}$'`;
+  const nextId = Number(row?.max ?? 0) + 1;
   return `REC-${nextId.toString().padStart(4, '0')}`;
 }
 

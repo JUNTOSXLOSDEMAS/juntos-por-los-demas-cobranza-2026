@@ -1,9 +1,9 @@
 {
   "etiqueta": "despues",
-  "fecha": "2026-10-31T23:58:05.020Z",
+  "fecha": "2026-11-01T00:07:01.602Z",
   "base": "http://localhost:3200",
   "resumen": {
-    "PASA": 76,
+    "PASA": 78,
     "FALLA": 0,
     "ERROR": 0,
     "OMITIDA": 0
@@ -71,7 +71,7 @@
       "titulo": "Enumeracion por tiempo de respuesta (inexistente / existente / bloqueada)",
       "esperado": "La cuenta bloqueada tarda como las demas (no menos de la mitad)",
       "estado": "PASA",
-      "detalle": "medianas: inexistente 91 ms, existente 85 ms, bloqueada 87 ms"
+      "detalle": "medianas: inexistente 77 ms, existente 65 ms, bloqueada 77 ms"
     },
     {
       "id": "AUT-09",
@@ -103,7 +103,7 @@
       "titulo": "Banderas de la cookie de sesion",
       "esperado": "HttpOnly y SameSite=Lax",
       "estado": "PASA",
-      "detalle": "authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 11:57:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo)"
+      "detalle": "authjs.session-token=<valor>; Path=/; Expires=Sun, 01 Nov 2026 12:06:53 GMT; HttpOnly; SameSite=Lax (Secure lo agrega Auth.js solo con https; en Vercel va activo)"
     },
     {
       "id": "AUT-13",
@@ -498,6 +498,22 @@
       "detalle": "status 200"
     },
     {
+      "id": "NEG-27",
+      "area": "NEG",
+      "titulo": "El folio REC sale del numero mas alto, no del ultimo por fecha (V-10)",
+      "esperado": "Un folio alto con fecha antigua no hace que los cobros siguientes repitan folio",
+      "estado": "PASA",
+      "detalle": "folio alto con fecha antigua: REC-8281; folio asignado: REC-8282"
+    },
+    {
+      "id": "VAL-14",
+      "area": "VAL",
+      "titulo": "El reporte de auditoria rechaza periodos que no son numeros validos (V-14)",
+      "esperado": "Un objeto { gt: 0 } o un mes 13 no listan cargos de todos los periodos",
+      "estado": "PASA",
+      "detalle": "6 periodos invalidos rechazados; el periodo valido responde 200"
+    },
+    {
       "id": "XSS-01",
       "area": "XSS",
       "titulo": "Nombre de paciente y concepto con HTML se muestran como texto en cobranza y en el ticket",
@@ -599,7 +615,7 @@
       "titulo": "Ningun secreto en el historial de git",
       "esperado": "Sin cadenas de conexion con clave, llaves privadas, sk_live ni JWT",
       "estado": "PASA",
-      "detalle": "2677049 caracteres de diff revisados"
+      "detalle": "2719418 caracteres de diff revisados"
     },
     {
       "id": "SEC-04",

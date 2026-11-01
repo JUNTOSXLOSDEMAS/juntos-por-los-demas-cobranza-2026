@@ -6,9 +6,15 @@ import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { allocationDiscount } from '@/lib/billing/payment-totals';
 import { roundMoney } from '@/lib/billing/packages';
+import { currentMexicoMonth, FIRST_REPORT_YEAR } from '@/lib/reports/params';
 
 export async function getAuditReportData(periodMonth: number, periodYear: number) {
   await assertAuthorized();
+  // un objeto ({ gt: 0 }) en lugar del numero lo tomaria Prisma como filtro y traeria todos los periodos
+  if (!Number.isInteger(periodMonth) || periodMonth < 1 || periodMonth > 12
+    || !Number.isInteger(periodYear) || periodYear < FIRST_REPORT_YEAR || periodYear > currentMexicoMonth().year) {
+    throw new Error('Periodo inválido.');
+  }
   const charges = await prisma.charge.findMany({
     where: {
       periodMonth,

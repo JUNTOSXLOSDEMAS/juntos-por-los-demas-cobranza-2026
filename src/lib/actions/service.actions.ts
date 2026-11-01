@@ -9,7 +9,7 @@ import { isId } from '@/lib/utils/ids';
 import { cleanText } from '@/lib/utils/text';
 
 const MAX_SERVICE_NAME = 60;
-const MAX_SCHEDULE_TYPE = 20;
+const MAX_SCHEDULE_TYPE = 40; // el mismo tope que los tipos de horario de Reglas operativas
 const MAX_PRICE_LABEL = 80;
 
 const INVALID_ID = { success: false as const, error: 'El identificador no es válido.' };

@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
+import { logActionError } from '@/lib/utils/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
       message: `Proceso completado. Se generaron ${createdCount} cargos nuevos para ${currentMonth}/${currentYear}.`
     });
   } catch (error) {
-    console.error('Error en cron generate-charges:', error);
+    logActionError('Error en cron generate-charges', error);
     return NextResponse.json({ success: false, error: 'Error interno del servidor' }, { status: 500 });
   }
 }

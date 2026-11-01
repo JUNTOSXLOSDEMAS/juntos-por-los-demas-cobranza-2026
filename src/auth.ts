@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt'
 import { isDemoMode } from '@/lib/demo-mode';
+import { logActionError } from '@/lib/utils/errors';
 import {
   DUMMY_PASSWORD_HASH,
   isAttemptAllowed,
@@ -125,7 +126,7 @@ export const {
         token.name = dbUser.name
       } catch (error) {
         // si la BD no responde se conserva el rol del token para no cerrar todas las sesiones
-        console.error('No se pudo refrescar el rol de la sesion:', error)
+        logActionError('No se pudo refrescar el rol de la sesion', error)
       }
       return token
     },

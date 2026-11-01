@@ -616,6 +616,22 @@
       "esperado": "getPatientRecentPayments / getSessionHistory con { not } no listan a otros pacientes",
       "estado": "FALLA",
       "detalle": "La lectura devolvio pagos de OTROS pacientes"
+    },
+    {
+      "id": "NEG-27",
+      "area": "NEG",
+      "titulo": "El folio REC sale del numero mas alto, no del ultimo por fecha (V-10)",
+      "esperado": "Un folio alto con fecha antigua no hace que los cobros siguientes repitan folio",
+      "estado": "FALLA",
+      "detalle": "folio asignado: REC-0061"
+    },
+    {
+      "id": "VAL-14",
+      "area": "VAL",
+      "titulo": "El reporte de auditoria rechaza periodos que no son numeros validos (V-14)",
+      "esperado": "Un objeto { gt: 0 } o un mes 13 no listan cargos de todos los periodos",
+      "estado": "FALLA",
+      "detalle": "Aceptados: [{\"gt\":0},2026] [11,{\"gt\":0}] [13,2026] [0,2026] [11,1999] [\"$NaN\",2026]"
     }
   ]
 }
