@@ -16,7 +16,7 @@ export function MobileNav({ role, name, email }: { role?: string, name?: string,
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" />}>
         <Menu className="h-6 w-6 text-slate-700" />
-        <span className="sr-only">Toggle menu</span>
+        <span className="sr-only">Abrir menú</span>
       </SheetTrigger>
       <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col bg-white/95 backdrop-blur-xl">
         <div className="p-8 flex flex-col items-center text-center">

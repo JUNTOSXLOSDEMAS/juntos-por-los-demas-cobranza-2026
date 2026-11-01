@@ -6,7 +6,7 @@ import { isDemoMode } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
-import { monthLabel } from '@/lib/utils/format';
+import { EMPTY_VALUE, monthLabel } from '@/lib/utils/format';
 import { MonthYearPicker } from '@/components/reports/MonthYearPicker';
 import { format } from 'date-fns';
 import { TransfersTable, type TransferRow } from './TransfersTable';
@@ -75,7 +75,7 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
         ) : (
           <p className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-800">
             {missingTable
-              ? 'Falta correr el SQL 005 en Supabase para poder usar la hoja.'
+              ? 'La hoja de conciliación todavía no está disponible. Avisa a quien administra el sistema.'
               : 'No se pudo cargar la hoja. Intenta de nuevo en un momento.'}
           </p>
         )}
@@ -93,7 +93,7 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
       name: p.patient?.fullName ?? '',
       folio: p.patient?.folio ?? '',
       amount: p.finalAmountPaid,
-      period: p.chargeAllocations?.map(ca => `${ca.charge.periodMonth}/${ca.charge.periodYear}`).join(', ') || 'N/A',
+      period: p.chargeAllocations?.map(ca => monthLabel(ca.charge.periodYear, ca.charge.periodMonth)).join(', ') || EMPTY_VALUE,
       recordedBy: p.recordedBy || 'Sistema',
     })),
     ...sponsorTransfers.map(p => ({

@@ -15,17 +15,9 @@ import { SERIES_COLORS } from '@/components/reports/charts/colors';
 import { roundMoney } from '@/lib/billing/packages';
 import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
 import { formatMXN, MONTH_NAMES } from '@/lib/utils/format';
+import { paymentMethodLabel } from '@/lib/utils/labels';
 
 export const dynamic = 'force-dynamic';
-
-const methodEs: Record<string, string> = {
-  CASH: 'Efectivo',
-  CARD: 'Tarjeta',
-  TRANSFER: 'Transferencia',
-  TC: 'Tarjeta / Plataforma',
-  DEPOSITO: 'Depósito',
-  ESPECIE: 'Especie'
-};
 
 const COLUMNS: DataColumn[] = [
   { key: 'date', label: 'Fecha', type: 'date' },
@@ -86,14 +78,14 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
   }
   const byMethod = new Map<string, number>();
   for (const p of realPayments) {
-    const label = methodEs[p.paymentMethod] || p.paymentMethod;
+    const label = paymentMethodLabel(p.paymentMethod);
     byMethod.set(label, roundMoney((byMethod.get(label) ?? 0) + p.finalAmountPaid));
   }
   const methodChart = [...byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([metodo, ingresos]) => ({ metodo, ingresos }));
 
   // la tabla es un componente cliente: se le pasan valores simples y el JSX ya armado de cada celda
   const rows: DataRow[] = allPayments.map(payment => {
-    const method = methodEs[payment.paymentMethod] || payment.paymentMethod;
+    const method = paymentMethodLabel(payment.paymentMethod);
     let title: string;
     let subtitle: string;
     // los donativos de padrinos no guardan quien los registro
@@ -135,7 +127,7 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
             {payment.paymentMethod === 'ESPECIE' && <span className="block text-[10px] text-orange-500">(No suma al total)</span>}
           </>
         ),
-        amount: <span className="font-bold text-green-600">${payment.finalAmountPaid.toFixed(2)}</span>,
+        amount: <span className="font-bold text-green-600">{formatMXN(payment.finalAmountPaid)}</span>,
       },
     };
   });

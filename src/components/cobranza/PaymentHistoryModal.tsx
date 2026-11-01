@@ -4,20 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { getPatientRecentPayments, voidPayment } from '@/lib/actions/payment.actions';
-import { format } from 'date-fns';
+import { formatDateTimeMX, formatMXN, monthLabel } from '@/lib/utils/format';
+import { paymentMethodLabel, paymentStatusText } from '@/lib/utils/labels';
 import { billingPeriodLabel, paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { Trash2, Printer } from 'lucide-react';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { runAction } from '@/lib/client/run-action';
-
-const methodEs: Record<string, string> = {
-  CASH: 'Efectivo',
-  CARD: 'Tarjeta',
-  TRANSFER: 'Transferencia',
-  TC: 'Tarjeta / Plataforma',
-  DEPOSITO: 'Depósito',
-  ESPECIE: 'Especie'
-};
 
 type Payment = Awaited<ReturnType<typeof getPatientRecentPayments>>[number];
 
@@ -100,8 +92,8 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
               {payments.map(payment => (
                 <div key={payment.id} className="flex items-center justify-between p-4 bg-slate-50 border rounded-lg">
                   <div>
-                    <p className="font-bold">${payment.finalAmountPaid.toFixed(2)} - {methodEs[payment.paymentMethod] || payment.paymentMethod}</p>
-                    <p className="text-xs text-slate-500">Fecha: {format(new Date(payment.createdAt), 'dd/MM/yyyy HH:mm')} | Status: {payment.status}</p>
+                    <p className="font-bold">{formatMXN(payment.finalAmountPaid)} - {paymentMethodLabel(payment.paymentMethod)}</p>
+                    <p className="text-xs text-slate-500">Fecha: {formatDateTimeMX(payment.paymentDate)} | Estado: {paymentStatusText(payment.status)}</p>
                     <p className="text-xs text-slate-500">Folio: {payment.receiptNumber || payment.id.slice(-6).toUpperCase()}</p>
                     <p className="text-xs text-slate-500">
                       Mes en que se factura: {billingPeriodLabel(paymentBillingPeriod({
@@ -112,13 +104,13 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
                       {payment.billingChangedBy && (
                         <span className="text-amber-700">
                           {' '}· cambiado a mano por {payment.billingChangedBy}
-                          {payment.billingChangedAt ? ` el ${format(new Date(payment.billingChangedAt), 'dd/MM/yyyy HH:mm')}` : ''}
+                          {payment.billingChangedAt ? ` el ${formatDateTimeMX(payment.billingChangedAt)}` : ''}
                         </span>
                       )}
                     </p>
                     {payment.chargeAllocations?.length > 0 && (
                       <div className="mt-1 text-xs text-blue-600">
-                        Meses cubiertos: {payment.chargeAllocations.map(ca => `${ca.charge.periodMonth}/${ca.charge.periodYear}`).join(', ')}
+                        Meses cubiertos: {payment.chargeAllocations.map(ca => monthLabel(ca.charge.periodYear, ca.charge.periodMonth)).join(', ')}
                       </div>
                     )}
                   </div>

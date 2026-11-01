@@ -21,6 +21,7 @@ import {
 } from '@/lib/billing/sessions';
 import { Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatMXN } from '@/lib/utils/format';
 import { runAction } from '@/lib/client/run-action';
 
 type HistoryRow = Awaited<ReturnType<typeof getSessionHistory>>[number];
@@ -198,11 +199,11 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
                   className="h-9 w-full rounded-lg border border-input bg-white px-2 text-sm"
                 >
                   <option value="">
-                    Su paquete actual · ${patient.baseAmount.toLocaleString('es-MX')} por {sessionsText(patient.frequency || 1)}
+                    Su paquete actual · {formatMXN(patient.baseAmount)} por {sessionsText(patient.frequency || 1)}
                   </option>
                   {packages.map(p => (
                     <option key={p.id} value={p.id}>
-                      {packageLabel(p)} · ${p.monthlyPrice.toLocaleString('es-MX')}
+                      {packageLabel(p)} · {formatMXN(p.monthlyPrice)}
                     </option>
                   ))}
                 </select>
@@ -213,8 +214,8 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
                 <Label>{packages.length > 1 ? 'Cantidad de paquetes' : 'Sesiones a comprar'}</Label>
                 <p className="text-xs text-slate-500">
                   {sessionsPerUnit > 1
-                    ? `$${unitPrice.toLocaleString('es-MX')} por paquete de ${sessionsText(sessionsPerUnit)}`
-                    : `$${unitPrice.toLocaleString('es-MX')} por sesión${chosenPackage ? '' : ' (precio pactado)'}`}
+                    ? `${formatMXN(unitPrice)} por paquete de ${sessionsText(sessionsPerUnit)}`
+                    : `${formatMXN(unitPrice)} por sesión${chosenPackage ? '' : ' (precio pactado)'}`}
                 </p>
               </div>
               <QuantityStepper value={buyQuantity} onChange={setBuyQuantity} max={MAX_PACKAGE_QUANTITY} disabled={isWorking} />
@@ -224,7 +225,7 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
               <div className="text-right">
                 <p className="text-sm text-slate-500">Total a cobrar</p>
                 <p className="text-2xl font-bold text-slate-800">
-                  ${packageTotal(unitPrice, buyQuantity).toLocaleString('es-MX')}
+                  {formatMXN(packageTotal(unitPrice, buyQuantity))}
                 </p>
                 {sessionsPerUnit > 1 && (
                   <p className="text-xs text-slate-500">{sessionsText(sessionsPerUnit * buyQuantity)}</p>

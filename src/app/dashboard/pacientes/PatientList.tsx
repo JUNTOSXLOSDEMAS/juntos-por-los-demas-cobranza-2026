@@ -19,6 +19,8 @@ import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-r
 import type { SessionBalance } from '@/lib/billing/sessions';
 import { toast } from 'sonner';
 import { runAction } from '@/lib/client/run-action';
+import { EMPTY_VALUE } from '@/lib/utils/format';
+import { categoryLabel } from '@/lib/utils/labels';
 
 type Props = {
   patients: Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
@@ -123,9 +125,9 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
           <TableBody>
             {visible.map((patient) => (
               <TableRow key={patient.id} className="hover:bg-slate-50/80">
-                <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
+                <TableCell className="font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
                 <TableCell className="font-medium">{patient.fullName}</TableCell>
-                <TableCell>{patient.category}</TableCell>
+                <TableCell>{categoryLabel(patient.category)}</TableCell>
                 <TableCell className="text-slate-600">{patient.serviceName} ({formatModality(patient)})</TableCell>
                 <TableCell>
                   {patient.isOneTime ? (

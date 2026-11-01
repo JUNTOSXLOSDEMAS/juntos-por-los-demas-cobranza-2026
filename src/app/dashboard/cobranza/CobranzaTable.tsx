@@ -7,7 +7,7 @@ import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { useTableControls } from '@/components/table/useTableControls';
 import { formatModality } from '@/lib/billing/packages';
-import { monthLabel } from '@/lib/utils/format';
+import { EMPTY_VALUE, monthLabel } from '@/lib/utils/format';
 import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { CobrarButton } from './CobrarButton';
 import { ExtraChargeModal } from './ExtraChargeModal';
@@ -72,7 +72,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
         <TableBody>
           {visible.map((patient) => (
             <TableRow key={patient.id} className="hover:bg-slate-50/80 transition-colors duration-200">
-              <TableCell className="font-semibold text-slate-700">{patient.folio || 'N/A'}</TableCell>
+              <TableCell className="font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
               <TableCell className="font-medium">{patient.fullName}</TableCell>
               <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
               <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>

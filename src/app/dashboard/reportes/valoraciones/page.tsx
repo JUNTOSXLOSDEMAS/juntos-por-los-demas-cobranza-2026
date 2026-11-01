@@ -52,7 +52,7 @@ export default async function ValoracionesPage({ searchParams }: { searchParams:
     searchExtra: format(toMexicoTime(val.paymentDate), "d MMMM yyyy", { locale: es }),
     display: {
       date: format(toMexicoTime(val.paymentDate), "d 'de' MMMM, yyyy", { locale: es }),
-      amount: `$${val.finalAmountPaid.toFixed(2)}`,
+      amount: formatMXN(val.finalAmountPaid),
     },
   }));
 

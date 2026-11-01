@@ -7,6 +7,7 @@ import { EditableConcept } from './EditableConcept';
 import { requirePageUser } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { paymentMethodLabel } from '@/lib/utils/labels';
 import { roundMoney } from '@/lib/billing/packages';
 
 type Params = Promise<{ id: string }> | { id: string };
@@ -61,15 +62,6 @@ export default async function TicketPage({ params }: { params: Params }) {
   if (!payment) {
     notFound();
   }
-
-  const methodEs: Record<string, string> = {
-    CASH: 'Efectivo',
-    CARD: 'Tarjeta',
-    TRANSFER: 'Transferencia',
-    TC: 'Tarjeta / Plataforma',
-    DEPOSITO: 'Depósito',
-    ESPECIE: 'Especie'
-  };
 
   // un pago anulado o una transferencia sin confirmar no deben imprimirse como un recibo valido
   const notice = payment.status === 'CANCELLED'
@@ -127,7 +119,7 @@ export default async function TicketPage({ params }: { params: Params }) {
           </div>
           <div className="flex justify-between">
             <span className="font-medium">Método de pago:</span>
-            <span>{methodEs[payment.paymentMethod] || payment.paymentMethod}</span>
+            <span>{paymentMethodLabel(payment.paymentMethod)}</span>
           </div>
         </div>
 
