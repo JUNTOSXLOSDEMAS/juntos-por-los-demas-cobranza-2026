@@ -54,7 +54,7 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: Pr
       discount: row.descuento,
       lateFees: row.recargos,
       comments: row.comentarios,
-      status: row.estado,
+      status: chargeStatusText(row.estado),
     },
     display: {
       paid: <span className="font-bold text-green-600">{formatMXN(row.pago)}</span>,
