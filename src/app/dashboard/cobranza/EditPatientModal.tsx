@@ -22,9 +22,10 @@ type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[numbe
 type Props = {
   patient: PatientRow;
   groupedServices: Record<string, ServicePriceData[]>;
+  touch?: boolean; // tarjetas del celular: boton mas grande
 };
 
-export function EditPatientModal({ patient, groupedServices }: Props) {
+export function EditPatientModal({ patient, groupedServices, touch = false }: Props) {
   const [isOpen, setIsOpen] = useState(false);
 
   // buscar la tarifa del paciente; si hay paquetes con las mismas sesiones (normal y convenio)
@@ -49,7 +50,7 @@ export function EditPatientModal({ patient, groupedServices }: Props) {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger 
         render={
-          <Button variant="outline" size="sm" title="Editar paciente" aria-label={`Editar a ${patient.fullName}`}>
+          <Button variant="outline" size={touch ? "icon-lg" : "sm"} title="Editar paciente" aria-label={`Editar a ${patient.fullName}`}>
             <Edit className="w-4 h-4" aria-hidden="true" />
           </Button>
         }

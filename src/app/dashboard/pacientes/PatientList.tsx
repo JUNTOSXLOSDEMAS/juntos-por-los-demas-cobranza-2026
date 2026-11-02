@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
+import { MobileSort } from '@/components/table/MobileSort';
 import { useTableControls } from '@/components/table/useTableControls';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -79,7 +80,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
     // solo los servicios de pago unico llevan saldo; el resto queda al final
     sessions: (p: PatientItem) => (p.isOneTime ? (sessionBalances[p.id] ?? EMPTY_BALANCE).available : null),
   }), [sessionBalances]);
-  const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({
+  const { visible, query, setQuery, sort, setSort, toggleSort, total } = useTableControls({
     rows: activePatients,
     searchText: (p: PatientItem) => [p.folio, p.fullName, p.category, p.serviceName, formatModality(p)].join(' '),
     sorters,
@@ -106,7 +107,8 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
         )}
       </PageHeader>
 
-      <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
+      {/* tabla: pantallas medianas y grandes */}
+      <div className="hidden md:block bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
         <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />
         <Table className="min-w-[900px] whitespace-nowrap">
           <TableHeader className="bg-slate-50/50">
@@ -164,6 +166,62 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
             )}
           </TableBody>
         </Table>
+      </div>
+
+      {/* tarjetas: celular */}
+      <div className="md:hidden space-y-3">
+        <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
+          <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />
+          <MobileSort
+            sort={sort}
+            onChange={setSort}
+            options={[
+              { key: 'fullName', label: 'Nombre' },
+              { key: 'folio', label: 'Folio' },
+              { key: 'category', label: 'Categoría' },
+              { key: 'service', label: 'Servicio' },
+              { key: 'sessions', label: 'Sesiones' },
+            ]}
+          />
+        </div>
+        {visible.length === 0 ? (
+          <p className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500">
+            {total === 0 ? 'No hay pacientes activos' : 'Ningún paciente coincide con la búsqueda'}
+          </p>
+        ) : (
+          visible.map((patient) => (
+            <article key={patient.id} className="space-y-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm" aria-label={`Paciente ${patient.fullName}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-500">{patient.folio || EMPTY_VALUE} · {categoryLabel(patient.category)}</p>
+                  <h3 className="font-semibold leading-snug text-slate-800">{patient.fullName}</h3>
+                  <p className="text-sm text-slate-600">{patient.serviceName} ({formatModality(patient)})</p>
+                </div>
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="icon-lg"
+                    className="shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Dar de baja a ${patient.fullName}`}
+                    onClick={() => openBaja(patient)}
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+              {patient.isOneTime && (
+                <Button
+                  size="lg"
+                  className="w-full gap-1.5 bg-blue-600 text-white hover:bg-blue-700"
+                  onClick={() => setSessionsPatientId(patient.id)}
+                >
+                  <Ticket className="w-4 h-4" aria-hidden="true" />
+                  {(sessionBalances[patient.id] ?? EMPTY_BALANCE).available} sesiones
+                </Button>
+              )}
+            </article>
+          ))
+        )}
       </div>
 
       {sessionsPatient && (
