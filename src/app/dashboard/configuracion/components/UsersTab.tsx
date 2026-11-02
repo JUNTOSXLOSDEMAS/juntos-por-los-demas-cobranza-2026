@@ -192,17 +192,17 @@ export function UsersTab({ users }: { users: User[] }) {
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>Nombre Completo</Label>
-              <Input required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ej. María Gómez" />
+              <Label htmlFor="nombre-completo">Nombre Completo</Label>
+              <Input id="nombre-completo" required value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ej. María Gómez" />
             </div>
             <div className="space-y-2">
-              <Label>Usuario de acceso (Login)</Label>
-              <Input required value={formData.username} onChange={e => setFormData({...formData, username: e.target.value})} placeholder="ej. mgomez" disabled={!!editingUser} />
+              <Label htmlFor="usuario-de-acceso-login">Usuario de acceso (Login)</Label>
+              <Input id="usuario-de-acceso-login" required value={formData.username} onChange={e => setFormData({...formData, username: e.target.value})} placeholder="ej. mgomez" disabled={!!editingUser} />
             </div>
             <div className="space-y-2">
-              <Label>Rol del Sistema</Label>
+              <Label htmlFor="rol-del-sistema">Rol del Sistema</Label>
               <Select value={formData.role} onValueChange={v => setFormData({...formData, role: (v || '') as string})}>
-                <SelectTrigger><SelectValue/></SelectTrigger>
+                <SelectTrigger id="rol-del-sistema"><SelectValue/></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="STAFF">Staff (Caja/Recepción)</SelectItem>
                   <SelectItem value="CONTABILIDAD">Contabilidad (solo lectura)</SelectItem>

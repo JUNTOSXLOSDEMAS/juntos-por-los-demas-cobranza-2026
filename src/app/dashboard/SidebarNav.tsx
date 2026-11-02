@@ -32,6 +32,7 @@ export function SidebarNav({ role }: Props) {
           <Link 
             key={item.href} 
             href={item.href} 
+            aria-current={isActive ? 'page' : undefined}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all duration-200 group ${isActive ? 'bg-primary/10 text-primary shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
           >
             <Icon className={`w-5 h-5 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-primary' : 'text-slate-400 group-hover:text-primary/70'}`} />

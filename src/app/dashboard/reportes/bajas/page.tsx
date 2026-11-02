@@ -1,8 +1,6 @@
-import Link from 'next/link';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { requirePageUser } from '@/lib/auth-guards';
 import { getChurn, type ChurnRow } from '@/lib/reports/churn';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
@@ -68,20 +66,13 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard/reportes">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Bajas</h1>
-            <p className="text-slate-500 mt-1">Pacientes suspendidos o dados de baja en {period}, {month ? 'por motivo' : 'por mes y por motivo'}.</p>
-          </div>
-        </div>
+      <PageHeader
+        title="Reporte de Bajas"
+        subtitle={`Pacientes suspendidos o dados de baja en ${period}, ${month ? 'por motivo' : 'por mes y por motivo'}.`}
+        backHref="/dashboard/reportes"
+      >
         <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
-      </div>
+      </PageHeader>
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label={month ? 'Bajas del mes' : 'Bajas del año'} value={churn.length.toLocaleString('es-MX')} tone="orange" />

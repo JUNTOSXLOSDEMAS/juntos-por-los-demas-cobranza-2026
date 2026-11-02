@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/layout/PageHeader';
 import { getPatientsWithPaymentStatus, getPatientsForSuspension, getServicePrices } from '@/lib/actions/patient.actions';
 import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { CobranzaTable } from './CobranzaTable';
@@ -66,10 +67,9 @@ export default async function CobranzaPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 sm:gap-0">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Control de Cobranza</h1>
+      <PageHeader title="Control de Cobranza">
         {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} weeks={Math.max(1, settings?.weeksBeforeSuspension ?? 4)} />}
-      </div>
+      </PageHeader>
 
       {!isDemoMode && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

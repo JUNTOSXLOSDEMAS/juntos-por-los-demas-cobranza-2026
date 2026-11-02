@@ -1,10 +1,8 @@
+import { PageHeader } from '@/components/layout/PageHeader';
 import prisma from '@/lib/prisma';
 import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 import { requirePageUser } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
@@ -60,20 +58,13 @@ export default async function ValoracionesPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard/reportes">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Valoraciones (Caja Rápida)</h1>
-            <p className="text-slate-500 mt-1">Pagos de primera vez / valoraciones médicas de {periodLabel(year, month)}.</p>
-          </div>
-        </div>
+      <PageHeader
+        title="Reporte de Valoraciones (Caja Rápida)"
+        subtitle={`Pagos de primera vez / valoraciones médicas de ${periodLabel(year, month)}.`}
+        backHref="/dashboard/reportes"
+      >
         <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
-      </div>
+      </PageHeader>
 
       <div className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm border-l-4 border-l-blue-500">

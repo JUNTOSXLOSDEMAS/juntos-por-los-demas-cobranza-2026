@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 const SURFACE = '#ffffff';
@@ -37,6 +38,20 @@ function formatTick(value: number, format: 'currency' | 'count') {
   return `$${value}`;
 }
 
+// en el celular las etiquetas de las barras horizontales usan menos ancho para dejarle espacio a las barras
+const NARROW_QUERY = '(max-width: 639px)';
+function useNarrowScreen() {
+  return useSyncExternalStore(
+    (notify) => {
+      const query = window.matchMedia(NARROW_QUERY);
+      query.addEventListener('change', notify);
+      return () => query.removeEventListener('change', notify);
+    },
+    () => window.matchMedia(NARROW_QUERY).matches,
+    () => false
+  );
+}
+
 export function BarChartView({
   data,
   categoryKey,
@@ -47,6 +62,7 @@ export function BarChartView({
   height = 288,
   ariaLabel,
 }: Props) {
+  const narrow = useNarrowScreen();
   const horizontal = orientation === 'bars';
 
   // solo el ultimo segmento de cada pila lleva el extremo redondeado; la base queda recta
@@ -89,7 +105,7 @@ export function BarChartView({
           {horizontal ? (
             <>
               <XAxis {...valueAxis} />
-              <YAxis {...categoryAxis} width={190} />
+              <YAxis {...categoryAxis} width={narrow ? 105 : 190} />
             </>
           ) : (
             <>

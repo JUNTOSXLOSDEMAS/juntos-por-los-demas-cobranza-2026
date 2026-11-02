@@ -200,7 +200,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 <Button variant="outline" size="sm" onClick={() => openNewPrice(srv)}>
                   <Plus className="w-4 h-4 mr-1" /> Agregar Tarifa
                 </Button>
-                <Button variant="ghost" size="sm" className="text-slate-500 hover:text-slate-800" onClick={() => {
+                <Button variant="ghost" size="sm" className="text-slate-500 hover:text-slate-800" aria-label={`Editar el servicio ${srv.name}`} title="Editar servicio" onClick={() => {
                   setEditingServiceId(srv.id);
                   setNewServiceName(srv.name);
                   setIsServiceOpen(true);
@@ -232,7 +232,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                         <TableCell>{srv.isOneTime ? `${p.frequency} sesión(es)` : `Horario ${p.scheduleType}`}</TableCell>
                         <TableCell>{formatMXN(p.monthlyPrice)}</TableCell>
                         <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" onClick={() => openEditPrice(srv, p)}>
+                          <Button variant="ghost" size="icon" aria-label="Editar tarifa" title="Editar tarifa" onClick={() => openEditPrice(srv, p)}>
                             <Edit className="w-4 h-4 text-slate-500" />
                           </Button>
                           <Button variant="ghost" size="icon" disabled={isBusy} aria-label="Eliminar tarifa" onClick={() => handleDeletePrice(p.id)} title="Eliminar tarifa">
@@ -260,8 +260,8 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
           </DialogHeader>
           <form onSubmit={handleAddService} className="space-y-4 pt-4">
             <div className="space-y-2">
-              <Label>Nombre del Servicio</Label>
-              <Input required value={newServiceName} onChange={e => setNewServiceName(e.target.value)} placeholder="Ej. NATACIÓN" />
+              <Label htmlFor="nombre-del-servicio">Nombre del Servicio</Label>
+              <Input id="nombre-del-servicio" required value={newServiceName} onChange={e => setNewServiceName(e.target.value)} placeholder="Ej. NATACIÓN" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsServiceOpen(false)}>Cancelar</Button>
@@ -281,19 +281,19 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
             {selectedService?.isOneTime ? (
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2 col-span-2">
-                  <Label>Nombre del paquete</Label>
-                  <Input required value={priceForm.label} onChange={e => setPriceForm({...priceForm, label: e.target.value})} placeholder="Ej. Bloque 5 sesiones (convenio)" />
+                  <Label htmlFor="nombre-del-paquete">Nombre del paquete</Label>
+                  <Input id="nombre-del-paquete" required value={priceForm.label} onChange={e => setPriceForm({...priceForm, label: e.target.value})} placeholder="Ej. Bloque 5 sesiones (convenio)" />
                 </div>
                 <div className="space-y-2">
-                  <Label>Sesiones del paquete</Label>
-                  <Input type="number" min="1" max="100" step="1" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                  <Label htmlFor="sesiones-del-paquete">Sesiones del paquete</Label>
+                  <Input id="sesiones-del-paquete" type="number" min="1" max="100" step="1" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Frecuencia (veces x sem)</Label>
-                  <Input type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                  <Label htmlFor="frecuencia-veces-x-sem">Frecuencia (veces x sem)</Label>
+                  <Input id="frecuencia-veces-x-sem" type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
                 </div>
                 <div className="space-y-2">
                   <Label>Tipo de Horario</Label>

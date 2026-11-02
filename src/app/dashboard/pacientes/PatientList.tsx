@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Users, Trash2, Plus, Ticket } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PatientForm } from './PatientForm';
 import { SessionsModal } from './SessionsModal';
 import { updatePatientStatus, type getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
@@ -87,15 +88,11 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 sm:gap-0">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Directorio de Pacientes</h1>
-          <p className="text-slate-500">Gestiona los datos de los pacientes inscritos.</p>
-        </div>
+      <PageHeader title="Directorio de Pacientes" subtitle="Gestiona los datos de los pacientes inscritos.">
         {canEdit && (
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-2xl">
               <DialogHeader>
                 <DialogTitle>Alta de Paciente</DialogTitle>
               </DialogHeader>
@@ -107,7 +104,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
             </DialogContent>
           </Dialog>
         )}
-      </div>
+      </PageHeader>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
         <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />
@@ -146,7 +143,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
                 </TableCell>
                 <TableCell className="text-right">
                   {canEdit && (
-                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" onClick={() => openBaja(patient)}>
+                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" aria-label={`Dar de baja a ${patient.fullName}`} onClick={() => openBaja(patient)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   )}
@@ -192,9 +189,9 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
               ¿Dar de baja definitiva a <span className="font-semibold">{bajaPatient?.fullName}</span>? Ya no se le generarán cargos.
             </p>
             <div className="space-y-2">
-              <Label>Motivo de la baja</Label>
+              <Label htmlFor="motivo-de-la-baja">Motivo de la baja</Label>
               <Select value={reasonOption} onValueChange={(v) => setReasonOption((v as string) || '')}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+                <SelectTrigger id="motivo-de-la-baja" className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
                 <SelectContent>
                   {SUSPENSION_REASONS.map(r => (
                     <SelectItem key={r} value={r}>{r}</SelectItem>

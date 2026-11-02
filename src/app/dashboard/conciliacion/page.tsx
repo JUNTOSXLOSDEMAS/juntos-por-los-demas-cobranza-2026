@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/layout/PageHeader';
 import Link from 'next/link';
 import { getPendingTransfers } from '@/lib/actions/payment.actions';
 import { getReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
@@ -27,10 +28,8 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
 
   const header = (
     <>
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
-        <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Conciliación</h1>
-      </div>
-      <nav className="flex gap-2" aria-label="Secciones de conciliación">
+      <PageHeader title="Conciliación" />
+      <nav className="flex flex-wrap gap-2" aria-label="Secciones de conciliación">
         <Link href="/dashboard/conciliacion" className={tabClass(!showSheet)} aria-current={!showSheet ? 'page' : undefined}>
           Transferencias pendientes
         </Link>

@@ -1,6 +1,4 @@
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
 import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
 import { StatCard } from '@/components/reports/StatCard';
@@ -112,19 +110,11 @@ export default async function ClientesAtrasadosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard/reportes">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Clientes Atrasados</h1>
-            <p className="text-slate-500 mt-1">Pacientes con una mensualidad vencida, de mayor a menor deuda. No incluye a quien solo debe una inscripción o un paquete de sesiones.</p>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Clientes Atrasados"
+        subtitle="Pacientes con una mensualidad vencida, de mayor a menor deuda. No incluye a quien solo debe una inscripción o un paquete de sesiones."
+        backHref="/dashboard/reportes"
+      />
 
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard

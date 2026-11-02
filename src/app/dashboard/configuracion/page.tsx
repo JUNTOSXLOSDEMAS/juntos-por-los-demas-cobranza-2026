@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { getServicesWithPrices } from '@/lib/actions/service.actions';
@@ -26,12 +27,10 @@ export default async function ConfiguracionPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Configuración del Sistema</h1>
-        <p className="text-slate-500 mt-2">
-          Administra las reglas operativas, el catálogo de precios y el personal autorizado.
-        </p>
-      </div>
+      <PageHeader
+        title="Configuración del Sistema"
+        subtitle="Administra las reglas operativas, el catálogo de precios y el personal autorizado."
+      />
 
       <Tabs defaultValue="tarifas" className="w-full">
         <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 group-data-horizontal/tabs:h-auto mb-8">

@@ -38,6 +38,7 @@ export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiv
         size="sm"
         onClick={() => setIsHistoryOpen(true)}
         title="Historial de Pagos"
+        aria-label={`Historial de pagos de ${patient.fullName}`}
         className="text-slate-600 hover:text-primary hover:bg-primary/5 transition-all duration-200"
       >
         <History className="w-4 h-4" />

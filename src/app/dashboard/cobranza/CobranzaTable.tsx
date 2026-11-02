@@ -56,33 +56,34 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
       <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio, mes o estado" />
-      <Table className="min-w-[900px] whitespace-nowrap">
+      <Table className="min-w-[900px]">
         <TableHeader className="bg-slate-50/50">
           <TableRow className="hover:bg-transparent">
             <SortableHead label="Folio" sortKey="folio" sort={sort} onSort={toggleSort} />
-            <SortableHead label="Nombre del Paciente" sortKey="fullName" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Nombre del Paciente" sortKey="fullName" sort={sort} onSort={toggleSort} className="h-auto whitespace-normal py-2" />
             <SortableHead label="Servicio" sortKey="serviceName" sort={sort} onSort={toggleSort} />
             <SortableHead label="Modalidad" sortKey="modality" sort={sort} onSort={toggleSort} />
-            <SortableHead label="Mes en que se factura" sortKey="billing" sort={sort} onSort={toggleSort} />
-            <SortableHead label="Estado de Pago" sortKey="status" sort={sort} onSort={toggleSort} />
+            <SortableHead label="Mes en que se factura" sortKey="billing" sort={sort} onSort={toggleSort} className="h-auto whitespace-normal py-2" />
+            <SortableHead label="Estado de Pago" sortKey="status" sort={sort} onSort={toggleSort} className="h-auto whitespace-normal py-2" />
             {/* la columna de acciones se queda fija a la derecha: el contenido mide como maximo 1280 px, asi que aun en pantallas grandes la tabla puede no caber y el boton Cobrar no se pierde al deslizar */}
             <TableHead className="text-right sticky right-0 z-10 bg-slate-50">Acciones</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {visible.map((patient) => (
-            <TableRow key={patient.id} className="hover:bg-slate-50/80 transition-colors duration-200">
-              <TableCell className="font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
-              <TableCell className="font-medium">{patient.fullName}</TableCell>
-              <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
-              <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
-              <TableCell>
+            <TableRow key={patient.id} className="group hover:bg-slate-50/80 transition-colors duration-200">
+              <TableCell className="whitespace-nowrap font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
+              <TableCell className="min-w-[8rem] whitespace-normal font-medium">{patient.fullName}</TableCell>
+              <TableCell className="min-w-[7rem] whitespace-normal text-slate-600">{patient.serviceName}</TableCell>
+              <TableCell className="whitespace-nowrap text-slate-600">{formatModality(patient)}</TableCell>
+              <TableCell className="whitespace-nowrap">
                 <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
               </TableCell>
-              <TableCell>
+              <TableCell className="min-w-[8rem] pr-4">
                 <PaymentStatusBadge {...statusProps(patient)} />
               </TableCell>
-              <TableCell className="text-right flex items-center justify-end sticky right-0 z-10 bg-white shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)]">
+              <TableCell className="sticky right-0 z-10 bg-white text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)] group-hover:bg-slate-50">
+                <div className="flex items-center justify-end gap-2">
                 <CobrarButton
                   patient={patient}
                   recordedBy={recordedBy}
@@ -95,6 +96,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                 />
                 {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
                 {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
+                </div>
               </TableCell>
             </TableRow>
           ))}

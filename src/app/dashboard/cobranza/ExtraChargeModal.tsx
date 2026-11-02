@@ -37,7 +37,7 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} className="ml-2" title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
+      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
         <Plus className="w-4 h-4" aria-hidden="true" />
       </Button>
 
@@ -48,16 +48,16 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Paciente</Label>
-              <Input value={patientName} disabled />
+              <Label htmlFor="paciente">Paciente</Label>
+              <Input id="paciente" value={patientName} disabled />
             </div>
             <div className="space-y-2">
-              <Label>Concepto (Ej. Inscripción)</Label>
-              <Input required value={concept} onChange={e => setConcept(e.target.value)} placeholder="Inscripción 2026" />
+              <Label htmlFor="concepto-ej-inscripcion">Concepto (Ej. Inscripción)</Label>
+              <Input id="concepto-ej-inscripcion" required value={concept} onChange={e => setConcept(e.target.value)} placeholder="Inscripción 2026" />
             </div>
             <div className="space-y-2">
-              <Label>Monto ($)</Label>
-              <Input required type="number" min="1" value={amount} onChange={e => setAmount(Number(e.target.value))} placeholder="500" />
+              <Label htmlFor="monto">Monto ($)</Label>
+              <Input id="monto" required type="number" min="1" value={amount} onChange={e => setAmount(Number(e.target.value))} placeholder="500" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>Cancelar</Button>

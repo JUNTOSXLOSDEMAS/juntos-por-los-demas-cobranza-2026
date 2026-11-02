@@ -140,7 +140,7 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>Sesiones - {patient.fullName}</DialogTitle>
         </DialogHeader>

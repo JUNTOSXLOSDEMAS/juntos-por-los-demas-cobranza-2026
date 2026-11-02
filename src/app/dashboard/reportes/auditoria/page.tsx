@@ -1,7 +1,6 @@
+import { PageHeader } from '@/components/layout/PageHeader';
 import { getAuditReportData } from '@/lib/actions/report.actions';
 import { DataTable, type DataColumn, type DataRow } from '@/components/table/DataTable';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 import { ExportCsvButton } from './ExportCsvButton';
 
 import { requirePageUser } from '@/lib/auth-guards';
@@ -74,21 +73,14 @@ export default async function AuditoriaPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center bg-white p-6 rounded-2xl shadow-sm border border-slate-100 mb-6">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-slate-800">Reporte de Auditoría (Particulares)</h1>
-          <p className="text-slate-500 mt-1">
-            Bitácora operativa de cobranza de {monthLabel(year, month)}.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-4">
-          <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
-          <ExportCsvButton data={reportData} filename={`Auditoria_Cobranza_${year}_${month}.csv`} />
-          <Link href="/dashboard/reportes">
-            <Button variant="outline">Volver a Reportes</Button>
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Reporte de Auditoría (Particulares)"
+        subtitle={`Bitácora operativa de cobranza de ${monthLabel(year, month)}.`}
+        backHref="/dashboard/reportes"
+      >
+        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
+        <ExportCsvButton data={reportData} filename={`Auditoria_Cobranza_${year}_${month}.csv`} />
+      </PageHeader>
 
       <div className="bg-white rounded-2xl border border-slate-100 shadow-xl shadow-blue-900/5 overflow-hidden overflow-x-auto">
         <DataTable
