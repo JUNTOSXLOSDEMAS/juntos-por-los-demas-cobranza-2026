@@ -205,14 +205,13 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="flex justify-start sm:justify-end">
-        <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid items-start gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Ingresos de {period}</p>
           <h2 className="text-3xl font-extrabold mt-2 text-green-600">{formatMXN(totalIngresos)}</h2>
+        </div>
+        <div className="flex justify-start md:col-span-2 md:justify-end">
+          <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
         </div>
       </div>
 
