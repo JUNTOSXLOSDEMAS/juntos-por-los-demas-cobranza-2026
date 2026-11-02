@@ -80,6 +80,8 @@ type LateFeeService = {
   frequency: number;
   scheduleType: string;
   agreedPrice: number;
+  // precio de lista con el que se dio de alta; nulo en altas anteriores (entonces se usa el catalogo actual)
+  listPrice?: number | null;
   service?: { exemptFromLateFee: boolean } | null;
 };
 
@@ -105,6 +107,8 @@ export function isPatientLateFeeExempt(
   if (serviceConfig.service?.exemptFromLateFee) return true;
 
   if (!exemptDiscountedFromLateFees) return false;
+  // el precio de lista de cuando se dio de alta: si el catalogo sube despues, no deja a todos exentos
+  if (serviceConfig.listPrice != null) return serviceConfig.agreedPrice < serviceConfig.listPrice;
   const standardPrice = servicePrices.find(sp =>
     sp.serviceId === serviceConfig.serviceId &&
     sp.frequency === serviceConfig.frequency &&
