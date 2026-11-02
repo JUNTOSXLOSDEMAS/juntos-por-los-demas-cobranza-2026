@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
 import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
+import { MobileSort } from '@/components/table/MobileSort';
 import { useTableControls } from '@/components/table/useTableControls';
 import { formatModality } from '@/lib/billing/packages';
 import { EMPTY_VALUE, monthLabel } from '@/lib/utils/format';
@@ -51,10 +52,12 @@ const searchText = (p: PatientRow) =>
   [p.folio, p.fullName, p.serviceName, formatModality(p), p.lastPayment ? monthLabel(p.lastPayment.year, p.lastPayment.month) : '', paymentStatusLabel(statusProps(p))].join(' ');
 
 export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
-  const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
+  const { visible, query, setQuery, sort, setSort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
+    <>
+    {/* tabla: pantallas medianas y grandes */}
+    <div className="hidden md:block bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
       <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio, mes o estado" />
       <Table className="min-w-[900px]">
         <TableHeader className="bg-slate-50/50">
@@ -122,5 +125,62 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
         </TableBody>
       </Table>
     </div>
+
+    {/* tarjetas: celular. Mismas acciones y mismas ventanas que la tabla, con botones grandes */}
+    <div className="md:hidden space-y-3">
+      <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
+        <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio, mes o estado" />
+        <MobileSort
+          sort={sort}
+          onChange={setSort}
+          options={[
+            { key: 'fullName', label: 'Nombre' },
+            { key: 'folio', label: 'Folio' },
+            { key: 'status', label: 'Estado de pago (urgencia)' },
+            { key: 'billing', label: 'Mes en que se factura' },
+          ]}
+        />
+      </div>
+      {visible.length === 0 ? (
+        <p className="rounded-2xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500">
+          {total === 0 ? 'No hay pacientes. Comienza agregando un paciente nuevo.' : 'Ningún paciente coincide con la búsqueda'}
+        </p>
+      ) : (
+        visible.map((patient) => (
+          <article key={patient.id} className="space-y-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm" aria-label={`Paciente ${patient.fullName}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-500">{patient.folio || EMPTY_VALUE}</p>
+                <h3 className="font-semibold leading-snug text-slate-800">{patient.fullName}</h3>
+                <p className="text-sm text-slate-600">{patient.serviceName} · {formatModality(patient)}</p>
+              </div>
+              <div className="max-w-[45%] shrink-0">
+                <PaymentStatusBadge {...statusProps(patient)} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-slate-500">Mes en que se factura</span>
+              <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
+            </div>
+            <div className="flex items-center gap-2">
+              <CobrarButton
+                patient={patient}
+                recordedBy={recordedBy}
+                canCharge={canEdit}
+                canWaiveLateFee={isAdmin}
+                canVoidPayments={isAdmin}
+                quarterlyDiscountPct={quarterlyDiscountPct}
+                lateFeePct={lateFeePct}
+                graceDays={graceDays}
+                touch
+              />
+              {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} touch />}
+              {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} touch />}
+            </div>
+          </article>
+        ))
+      )}
+    </div>
+    </>
   );
 }

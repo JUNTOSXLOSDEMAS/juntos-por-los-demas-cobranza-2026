@@ -10,11 +10,12 @@ import { runAction } from '@/lib/client/run-action';
 import { createExtraordinaryCharge } from '@/lib/actions/patient.actions';
 
 type Props = {
+  touch?: boolean; // tarjetas del celular: boton mas grande
   patientId: string;
   patientName: string;
 };
 
-export function ExtraChargeModal({ patientId, patientName }: Props) {
+export function ExtraChargeModal({ patientId, patientName, touch = false }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [concept, setConcept] = useState('');
   const [amount, setAmount] = useState<number | ''>('');
@@ -37,7 +38,7 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
+      <Button variant="outline" size={touch ? "icon-lg" : "sm"} onClick={() => setIsOpen(true)} title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
         <Plus className="w-4 h-4" aria-hidden="true" />
       </Button>
 

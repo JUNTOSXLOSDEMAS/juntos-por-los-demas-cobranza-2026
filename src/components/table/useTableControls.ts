@@ -90,5 +90,5 @@ export function useTableControls<T>({ rows, searchText, sorters, initialSort = n
     [rows, query, sort, searchText, sorters]
   );
 
-  return { visible, query, setQuery, sort, toggleSort, total: rows.length };
+  return { visible, query, setQuery, sort, setSort, toggleSort, total: rows.length };
 }

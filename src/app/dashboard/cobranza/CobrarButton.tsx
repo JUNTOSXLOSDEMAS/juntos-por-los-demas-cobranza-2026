@@ -25,17 +25,18 @@ type Props = {
   quarterlyDiscountPct?: number;
   lateFeePct?: number;
   graceDays?: number;
+  touch?: boolean; // tarjetas del celular: botones mas grandes
 };
 
-export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiveLateFee, canVoidPayments, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
+export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiveLateFee, canVoidPayments, quarterlyDiscountPct, lateFeePct, graceDays, touch = false }: Props) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className={touch ? "flex flex-1 items-center gap-2" : "flex items-center justify-end gap-2"}>
       <Button
         variant="outline"
-        size="sm"
+        size={touch ? "icon-lg" : "sm"}
         onClick={() => setIsHistoryOpen(true)}
         title="Historial de Pagos"
         aria-label={`Historial de pagos de ${patient.fullName}`}
@@ -46,10 +47,10 @@ export function CobrarButton({ patient, disabled, recordedBy, canCharge, canWaiv
       {canCharge && (
         <Button
           variant="default"
-          size="sm"
+          size={touch ? "lg" : "sm"}
           disabled={disabled || patient.pendingCharges.length === 0}
           onClick={() => setIsModalOpen(true)}
-          className="shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all duration-200 active:scale-95 font-semibold"
+          className={`shadow-lg shadow-primary/20 hover:-translate-y-0.5 transition-all duration-200 active:scale-95 font-semibold ${touch ? "flex-1" : ""}`}
         >
           Cobrar
         </Button>
