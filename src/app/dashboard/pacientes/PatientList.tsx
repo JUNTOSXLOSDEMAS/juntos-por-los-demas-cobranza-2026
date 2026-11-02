@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Users, Trash2, Plus, Ticket } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { PatientForm } from './PatientForm';
 import { SessionsModal } from './SessionsModal';
 import { updatePatientStatus, type getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
@@ -87,11 +88,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 mb-6 gap-4 sm:gap-0">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Directorio de Pacientes</h1>
-          <p className="text-slate-500">Gestiona los datos de los pacientes inscritos.</p>
-        </div>
+      <PageHeader title="Directorio de Pacientes" subtitle="Gestiona los datos de los pacientes inscritos.">
         {canEdit && (
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
@@ -107,7 +104,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
             </DialogContent>
           </Dialog>
         )}
-      </div>
+      </PageHeader>
 
       <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
         <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />

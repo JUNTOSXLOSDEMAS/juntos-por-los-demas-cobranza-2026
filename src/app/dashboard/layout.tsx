@@ -31,7 +31,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
+      <main className="flex-1 flex flex-col h-dvh overflow-hidden relative">
         {/* Top Header Blur effect */}
         <header className="absolute top-0 w-full h-16 bg-slate-50/80 backdrop-blur-md border-b border-slate-200/50 flex items-center justify-between md:justify-end px-4 md:px-8 z-10">
           <div className="md:hidden flex items-center">

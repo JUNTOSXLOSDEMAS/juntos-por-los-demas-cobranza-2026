@@ -29,7 +29,7 @@ export default async function ConciliacionPage({ searchParams }: { searchParams:
   const header = (
     <>
       <PageHeader title="Conciliación" />
-      <nav className="flex gap-2" aria-label="Secciones de conciliación">
+      <nav className="flex flex-wrap gap-2" aria-label="Secciones de conciliación">
         <Link href="/dashboard/conciliacion" className={tabClass(!showSheet)} aria-current={!showSheet ? 'page' : undefined}>
           Transferencias pendientes
         </Link>
