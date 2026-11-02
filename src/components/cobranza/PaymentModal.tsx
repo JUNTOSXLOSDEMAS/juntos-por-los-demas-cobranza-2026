@@ -267,30 +267,30 @@ export function PaymentModal({
             </div>
           )}
 
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="discount" className="text-right">Descuento Extra ($)</Label>
+          <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2 sm:gap-4">
+            <Label htmlFor="discount" className="sm:text-right">Descuento Extra ($)</Label>
             <Input 
               id="discount" 
               type="number" 
               min="0" 
               step="0.01" 
-              className="col-span-3" 
+              className="sm:col-span-3" 
               value={customDiscount}
               onChange={(e) => setCustomDiscount(e.target.value === '' ? '' : Number(e.target.value))}
               placeholder="Descuento de dirección"
             />
-            <p className={`col-start-2 col-span-3 -mt-2 text-xs ${discountValue > discountCap ? 'text-red-600 font-medium' : 'text-slate-500'}`}>
+            <p className={`sm:col-start-2 sm:col-span-3 -mt-1 text-xs ${discountValue > discountCap ? 'text-red-600 font-medium' : 'text-slate-500'}`}>
               {canWaiveLateFee ? 'Hasta el total a cobrar.' : `Máximo ${formatMXN(discountCap)} (50% sin la mora); más de eso lo autoriza un administrador.`}
             </p>
           </div>
 
           {discountValue > 0 && (
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="reason" className="text-right text-xs">Motivo</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2 sm:gap-4">
+              <Label htmlFor="reason" className="sm:text-right text-xs">Motivo</Label>
               <Input 
                 id="reason" 
                 placeholder="Razón del descuento" 
-                className="col-span-3" 
+                className="sm:col-span-3" 
                 required 
                 minLength={3}
                 maxLength={200}
@@ -300,9 +300,9 @@ export function PaymentModal({
             </div>
           )}
 
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label className="text-right">Método de pago</Label>
-            <div className="col-span-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 items-center gap-2 sm:gap-4">
+            <Label className="sm:text-right">Método de pago</Label>
+            <div className="sm:col-span-3">
               <Select 
                 value={paymentMethod} 
                 onValueChange={(v) => setPaymentMethod(v as PaymentMethod)}

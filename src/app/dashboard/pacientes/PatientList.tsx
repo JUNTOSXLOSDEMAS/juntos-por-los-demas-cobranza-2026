@@ -95,7 +95,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
         {canEdit && (
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-2xl">
               <DialogHeader>
                 <DialogTitle>Alta de Paciente</DialogTitle>
               </DialogHeader>

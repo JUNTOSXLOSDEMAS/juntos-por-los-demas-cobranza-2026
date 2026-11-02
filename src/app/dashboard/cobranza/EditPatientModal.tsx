@@ -54,7 +54,7 @@ export function EditPatientModal({ patient, groupedServices }: Props) {
           </Button>
         }
       />
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Editar Paciente</DialogTitle>
         </DialogHeader>

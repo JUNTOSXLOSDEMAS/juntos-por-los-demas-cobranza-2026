@@ -56,7 +56,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
       <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre, servicio, mes o estado" />
-      <Table className="min-w-[900px] whitespace-nowrap">
+      <Table className="min-w-[900px]">
         <TableHeader className="bg-slate-50/50">
           <TableRow className="hover:bg-transparent">
             <SortableHead label="Folio" sortKey="folio" sort={sort} onSort={toggleSort} />
@@ -71,18 +71,19 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
         </TableHeader>
         <TableBody>
           {visible.map((patient) => (
-            <TableRow key={patient.id} className="hover:bg-slate-50/80 transition-colors duration-200">
-              <TableCell className="font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
-              <TableCell className="font-medium">{patient.fullName}</TableCell>
-              <TableCell className="text-slate-600">{patient.serviceName}</TableCell>
-              <TableCell className="text-slate-600">{formatModality(patient)}</TableCell>
-              <TableCell>
+            <TableRow key={patient.id} className="group hover:bg-slate-50/80 transition-colors duration-200">
+              <TableCell className="whitespace-nowrap font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
+              <TableCell className="min-w-[11rem] font-medium">{patient.fullName}</TableCell>
+              <TableCell className="min-w-[9rem] text-slate-600">{patient.serviceName}</TableCell>
+              <TableCell className="whitespace-nowrap text-slate-600">{formatModality(patient)}</TableCell>
+              <TableCell className="whitespace-nowrap">
                 <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
               </TableCell>
               <TableCell>
                 <PaymentStatusBadge {...statusProps(patient)} />
               </TableCell>
-              <TableCell className="text-right flex items-center justify-end sticky right-0 z-10 bg-white shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)]">
+              <TableCell className="sticky right-0 z-10 bg-white text-right shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)] group-hover:bg-slate-50">
+                <div className="flex items-center justify-end">
                 <CobrarButton
                   patient={patient}
                   recordedBy={recordedBy}
@@ -95,6 +96,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                 />
                 {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
                 {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
+                </div>
               </TableCell>
             </TableRow>
           ))}

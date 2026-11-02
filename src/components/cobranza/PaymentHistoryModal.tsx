@@ -75,7 +75,7 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Historial de Pagos - {patientName}</DialogTitle>
         </DialogHeader>
