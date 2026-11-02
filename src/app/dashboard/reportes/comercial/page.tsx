@@ -1,8 +1,6 @@
-import Link from 'next/link';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { requirePageUser } from '@/lib/auth-guards';
 import { getChurnForMonth, getCommercialTrend, getNewPatientsForMonth } from '@/lib/reports/churn';
@@ -102,20 +100,13 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-slate-100 gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/dashboard/reportes">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-          </Link>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-800">Reporte Área Comercial</h1>
-            <p className="text-slate-500 mt-1">Bajas contra clientes nuevos de {monthLabel(year, month)}.</p>
-          </div>
-        </div>
+      <PageHeader
+        title="Reporte Área Comercial"
+        subtitle={`Bajas contra clientes nuevos de ${monthLabel(year, month)}.`}
+        backHref="/dashboard/reportes"
+      >
         <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />
-      </div>
+      </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
