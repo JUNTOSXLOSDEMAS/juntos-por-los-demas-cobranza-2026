@@ -28,6 +28,19 @@ GROUP BY "patientId", "periodYear", "periodMonth"
 HAVING count(*) > 1;
 
 
+-- Informativa (solo lectura): pacientes que hoy NO pagan mora por pagar menos que el precio de lista actual.
+-- El bloque 1 guarda ese precio de lista como "listPrice", asi que estos pacientes siguen igual que hoy.
+-- Si alguno solo paga la lista VIEJA (no es un descuento real) y debe pagar mora, se corrige despues con:
+--   UPDATE "PatientService" SET "listPrice" = "agreedPrice" WHERE "patientId" = '...';
+SELECT p."folio", p."fullName", ps."agreedPrice" AS precio_pactado, sp."monthlyPrice" AS lista_actual
+FROM "PatientService" ps
+JOIN "Patient" p ON p."id" = ps."patientId"
+JOIN "ServicePrice" sp ON sp."serviceId" = ps."serviceId" AND sp."frequency" = ps."frequency"
+  AND sp."scheduleType" = ps."scheduleType" AND sp."isActive" = true
+WHERE ps."agreedPrice" < sp."monthlyPrice" AND ps."agreedPrice" > 0
+ORDER BY p."fullName";
+
+
 -- ===== BLOQUE 1: columnas, indices y precio de lista (antes de desplegar) =====
 BEGIN;
 
