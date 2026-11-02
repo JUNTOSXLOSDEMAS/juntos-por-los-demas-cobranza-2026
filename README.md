@@ -1,155 +1,229 @@
-# Cobranza - Juntos por los demás
+# Sistema de Cobranza · Juntos por los Demás
 
-Sistema de cobranza para la fundación Juntos por los demás (Todos Santos, BCS). Lleva el directorio de pacientes, los cobros mensuales, las bajas, la conciliación de transferencias y los reportes.
+Sistema para administrar pacientes, mensualidades y pagos de la fundación Juntos por los Demás, en Todos Santos, Baja California Sur. Reúne la atención de recepción, la conciliación de transferencias y los reportes de administración y contabilidad.
 
-## Qué hace
+![Juntos por los Demás, Sistema de Cobranza](public/nuevo_logo_jpld.png)
 
-- **Cobranza:** estado de pago de cada paciente por color, cobro en efectivo, tarjeta o transferencia, cargos extra, historial de pagos y ticket imprimible. Aplica recargo por mora, descuento trimestral y perdón de mora (solo administrador).
-- **Pacientes:** alta, edición y baja definitiva con motivo obligatorio.
-- **Servicios de pago único:** Fisioterapia a domicilio se vende por sesiones, no por mensualidad. Cada paciente tiene un saldo de sesiones con botón azul en Pacientes:
-  - **+** compra sesiones al precio pactado y abre el cobro.
-  - **−** registra una sesión tomada.
-  - Las sesiones solo cuentan cuando el cargo está pagado y, en transferencias, aprobado.
-  - Un administrador puede ajustar el saldo con motivo.
-- **Conciliación:** aprobar o rechazar transferencias pendientes.
-- **Reportes:** comercial, bajas, auditoría (con exportación CSV), valoraciones y clientes atrasados.
-- **Configuración** (solo administrador): catálogo de servicios y precios, reglas de mora y descuentos, usuarios.
-- **Cron mensual:** genera las mensualidades el día 1 de cada mes.
+## Contenido
 
-## Roles
+- [Funciones](#funciones)
+- [Roles y acceso](#roles-y-acceso)
+- [Tecnología y requisitos](#tecnología-y-requisitos)
+- [Instalación](#instalación)
+- [Variables de entorno](#variables-de-entorno)
+- [Cambios de base de datos](#cambios-de-base-de-datos)
+- [Datos de prueba](#datos-de-prueba)
+- [Comprobaciones](#comprobaciones)
+- [Despliegue y operación](#despliegue-y-operación)
+- [Estructura](#estructura)
+- [Flujo de trabajo](#flujo-de-trabajo)
+- [Solución de problemas](#solución-de-problemas)
 
-| Rol | Permisos |
+## Funciones
+
+| Área | Qué permite hacer |
 |---|---|
-| ADMIN | Todo, incluido perdonar mora, anular pagos, ajustar sesiones y configuración. |
-| STAFF | Cobrar, dar de alta y editar pacientes, vender sesiones. |
-| CONTABILIDAD | Solo lectura. |
+| Cobranza | Consultar adeudos y estados, cobrar en efectivo, tarjeta o transferencia, agregar cargos, consultar pagos y generar recibos imprimibles. |
+| Pacientes | Dar de alta, editar y registrar bajas con motivo. Los servicios pueden tener tarifas pactadas por paciente. |
+| Sesiones | Vender paquetes de pago único, registrar sesiones tomadas y consultar el saldo. Las compras por transferencia cuentan al aprobarse. |
+| Conciliación | Aprobar o rechazar transferencias y trabajar con una hoja mensual donde se pueden pegar datos del CRM. |
+| Reportes | Consultar ingresos, área comercial, bajas, clientes atrasados, valoraciones históricas y auditoría; esta última permite exportar CSV. |
+| Configuración | Administrar tarifas, reglas operativas, días inhábiles y cuentas de personal; generar mensualidades faltantes. |
 
-Los permisos se validan en el servidor en cada acción ([src/lib/auth-guards.ts](src/lib/auth-guards.ts)), no solo en la interfaz.
+El sistema calcula mora y descuentos de acuerdo con sus reglas configuradas. Los pagos anulados conservan su historial y devuelven los cargos correspondientes a pendientes. Una transferencia queda pendiente hasta que se concilia.
 
-## Tecnología
+**Límites actuales:** el proceso mensual toma el primer servicio del paciente; los servicios de pago único y las becas de $0 no generan mensualidad. El reporte de valoraciones consulta registros históricos: la captura de caja rápida fue retirada. Las decisiones de tarifas, los recorridos de capacitación y la aceptación de la fundación deben validarse antes de dar por concluida una entrega.
 
-Next.js 16 (App Router), React 19, TypeScript, Prisma 5 con PostgreSQL (Supabase), NextAuth v5, Tailwind CSS 4, componentes de base-ui/shadcn y Recharts para las gráficas.
+## Roles y acceso
 
-> Esta versión de Next.js tiene cambios respecto a lo habitual. Antes de tocar su API, lee la guía correspondiente en `node_modules/next/dist/docs/` (ver [AGENTS.md](AGENTS.md)).
-
-## Puesta en marcha
-
-Requisitos: Node.js y una base PostgreSQL.
-
-```bash
-npm install          # también corre prisma generate
-```
-
-Crea `.env.local` en la raíz (nunca lo subas a Git):
-
-| Variable | Para qué |
+| Rol | Acceso principal |
 |---|---|
-| `DATABASE_URL` | Conexión a la base (pooler de Supabase). |
-| `DIRECT_URL` | Conexión directa, la que usa Prisma para el esquema. |
-| `AUTH_SECRET` | Firma de sesiones (`npx auth secret` genera uno). |
-| `CRON_SECRET` | Protege el endpoint del cron. Sin él, el cron queda cerrado. |
-| `DEMO_MODE` | Opcional, solo en local: salta el login en páginas de ejemplo. Se ignora en producción. |
+| `ADMIN` | Cobranza y operación completas; configuración, usuarios, anulación de pagos, perdón de mora y ajuste de sesiones. |
+| `STAFF` | Alta y edición de pacientes, cobros, venta y registro de sesiones, conciliación y hoja del CRM, dentro de los límites asignados. |
+| `CONTABILIDAD` | Consulta de cobranza, pacientes, conciliación y reportes; sin acciones de cobro o edición ni acceso a configuración. |
+
+Los permisos se comprueban en el servidor. Las sesiones usan credenciales de la aplicación; tras cinco intentos fallidos la cuenta se bloquea temporalmente y un administrador puede desbloquearla. El cambio de contraseña o la desactivación de una cuenta invalida sus sesiones anteriores.
+
+## Tecnología y requisitos
+
+- **Aplicación:** Next.js 16 con App Router, React 19 y TypeScript.
+- **Datos y acceso:** PostgreSQL, Prisma 5 y Auth.js / NextAuth v5.
+- **Interfaz:** Tailwind CSS 4, componentes basados en Base UI y gráficas con Recharts.
+- **Entorno de desarrollo:** Node.js 22 y npm, versiones usadas por CI; PostgreSQL accesible.
+- **Servicios de producción actuales:** base PostgreSQL en Supabase y despliegue en Vercel.
+
+La versión de Next.js de este proyecto tiene convenciones y cambios propios. Antes de modificar sus APIs o estructura, consulta la guía correspondiente en `node_modules/next/dist/docs/` y sus avisos de deprecación.
+
+## Instalación
+
+Ejecuta los comandos desde la raíz del repositorio. Necesitas acceso autorizado a una base de desarrollo; usa una base independiente para no mezclar datos reales y de prueba.
+
+### 1. Instalar dependencias
 
 ```bash
-npm run dev          # http://localhost:3000
+git clone https://github.com/JUNTOSXLOSDEMAS/juntos-por-los-demas-cobranza-2026.git
+cd juntos-por-los-demas-cobranza-2026
+npm ci
 ```
 
-### Primer usuario administrador
+El repositorio es privado. `npm ci` usa el lockfile y ejecuta `prisma generate` mediante `postinstall`.
+
+### 2. Configurar el entorno
+
+Crea `.env.local` en la raíz. Estos valores son **ejemplos ficticios** para una base PostgreSQL local; sustitúyelos por los de tu entorno:
+
+```dotenv
+DATABASE_URL="postgresql://usuario:contrasena@localhost:5432/cobranza_dev?schema=public"
+DIRECT_URL="postgresql://usuario:contrasena@localhost:5432/cobranza_dev?schema=public"
+AUTH_SECRET="reemplazar-por-un-secreto-aleatorio"
+CRON_SECRET="reemplazar-por-otro-secreto-aleatorio"
+```
+
+Puedes generar cada secreto por separado con `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. No compartas los resultados ni subas archivos `.env*` a Git.
+
+### 3. Preparar la base de desarrollo
+
+**Base PostgreSQL local y vacía:** después de confirmar que ambas URL apuntan a esa base desechable, crea las tablas a partir del esquema Prisma:
 
 ```bash
-npx tsx --env-file=.env.local prisma/create-admin.ts          # lo crea en la base
-npx tsx --env-file=.env.local prisma/create-admin.ts --sql    # imprime el INSERT para el SQL Editor
+node --env-file=.env.local node_modules/prisma/build/index.js db push
 ```
 
-### Catálogo inicial
+Este comando modifica la base indicada; no lo uses como procedimiento de actualización de producción. Para una base existente, revisa su estado y sigue los archivos SQL incrementales descritos en [Cambios de base de datos](#cambios-de-base-de-datos). El repositorio no incluye una cadena de migraciones Prisma para crear una instalación histórica.
+
+`db push` y el seed no preparan por sí solos una instalación de Supabase para producción: revisa configuración, permisos, RLS, respaldos y los requisitos operativos del entorno antes de usar datos reales.
+
+### 4. Cargar catálogo y crear administrador
+
+Con el esquema preparado y la conexión de desarrollo confirmada:
 
 ```bash
-npx prisma db seed   # servicios y precios (prisma/seed.ts)
+npx tsx --env-file=.env.local prisma/seed.ts
+npx tsx --env-file=.env.local prisma/create-admin.ts
 ```
 
-## Scripts
+El seed crea registros iniciales faltantes y conserva valores existentes; no es una actualización general de precios. El administrador se solicita por terminal: el script crea la cuenta o actualiza la que tenga el mismo nombre de usuario. Para cambios posteriores de contraseña utiliza Configuración.
 
-| Comando | Qué hace |
+Si necesitas generar el SQL del administrador para el editor de Supabase, usa `npx tsx --env-file=.env.local prisma/create-admin.ts --sql` y revisa el resultado antes de ejecutarlo.
+
+Next.js carga `.env.local` al arrancar, pero los scripts ejecutados fuera de Next.js necesitan recibir explícitamente el entorno, como en los comandos anteriores. `npx prisma db seed` por sí solo no garantiza la carga de `.env.local`.
+
+### 5. Iniciar la aplicación
+
+```bash
+npm run dev
+```
+
+Abre [http://localhost:3000](http://localhost:3000) e inicia sesión con la cuenta creada. Para servir una compilación de producción en una máquina local usa `npm run build` seguido de `npm run start`.
+
+## Variables de entorno
+
+| Variable | Uso |
 |---|---|
-| `npm run dev` | Servidor de desarrollo. |
-| `npm run build` | Build de producción. |
-| `npm run start` | Sirve el build. |
-| `npm run lint` | ESLint. |
-| `npm test` | Pruebas automáticas (Vitest) de la lógica de dinero, fechas, reportes, tablas y la matriz de permisos de las acciones. No usan la base de datos. |
+| `DATABASE_URL` | Conexión PostgreSQL usada por Prisma durante la operación. En Supabase puede ser la conexión del pooler para la aplicación. |
+| `DIRECT_URL` | Conexión sin pooler de transacciones para operaciones de esquema de Prisma; puede ser directa o de sesión según la red. |
+| `AUTH_SECRET` | Secreto para firmar las sesiones de autenticación. |
+| `CRON_SECRET` | Autoriza el endpoint de generación mensual. Si falta, el endpoint queda cerrado. |
+| `DEMO_MODE` | Opcional: `true` omite la autenticación en páginas de demostración durante desarrollo; se ignora en producción. No sustituye una base de datos ni las validaciones de las acciones del servidor. |
 
-En cada cambio, GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) corre `lint`, `tsc`, `npm test` y `build`. Antes de fusionar un PR, el check **verificar** debe estar en verde.
+Para Supabase, obtiene las cadenas desde el panel de conexión y revisa la [guía oficial de conexiones](https://supabase.com/docs/guides/database/connecting-to-postgres). Mantén las credenciales en el servidor; no uses el prefijo `NEXT_PUBLIC_` para secretos.
 
 ## Cambios de base de datos
 
-La base se actualiza con scripts SQL incrementales y idempotentes en [prisma/sql/](prisma/sql/), que se pegan en Supabase → SQL Editor, bloque por bloque con "Run selected". Cada archivo explica en su encabezado qué bloque va antes y cuál después de desplegar.
+Los archivos de [prisma/sql/](prisma/sql/) son actualizaciones incrementales para instalaciones existentes; no sustituyen la creación inicial de todas las tablas. Lee los encabezados, las consultas de revisión previa y el orden antes de ejecutar cada bloque. En Supabase se pueden seleccionar los bloques correspondientes en el SQL Editor.
 
-Corren **en orden**. Cuando el nombre dice "antes de desplegar", ese bloque debe estar corrido **antes** de que se publique el código que lo usa; si no, esa parte del sistema falla.
+| Archivo | Propósito y consideración |
+|---|---|
+| [`001`](prisma/sql/001-iteracion-1-2.sql) | Exención de mora por servicio y registro de mora perdonada. |
+| [`002`](prisma/sql/002-iteracion-3-4.sql) | Pago único, paquetes y fecha de baja; hay bloques antes y después del despliegue. |
+| [`003`](prisma/sql/003-sesiones-domicilio.sql) | Movimientos de sesiones y transición de fisioterapia; revisar saldos iniciales. |
+| [`004`](prisma/sql/004-lista-precios-2026.sql) | Inscripción por servicio y catálogo 2026; ejecutar la revisión previa. Sus cambios de catálogo pueden sobrescribir precios acordados y están marcados para una sola ejecución. |
+| [`005`](prisma/sql/005-hoja-conciliacion.sql) | Tabla de la hoja mensual de conciliación. |
+| [`006`](prisma/sql/006-fisioterapia-paquetes.sql) | Catálogo de paquetes de Fisioterapia; revisar pacientes existentes y ejecutar la actualización de precios una sola vez. |
+| [`007`](prisma/sql/007-mes-facturacion.sql) | Mes de facturación por pago y llenado de pagos anteriores. |
+| [`008`](prisma/sql/008-bloqueo-login.sql) | Columnas del bloqueo de inicio de sesión; el bloque de esquema va antes del código que las consulta. |
+| [`009`](prisma/sql/009-sesiones-y-privilegios.sql) | Versión de sesión y revocación de privilegios públicos; el bloque de esquema va antes del código que consulta `sessionVersion`. |
 
-| Archivo | Contenido | Cuándo |
-|---|---|---|
-| `001-iteracion-1-2.sql` | Exención de mora por servicio y mora perdonada. | Ver el encabezado del archivo. |
-| `002-iteracion-3-4.sql` | Servicios de pago único, paquetes y fecha de baja. | Ver el encabezado del archivo. |
-| `003-sesiones-domicilio.sql` | Tabla del saldo de sesiones y baja de Fisioterapia por bloques. | Bloque 1 antes de desplegar. |
-| `004-lista-precios-2026.sql` | Lista de precios 2026 e inscripción propia por servicio (Natación $400). Trae una **revisión previa** de solo lectura. | Bloque 1 antes de desplegar; bloque 2 una sola vez. |
-| `005-hoja-conciliacion.sql` | Tabla de la hoja editable de Conciliación. | Antes de desplegar. |
-| `006-fisioterapia-paquetes.sql` | Servicio Fisioterapia con sus 5 paquetes (pago único). | Cuando se quiera ofrecer; una sola vez. |
-| `007-mes-facturacion.sql` | Mes en que se factura cada pago, con quién y cuándo lo cambió. | Bloque 1 antes de desplegar; bloque 2 llena los pagos anteriores. |
-| `008-bloqueo-login.sql` | Bloqueo de la cuenta tras 5 intentos fallidos. | **Antes de desplegar**: el inicio de sesión lee esas columnas siempre. |
-| `009-sesiones-y-privilegios.sql` | Versión de sesión (cambiar la contraseña cierra las sesiones abiertas) y permisos de `anon`/`authenticated` cerrados. | Bloque 1 **antes de desplegar**: el inicio de sesión lee `sessionVersion` siempre. Bloque 2 cuando quieras. |
+No ejecutes indiscriminadamente todos los bloques sobre una base ya operativa: algunos modifican datos o vuelven a fijar precios. Verifica respaldos, estado actual y orden de despliegue. El SQL 009 incluye una consulta de comprobación de columna, permisos y RLS; su bloque de permisos no activa RLS por sí mismo.
 
-Los archivos son idempotentes (se pueden volver a correr), salvo los que dicen "correr una sola vez" en su encabezado.
-
-Si cambias [prisma/schema.prisma](prisma/schema.prisma), agrega también el SQL correspondiente y corre `npx prisma generate`.
+Al modificar [prisma/schema.prisma](prisma/schema.prisma), prepara el SQL incremental correspondiente para instalaciones existentes y regenera el cliente con `npx prisma generate`.
 
 ## Datos de prueba
 
-Pacientes ficticios con cargos y pagos, para probar colores, mora, bajas y sesiones. Llevan el prefijo `mock-` y se pueden quitar sin tocar datos reales.
+Los lotes generan pacientes, cargos y pagos ficticios. **Úsalos solo en una base de desarrollo** y confirma siempre el destino antes de ejecutarlos. Cada carga sustituye los datos anteriores del mismo lote; `--revert` elimina ese lote y sus datos relacionados.
 
 ```bash
-npx tsx prisma/mock-data.ts                      # lote 1
-npx tsx prisma/mock-data-2.ts                    # lote 2
-npx tsx prisma/mock-data.ts --dry-run            # muestra qué haría, sin escribir
-npx tsx prisma/mock-data.ts --revert             # quita el lote
+npx tsx prisma/mock-data.ts --dry-run        # revisar lote 1, sin escribir
+npx tsx prisma/mock-data.ts                  # cargar lote 1
+npx tsx prisma/mock-data-2.ts                # cargar lote 2
+npx tsx prisma/mock-data.ts --revert --dry-run
+npx tsx prisma/mock-data.ts --revert         # retirar lote 1
 ```
 
-No se cargan si ya hay pacientes reales, salvo con `--force`. Úsalos solo en una base de desarrollo.
+Los scripts intentan cargar `.env.local` y muestran el servidor de base de datos al iniciar. Se niegan a cargar si detectan pacientes reales, salvo con `--force`; esa opción no convierte una base real en entorno de pruebas.
 
-## Despliegue en Vercel
+## Comprobaciones
 
-1. Corre en Supabase los bloques SQL que marque cada archivo como "antes de desplegar".
-2. Importa el repositorio en Vercel (Next.js se detecta solo).
-3. Carga `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` y `CRON_SECRET`. No crees `DEMO_MODE`.
-4. Despliega y corre los bloques SQL "después de desplegar".
+El flujo de GitHub Actions usa Node 22 y ejecuta las siguientes verificaciones para cada PR y cada push a `master`:
 
-El cron está en [vercel.json](vercel.json): `/api/cron/generate-charges`, el día 1 de cada mes a las 7:00 UTC. Vercel manda `CRON_SECRET` en el encabezado `Authorization`.
+```bash
+npm ci
+npm audit --omit=dev --audit-level=high
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build
+```
 
-## Documentación
+Vitest cubre reglas financieras, fechas, tablas, reportes, conciliación y permisos de acciones. Las pruebas automatizadas no sustituyen los recorridos con los tres roles, la impresión física ni la aceptación de la fundación. El check `verificar` debe estar en verde antes de fusionar; esta es la convención del equipo y no debe asumirse que la rama esté protegida automáticamente.
 
-- [docs/guia-de-uso.md](docs/guia-de-uso.md): guía de uso por rol (recepción, administración y contabilidad), con capturas.
-- [docs/checklist-capacitacion.md](docs/checklist-capacitacion.md): lista de verificación para la capacitación.
-- [docs/pendientes-fundacion.md](docs/pendientes-fundacion.md): preguntas que solo la fundación puede responder.
-- [docs/zona-horaria.md](docs/zona-horaria.md): Ciudad de México y Todos Santos, y qué cambiaría.
-- [docs/seguridad/pruebas-de-seguridad.md](docs/seguridad/pruebas-de-seguridad.md): auditoría de seguridad: pruebas, resultados, riesgos aceptados y cómo repetirlas.
-- [docs/seguridad/vulnerabilidades-corregidas.md](docs/seguridad/vulnerabilidades-corregidas.md): las vulnerabilidades que existieron y se corrigieron.
+## Despliegue y operación
+
+1. Confirma el proyecto, el entorno y el commit que se publicará; revisa el estado de CI y los bloques SQL necesarios.
+2. Verifica un respaldo utilizable. Aplica solo los bloques de esquema requeridos antes del despliegue y sigue las instrucciones de cada archivo.
+3. Configura en Vercel `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` y `CRON_SECRET` para el entorno correcto. No configures `DEMO_MODE` en producción.
+4. Fusiona el PR cuando corresponda. La integración actual publica `master` automáticamente; revisa el estado del despliegue y que corresponda al commit fusionado.
+5. Ejecuta únicamente los bloques posteriores que correspondan y comprueba inicio de sesión, permisos y recorridos clave. Revisa el resultado y la recuperación de respaldos según el procedimiento del equipo.
+
+### Generación mensual
+
+[vercel.json](vercel.json) programa `GET /api/cron/generate-charges` con `0 7 1 * *`: el día 1 de cada mes a las **07:00 UTC**. Vercel envía `CRON_SECRET` en `Authorization`; no se debe publicar el secreto en la URL ni en registros.
+
+La aplicación calcula periodos en hora de **Ciudad de México**, mientras que Todos Santos está una hora detrás. Alrededor de la medianoche local, la fecha o el mes que aplica el sistema puede diferir del reloj de recepción. Si falla la generación automática, un administrador puede generar las mensualidades faltantes desde Configuración; verifica el entorno y el resultado antes de repetir cualquier operación.
 
 ## Estructura
 
-```
-src/app/dashboard/      pantallas: cobranza, pacientes, conciliación, reportes, configuración
-src/app/api/            auth y cron de mensualidades
-src/lib/actions/        server actions (pacientes, pagos, sesiones, servicios, usuarios)
-src/lib/billing/        reglas de cobro: mensualidades, paquetes y saldo de sesiones
-src/lib/reports/        consultas y parámetros de los reportes
-src/lib/reconciliation/ lector de lo que se pega desde Excel y límites de la hoja
-src/lib/auth/           reglas del bloqueo por intentos fallidos
-src/components/table/   buscador y orden de columnas de las tablas
-src/components/         componentes compartidos
-prisma/                 esquema, seed, SQL incremental y datos de prueba
+```text
+src/app/dashboard/       Pantallas de operación, conciliación y reportes
+src/app/api/             Autenticación y endpoint del cron
+src/app/ticket/          Recibos imprimibles
+src/lib/actions/         Acciones de servidor y autorización
+src/lib/billing/         Mensualidades, paquetes, sesiones y totales
+src/lib/reconciliation/  Importación y límites de la hoja del CRM
+src/lib/reports/         Consultas y parámetros de reportes
+src/components/          Componentes compartidos, formularios y tablas
+prisma/                  Esquema, catálogo inicial, scripts SQL y datos ficticios
+scripts/seguridad/       Herramientas para pruebas en un entorno desechable
 ```
 
-## Convenciones
+El diagnóstico, el cronograma, las guías operativas, las capturas y los informes de seguridad se conservan en `docs-local/` en las estaciones que los tengan disponibles. Esa carpeta está excluida de Git y no se distribuye al clonar el repositorio.
 
-- Comentarios, commits y textos de la interfaz en español; código e identificadores en inglés.
-- Commits con el formato `tipo: descripción corta` (`feat`, `fix`, `docs`, `chore`).
-- Cada rama nueva sale de `master`, con un commit por cambio y un PR que se fusiona con merge commit.
-- Ninguna clave real en archivos del repositorio: van en `.env.local` y se leen con `process.env`.
+## Flujo de trabajo
+
+1. Parte de un `master` actualizado y crea una rama por cambio, por ejemplo `feat/`, `fix/`, `docs/` o `chore/`.
+2. Mantén cada commit enfocado en una funcionalidad o cambio coherente. Usa `tipo: descripción` en español y explica en el cuerpo el comportamiento y la validación cuando aporte contexto.
+3. Ejecuta las comprobaciones pertinentes, abre un PR hacia `master` y describe el cambio, las pruebas y cualquier requisito de base de datos.
+4. Revisa que `verificar` pase y fusiona mediante merge commit de acuerdo con el flujo del equipo. Confirma el despliegue asociado.
+
+Los textos y commits se redactan en español; los identificadores de código se mantienen en inglés. No agregues firmas de herramientas ni trailers de coautoría de IA. El único Markdown versionado es este `README.md`; no subas guías, cronogramas, capturas de documentación ni archivos de configuración de agentes.
+
+## Solución de problemas
+
+| Síntoma | Qué revisar |
+|---|---|
+| Un script no encuentra `DATABASE_URL` | Ejecuta el script con `--env-file=.env.local` o carga las variables explícitamente; Next.js y los procesos independientes no cargan el entorno de la misma manera. |
+| Prisma no conecta | Confirma host, puerto, credenciales, red y que `DATABASE_URL` / `DIRECT_URL` apunten al entorno esperado. No compartas las cadenas completas al pedir ayuda. |
+| Nadie puede iniciar sesión tras desplegar | Revisa conectividad, `AUTH_SECRET` y las columnas de los SQL 008 y 009. Comprueba el despliegue y la base antes de modificarla. |
+| Faltan mensualidades | Consulta el estado y los registros del cron, `CRON_SECRET`, servicios de pago único y pacientes activos. Un administrador puede ejecutar la recuperación desde Configuración. |
+| Un cambio fusionado no aparece | Comprueba que el despliegue de producción esté listo y corresponda al commit de `master`; revisa los mensajes de Vercel y GitHub. |
+| La impresión no cabe como se espera | Revisa papel carta, escala y márgenes del navegador. Prueba con los conceptos habituales y acepta el resultado con la impresora de operación. |
