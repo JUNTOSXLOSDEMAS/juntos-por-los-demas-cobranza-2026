@@ -7,7 +7,7 @@ import { buildPackageConcept, packageTotal } from '../../src/lib/billing/package
 
 export const MOCK_PREFIX = 'mock-'; // lote 1
 // todos los prefijos de prueba; sirve para distinguir un dato de prueba de uno real
-export const MOCK_PREFIXES = ['mock-', 'mock2-'];
+export const MOCK_PREFIXES = ['mock-', 'mock2-', 'cap-'];
 
 export type MockCatalog = {
   services: {
