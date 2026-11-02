@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import prisma from '@/lib/prisma';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
@@ -207,6 +208,7 @@ export default async function TicketPage({ params }: { params: Params }) {
 
         <div className="text-center text-xs text-slate-500 mt-5 print:mt-3">
           <p>¡Gracias por tu aportación! · Juntos por los Demás A.C. · Este recibo no tiene validez fiscal.</p>
+          <p className="mt-1 print:hidden"><Link href="/privacidad" className="underline">Aviso de privacidad</Link></p>
         </div>
       </div>
     </div>
