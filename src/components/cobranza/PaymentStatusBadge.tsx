@@ -9,7 +9,7 @@ type Props = {
   paymentColor?: string;
 };
 
-// las etiquetas largas ("Sin Registro / Al Corriente") se parten en dos renglones en lugar de cortarse
+// la etiqueta cabe en un renglon; si el espacio se acaba (celular) se parte en dos en lugar de cortarse
 const BADGE_FIT = 'h-auto whitespace-normal py-0.5 text-center leading-tight';
 
 const colorStyles: Record<string, { bg: string, text: string }> = {

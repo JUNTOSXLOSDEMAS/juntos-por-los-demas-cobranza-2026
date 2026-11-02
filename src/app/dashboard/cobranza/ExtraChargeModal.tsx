@@ -37,7 +37,7 @@ export function ExtraChargeModal({ patientId, patientName }: Props) {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} className="ml-2" title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
+      <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} title="Cargo extra" aria-label={`Cargo extra para ${patientName}`}>
         <Plus className="w-4 h-4" aria-hidden="true" />
       </Button>
 
