@@ -40,8 +40,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# documentacion local: solo el README de la raiz se publica
+/docs-local/
+/docs/
+*.md
+*.mdx
+!/README.md
+
 # archivos locales que no van al repo
 *.xlsx
-REVERTIR-DATOS-MOCK.md
 
 
