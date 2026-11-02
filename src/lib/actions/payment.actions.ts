@@ -248,7 +248,7 @@ export async function getPendingTransfers() {
 
 // cancela el pago solo si sigue en uno de los estados esperados y regresa sus cargos a pendiente.
 // Si el pago habia comprado sesiones que ya se usaron, no se cancela: el saldo quedaria negativo.
-async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStatus[]): Promise<'ok' | 'stale' | 'sessions-used'> {
+async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStatus[], actorName: string): Promise<'ok' | 'stale' | 'sessions-used'> {
   return prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { id: paymentId }, select: { patientId: true } });
     // el mismo bloqueo que usan las sesiones: un uso en curso no puede leer el saldo a medio cancelar
@@ -256,7 +256,8 @@ async function cancelPatientPayment(paymentId: string, fromStatuses: PaymentStat
 
     const updated = await tx.payment.updateMany({
       where: { id: paymentId, status: { in: fromStatuses } },
-      data: { status: 'CANCELLED' }
+      // queda quien y cuando: anular un pago cambia lo que se declara y debe poder rastrearse
+      data: { status: 'CANCELLED', cancelledBy: actorName, cancelledAt: new Date() }
     });
     if (updated.count === 0) return 'stale';
 
@@ -297,7 +298,7 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
     const result = type === 'PATIENT'
       ? await prisma.payment.updateMany({
           where: { id: paymentId, status: 'PENDING' },
-          data: { status: 'COMPLETED' }
+          data: { status: 'COMPLETED', approvedBy: access.user.name, approvedAt: new Date() }
         })
       : await prisma.sponsorPayment.updateMany({
           where: { id: paymentId, status: 'PENDING' },
@@ -326,7 +327,7 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
   try {
     let rejected: boolean;
     if (type === 'PATIENT') {
-      const outcome = await cancelPatientPayment(paymentId, ['PENDING']);
+      const outcome = await cancelPatientPayment(paymentId, ['PENDING'], access.user.name);
       if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
       rejected = outcome === 'ok';
     } else {
@@ -355,7 +356,7 @@ export async function voidPayment(paymentId: string) {
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(paymentId)) return { success: false, error: 'El pago no es válido.' };
   try {
-    const outcome = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING']);
+    const outcome = await cancelPatientPayment(paymentId, ['COMPLETED', 'PENDING'], access.user.name);
     if (outcome === 'sessions-used') return { success: false, error: SESSIONS_USED_MESSAGE };
     if (outcome !== 'ok') {
       return { success: false, error: 'Este pago ya estaba anulado.' };

@@ -7,7 +7,7 @@ import { PrintButton } from './PrintButton';
 import { EditableConcept } from './EditableConcept';
 import { requirePageUser } from '@/lib/auth-guards';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
-import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { formatDateTimeMX, formatMXN, monthLabel } from '@/lib/utils/format';
 import { paymentMethodLabel } from '@/lib/utils/labels';
 import { roundMoney } from '@/lib/billing/packages';
 
@@ -43,6 +43,8 @@ export default async function TicketPage({ params }: { params: Params }) {
       quarterlyDiscount: true,
       customDiscount: true,
       finalAmountPaid: true,
+      cancelledBy: true,
+      cancelledAt: true,
       patient: {
         select: {
           fullName: true,
@@ -67,7 +69,12 @@ export default async function TicketPage({ params }: { params: Params }) {
 
   // un pago anulado o una transferencia sin confirmar no deben imprimirse como un recibo valido
   const notice = payment.status === 'CANCELLED'
-    ? { title: 'ANULADO', detail: 'Este pago fue anulado: el recibo no tiene validez.' }
+    ? {
+        title: 'ANULADO',
+        detail: payment.cancelledBy
+          ? `Este pago fue anulado por ${payment.cancelledBy}${payment.cancelledAt ? ` el ${formatDateTimeMX(payment.cancelledAt)}` : ''}: el recibo no tiene validez.`
+          : 'Este pago fue anulado: el recibo no tiene validez.'
+      }
     : payment.status === 'PENDING'
       ? { title: 'PENDIENTE DE CONCILIAR', detail: 'La transferencia aún no se confirma: este recibo no es definitivo.' }
       : null;
