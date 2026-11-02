@@ -9,7 +9,7 @@ export async function proxy(request: NextRequest) {
 
   // paginas que se pueden abrir sin iniciar sesion: el login y el aviso de privacidad
   const { pathname } = request.nextUrl;
-  const isPublicPage = pathname.startsWith('/login') || pathname.startsWith('/privacidad');
+  const isPublicPage = pathname.startsWith('/login') || pathname === '/privacidad';
 
   // /login nunca redirige aqui: con una cookie invalida o de un usuario desactivado
   // se formaria un ciclo; la pagina de login revisa la sesion real
