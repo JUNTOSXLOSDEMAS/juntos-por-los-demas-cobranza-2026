@@ -151,12 +151,12 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
           </div>
           {(status === 'SUSPENDED' || status === 'INACTIVE') && (
             <div className="space-y-2">
-              <Label>Motivo de la Baja/Suspensión</Label>
+              <Label htmlFor="motivo-baja">Motivo de la Baja/Suspensión</Label>
               <Select
                 value={reasonOption}
                 onValueChange={(v) => setReasonOption((v as string) || '')}
               >
-                <SelectTrigger><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+                <SelectTrigger id="motivo-baja"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
                 <SelectContent>
                   {SUSPENSION_REASONS.map(r => (
                     <SelectItem key={r} value={r}>{r}</SelectItem>
@@ -209,7 +209,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
 
         {!hasSinglePrice && (
         <div className="space-y-2">
-          <Label>{isOneTime ? 'Paquete' : 'Frecuencia y Horario'}</Label>
+          <Label htmlFor="paquete-o-frecuencia">{isOneTime ? 'Paquete' : 'Frecuencia y Horario'}</Label>
           <Select
             value={selectedPriceId}
             onValueChange={(v) => {
@@ -219,7 +219,7 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
             disabled={!selectedServiceName}
             items={Object.fromEntries(currentServiceOptions.map(sp => [sp.id, priceOptionLabel(sp)]))}
           >
-            <SelectTrigger className="w-full min-w-0"><SelectValue placeholder={isOneTime ? 'Selecciona paquete' : 'Selecciona modalidad'} /></SelectTrigger>
+            <SelectTrigger id="paquete-o-frecuencia" className="w-full min-w-0"><SelectValue placeholder={isOneTime ? 'Selecciona paquete' : 'Selecciona modalidad'} /></SelectTrigger>
             <SelectContent>
               {currentServiceOptions.map(sp => (
                 <SelectItem key={sp.id} value={sp.id}>

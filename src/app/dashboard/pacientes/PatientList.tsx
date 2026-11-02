@@ -146,7 +146,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
                 </TableCell>
                 <TableCell className="text-right">
                   {canEdit && (
-                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" onClick={() => openBaja(patient)}>
+                    <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" aria-label={`Dar de baja a ${patient.fullName}`} onClick={() => openBaja(patient)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
                   )}
@@ -192,9 +192,9 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
               ¿Dar de baja definitiva a <span className="font-semibold">{bajaPatient?.fullName}</span>? Ya no se le generarán cargos.
             </p>
             <div className="space-y-2">
-              <Label>Motivo de la baja</Label>
+              <Label htmlFor="motivo-de-la-baja">Motivo de la baja</Label>
               <Select value={reasonOption} onValueChange={(v) => setReasonOption((v as string) || '')}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
+                <SelectTrigger id="motivo-de-la-baja" className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
                 <SelectContent>
                   {SUSPENSION_REASONS.map(r => (
                     <SelectItem key={r} value={r}>{r}</SelectItem>

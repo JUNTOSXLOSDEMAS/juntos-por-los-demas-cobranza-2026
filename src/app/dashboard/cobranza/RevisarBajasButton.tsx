@@ -29,7 +29,7 @@ export function RevisarBajasButton({ suspendablePatients, weeks }: Props) {
       <Button 
         variant="destructive"
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-2 animate-pulse"
+        className="flex items-center gap-2 motion-safe:animate-pulse"
       >
         <AlertCircle className="w-4 h-4" />
         Revisar Bajas ({count})

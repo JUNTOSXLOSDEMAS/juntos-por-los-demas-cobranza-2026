@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SidebarNav } from "./SidebarNav";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { roleLabel } from "@/lib/roles";
@@ -19,6 +19,7 @@ export function MobileNav({ role, name, email }: { role?: string, name?: string,
         <span className="sr-only">Abrir menú</span>
       </SheetTrigger>
       <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col bg-white/95 backdrop-blur-xl">
+        <SheetTitle className="sr-only">Menú de navegación</SheetTitle>
         <div className="p-8 flex flex-col items-center text-center">
           <BrandMark />
         </div>

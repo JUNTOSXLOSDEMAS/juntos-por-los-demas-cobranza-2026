@@ -87,8 +87,8 @@ export function RulesTab({ settings }: Props) {
         <h3 className="text-lg font-semibold mb-4">Parámetros Operativos</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="space-y-2">
-            <Label>Recargo por mora (%)</Label>
-            <Input 
+            <Label htmlFor="recargo-por-mora">Recargo por mora (%)</Label>
+            <Input id="recargo-por-mora" 
               type="number"
               min="0"
               step="1"
@@ -98,8 +98,8 @@ export function RulesTab({ settings }: Props) {
             <p className="text-xs text-slate-500">Porcentaje extra aplicado en recibos tardíos.</p>
           </div>
           <div className="space-y-2">
-            <Label>Descuento trimestral (%)</Label>
-            <Input
+            <Label htmlFor="descuento-trimestral">Descuento trimestral (%)</Label>
+            <Input id="descuento-trimestral"
               type="number"
               min="0"
               max="100"
@@ -110,8 +110,8 @@ export function RulesTab({ settings }: Props) {
             <p className="text-xs text-slate-500">Descuento al pagar 3 o más mensualidades juntas.</p>
           </div>
           <div className="space-y-2">
-            <Label>Días de gracia (Hábiles)</Label>
-            <Input 
+            <Label htmlFor="dias-de-gracia-habiles">Días de gracia (Hábiles)</Label>
+            <Input id="dias-de-gracia-habiles" 
               type="number"
               min="0"
               step="1"
@@ -121,8 +121,8 @@ export function RulesTab({ settings }: Props) {
             <p className="text-xs text-slate-500">Días permitidos antes de aplicar el recargo.</p>
           </div>
           <div className="space-y-2">
-            <Label>Semanas para Baja</Label>
-            <Input 
+            <Label htmlFor="semanas-para-baja">Semanas para Baja</Label>
+            <Input id="semanas-para-baja" 
               type="number"
               min="0"
               step="1"
@@ -132,8 +132,8 @@ export function RulesTab({ settings }: Props) {
             <p className="text-xs text-slate-500">Semanas de adeudo para suspender paciente.</p>
           </div>
           <div className="space-y-2">
-            <Label>Cuota de Inscripción ($)</Label>
-            <Input 
+            <Label htmlFor="cuota-de-inscripcion">Cuota de Inscripción ($)</Label>
+            <Input id="cuota-de-inscripcion" 
               type="number"
               min="0"
               step="0.01"
@@ -165,7 +165,7 @@ export function RulesTab({ settings }: Props) {
           {patientCategories.map((cat, i) => (
             <div key={i} className="flex justify-between items-center bg-slate-50 p-2 rounded border text-sm">
               <span>{cat}</span>
-              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" onClick={() => {
+              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" aria-label={`Quitar la categoría ${cat}`} title="Quitar" onClick={() => {
                 const newCats = [...patientCategories];
                 newCats.splice(i, 1);
                 setPatientCategories(newCats);
@@ -197,7 +197,7 @@ export function RulesTab({ settings }: Props) {
           {scheduleTypes.map((type, i) => (
             <div key={i} className="flex justify-between items-center bg-slate-50 p-2 rounded border text-sm">
               <span>{type}</span>
-              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" onClick={() => {
+              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" aria-label={`Quitar el horario ${type}`} title="Quitar" onClick={() => {
                 const newTypes = [...scheduleTypes];
                 newTypes.splice(i, 1);
                 setScheduleTypes(newTypes);
@@ -237,7 +237,7 @@ export function RulesTab({ settings }: Props) {
           {holidays.sort((a, b) => new Date(a).getTime() - new Date(b).getTime()).map((h, i) => (
             <div key={i} className="flex justify-between items-center bg-slate-50 p-2 rounded border text-sm">
               <span>{new Date(h).toISOString().split('T')[0]}</span>
-              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" onClick={() => handleRemoveHoliday(i)}>
+              <Button type="button" variant="ghost" size="icon" className="h-6 w-6 text-red-500 hover:text-red-700" aria-label="Quitar este día festivo" title="Quitar" onClick={() => handleRemoveHoliday(i)}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>

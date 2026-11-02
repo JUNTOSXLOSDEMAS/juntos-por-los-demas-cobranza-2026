@@ -49,8 +49,8 @@ export function EditPatientModal({ patient, groupedServices }: Props) {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger 
         render={
-          <Button variant="outline" size="sm" className="ml-2">
-            <Edit className="w-4 h-4" />
+          <Button variant="outline" size="sm" className="ml-2" title="Editar paciente" aria-label={`Editar a ${patient.fullName}`}>
+            <Edit className="w-4 h-4" aria-hidden="true" />
           </Button>
         }
       />
