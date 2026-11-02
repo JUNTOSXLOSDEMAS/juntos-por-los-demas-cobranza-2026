@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { auth } from '@/auth';
@@ -27,6 +28,9 @@ export default async function LoginPage() {
           <LoginForm />
           <p className="mt-6 text-center text-xs text-slate-400">
             Por seguridad, después de 5 intentos fallidos la cuenta se bloquea 15 minutos.
+          </p>
+          <p className="mt-2 text-center text-xs">
+            <Link href="/privacidad" className="text-slate-500 underline hover:text-slate-700">Aviso de privacidad</Link>
           </p>
         </div>
       </div>
