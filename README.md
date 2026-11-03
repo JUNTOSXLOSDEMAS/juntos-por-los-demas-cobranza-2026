@@ -143,6 +143,7 @@ Los archivos de [prisma/sql/](prisma/sql/) son actualizaciones incrementales par
 | [`007`](prisma/sql/007-mes-facturacion.sql) | Mes de facturación por pago y llenado de pagos anteriores. |
 | [`008`](prisma/sql/008-bloqueo-login.sql) | Columnas del bloqueo de inicio de sesión; el bloque de esquema va antes del código que las consulta. |
 | [`009`](prisma/sql/009-sesiones-y-privilegios.sql) | Versión de sesión y revocación de privilegios públicos; el bloque de esquema va antes del código que consulta `sessionVersion`. |
+| [`010`](prisma/sql/010-integridad-y-rastro.sql) | Índice único de mensualidades (sin duplicados), índices, rastro de quién anula o aprueba un pago y precio de lista del alta; el bloque 1 va antes del código que lee las columnas nuevas. Prisma no declara el índice único parcial: una base creada con `db push` no lo trae. |
 
 No ejecutes indiscriminadamente todos los bloques sobre una base ya operativa: algunos modifican datos o vuelven a fijar precios. Verifica respaldos, estado actual y orden de despliegue. El SQL 009 incluye una consulta de comprobación de columna, permisos y RLS; su bloque de permisos no activa RLS por sí mismo.
 

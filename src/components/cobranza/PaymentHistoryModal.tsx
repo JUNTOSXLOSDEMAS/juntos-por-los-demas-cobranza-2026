@@ -108,6 +108,12 @@ export function PaymentHistoryModal({ isOpen, onClose, patientId, patientName, c
                         </span>
                       )}
                     </p>
+                    {payment.approvedBy && (
+                      <p className="text-xs text-slate-500">
+                        Transferencia confirmada por {payment.approvedBy}
+                        {payment.approvedAt ? ` el ${formatDateTimeMX(payment.approvedAt)}` : ''}
+                      </p>
+                    )}
                     {payment.chargeAllocations?.length > 0 && (
                       <div className="mt-1 text-xs text-blue-600">
                         Meses cubiertos: {payment.chargeAllocations.map(ca => monthLabel(ca.charge.periodYear, ca.charge.periodMonth)).join(', ')}

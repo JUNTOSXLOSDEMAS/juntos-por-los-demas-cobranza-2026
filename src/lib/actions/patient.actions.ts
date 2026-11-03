@@ -166,6 +166,7 @@ export async function createPatient(data: PatientInput) {
               frequency: price.frequency,
               scheduleType: price.scheduleType,
               agreedPrice,
+              listPrice: price.monthlyPrice,
               quantity
             }
           },
@@ -225,7 +226,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   try {
     const current = await prisma.patient.findUnique({
       where: { id: patientId },
-      select: { status: true, deactivatedAt: true, services: { select: { agreedPrice: true }, take: 1 } }
+      select: { status: true, deactivatedAt: true, services: { select: { agreedPrice: true, serviceId: true, frequency: true, scheduleType: true, listPrice: true }, take: 1 } }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
 
@@ -236,6 +237,14 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     const nextStatus = data.status ?? current.status;
     const reason = validateReason(nextStatus, data.suspensionReason);
     if (!reason.ok) return { success: false, error: reason.error };
+
+    // si sigue en la misma tarifa conserva su precio de lista de origen; un cambio de tarifa toma el del catalogo
+    const currentService = current.services[0];
+    const sameRate = !!currentService && currentService.listPrice != null
+      && currentService.serviceId === price.serviceId
+      && currentService.frequency === price.frequency
+      && currentService.scheduleType === price.scheduleType;
+    const listPrice = sameRate ? currentService.listPrice : price.monthlyPrice;
 
     // editar no genera cargos; el servicio se reemplaza junto con los datos en una sola transaccion
     await prisma.$transaction([
@@ -255,6 +264,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
           frequency: price.frequency,
           scheduleType: price.scheduleType,
           agreedPrice,
+          listPrice,
           quantity
         }
       })

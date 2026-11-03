@@ -1,8 +1,11 @@
 import prisma from '@/lib/prisma';
 import { getBusinessDays, nowInMexico } from '@/lib/utils/financial-rules';
+import { planMonthlyCharges } from '@/lib/billing/monthly-plan';
 
 // Genera la mensualidad del mes en curso a cada paciente activo con servicio mensual.
 // No vive en un archivo "use server" para no quedar expuesta como endpoint sin permisos.
+// Es seguro correrla varias veces, incluso a la vez (cron del dia 1 y boton Forzar): el indice unico
+// "Charge_mensualidad_unica" de la base descarta los duplicados y createMany los salta sin fallar.
 export async function generateMonthlyCharges() {
   const now = nowInMexico();
   const currentMonth = now.getMonth() + 1;
@@ -20,36 +23,24 @@ export async function generateMonthlyCharges() {
     include: { services: { include: { service: true } } }
   });
 
-  let createdCount = 0;
+  // una sola consulta con los que ya tienen su mensualidad; inscripcion o cargos extra (con concepto) no cuentan
+  const existing = await prisma.charge.findMany({
+    where: { periodMonth: currentMonth, periodYear: currentYear, concept: null },
+    select: { patientId: true }
+  });
+  const planned = planMonthlyCharges(activePatients, new Set(existing.map(c => c.patientId)));
 
-  for (const patient of activePatients) {
-    // un servicio por paciente en este MVP; los de pago unico se cobran por paquete, no por mes
-    const service = patient.services[0];
-    // una beca completa ($0) no genera mensualidad en cero
-    if (!service || service.service.isOneTime || service.agreedPrice <= 0) continue;
-
-    const existingCharge = await prisma.charge.findFirst({
-      where: {
-        patientId: patient.id,
-        periodMonth: currentMonth,
-        periodYear: currentYear,
-        concept: null // solo mensualidades; inscripcion o cargos extra no cuentan
-      }
-    });
-    if (existingCharge) continue;
-
-    await prisma.charge.create({
-      data: {
-        patientId: patient.id,
-        periodMonth: currentMonth,
-        periodYear: currentYear,
-        baseAmount: service.agreedPrice,
-        dueDate,
-        status: 'PENDING'
-      }
-    });
-    createdCount++;
-  }
+  const { count: createdCount } = await prisma.charge.createMany({
+    data: planned.map(p => ({
+      patientId: p.patientId,
+      periodMonth: currentMonth,
+      periodYear: currentYear,
+      baseAmount: p.baseAmount,
+      dueDate,
+      status: 'PENDING' as const
+    })),
+    skipDuplicates: true
+  });
 
   return { createdCount, currentMonth, currentYear };
 }

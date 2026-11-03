@@ -4,6 +4,8 @@ import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
 import { logActionError } from '@/lib/utils/errors';
 
 export const dynamic = 'force-dynamic';
+// con muchos pacientes la generacion puede pasar del limite normal de una funcion
+export const maxDuration = 60;
 
 // compara sin que el tiempo de respuesta delate cuantos caracteres coinciden
 function isValidBearer(header: string | null, secret: string): boolean {

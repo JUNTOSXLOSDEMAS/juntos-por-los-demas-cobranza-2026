@@ -67,6 +67,8 @@ model Patient {
   deactivatedAt    DateTime?       // cuando dejo de estar activo; null si esta activo
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+
+  @@index([status])
 }
 
 model Sponsor {
@@ -127,6 +129,9 @@ model PatientService {
   agreedPrice    Float        // precio acordado; en pago unico, el precio de un paquete
   quantity       Int          @default(1) // paquetes comprados en el alta (pago unico)
   startDate      DateTime     @default(now())
+  listPrice      Float?       // precio de lista del catalogo al dar de alta o editar; la exencion de mora lo compara con agreedPrice. Nulo en altas anteriores
+
+  @@index([patientId])
 }
 
 // estado de cuenta
@@ -148,6 +153,13 @@ model Charge {
 
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+
+  // Ademas existe un indice unico parcial que Prisma no puede declarar (ver prisma/sql/010):
+  //   UNIQUE ("patientId", "periodYear", "periodMonth") WHERE "concept" IS NULL
+  // impide dos mensualidades del mismo mes para un paciente aunque el cron y el boton Forzar corran a la vez.
+  @@index([patientId, status])
+  @@index([periodYear, periodMonth])
+  @@index([status, dueDate])
 }
 
 // movimientos del saldo de sesiones (servicios de pago unico)
@@ -203,9 +215,14 @@ model Payment {
   billingYear           Int?
   billingChangedBy      String?       // quien cambio a mano el mes de facturacion; nulo si nadie lo ha cambiado
   billingChangedAt      DateTime?
+  cancelledBy           String?       // quien anulo o rechazo el pago; nulo si no se ha anulado
+  cancelledAt           DateTime?
+  approvedBy            String?       // quien confirmo la transferencia; nulo si no era transferencia o aun esta pendiente
+  approvedAt            DateTime?
   createdAt             DateTime      @default(now())
 
   @@index([patientId, paymentDate]) // el ultimo pago de cada paciente
+  @@index([status, paymentDate])
 }
 
 // tablita intermedia
@@ -218,6 +235,9 @@ model PaymentCharge {
   amountAllocated  Float    // de cuanto fue a este cargo
   ticketConcept    String?  // guarda el nombre editado para imprimir en el recibo
   createdAt        DateTime @default(now())
+
+  @@index([paymentId])
+  @@index([chargeId])
 }
 
 enum PaymentMethod {

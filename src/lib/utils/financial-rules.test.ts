@@ -131,6 +131,16 @@ describe('isPatientLateFeeExempt', () => {
     expect(isPatientLateFeeExempt([patientService(2000)], standard, true)).toBe(false);
   });
 
+  it('con precio de lista guardado se compara contra ese, aunque el catalogo haya subido', () => {
+    const raised = [{ serviceId: 's1', frequency: 2, scheduleType: 'A', monthlyPrice: 2200 }];
+    // pacto 1800 cuando la lista era 1800: no es descuento, aunque hoy el catalogo diga 2200
+    expect(isPatientLateFeeExempt([{ ...patientService(1800), listPrice: 1800 }], raised, true)).toBe(false);
+    // pacto 1500 sobre una lista de 1800: sigue siendo descuento
+    expect(isPatientLateFeeExempt([{ ...patientService(1500), listPrice: 1800 }], raised, true)).toBe(true);
+    // sin listPrice (alta anterior) se usa el catalogo actual
+    expect(isPatientLateFeeExempt([patientService(1800)], raised, true)).toBe(true);
+  });
+
   it('sin una tarifa de catalogo que coincida no se puede deducir el descuento', () => {
     expect(isPatientLateFeeExempt([{ ...patientService(1000), frequency: 3 }], standard, true)).toBe(false);
   });
