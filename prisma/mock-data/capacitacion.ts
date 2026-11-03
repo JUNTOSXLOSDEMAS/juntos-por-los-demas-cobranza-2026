@@ -87,7 +87,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const anaTotals = expectedTotals(ana, [anaCharge.id]);
   cases.push({
     id: 'C01', role: 'Staff', situation: 'Cobrar una mensualidad sin mora (efectivo)', patient: 'PRUEBA Ana Torres',
-    steps: 'Cobranza → Cobrar → marcar la mensualidad → Efectivo → Guardar Pago → Imprimir recibo.',
+    steps: 'Cobranza → Cobrar → marcar la mensualidad → Efectivo → Guardar Pago → Imprimir Ticket.',
     expected: `Total a cobrar ${money(anaTotals.finalAmountPaid)}, sin mora. Después de cobrar, el estado cambia a Pagado y se abre el recibo.`,
   });
 
@@ -114,7 +114,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const diegoTotals = expectedTotals(diego, [diegoCharge.id]);
   cases.push({
     id: 'C04', role: 'Staff', situation: 'Cobro por transferencia y aprobarlo', patient: 'PRUEBA Diego Luna',
-    steps: 'Cobrar con método Transferencia → Conciliación → Transferencias pendientes → Aprobar.',
+    steps: 'Cobrar con método Transferencia → Conciliación → Aprobar en su fila → Sí, ya llegó.',
     expected: `Total ${money(diegoTotals.finalAmountPaid)}. Antes de aprobar, el estado dice Pendiente Validar; al aprobar, desaparece de Conciliación y queda Pagado.`,
   });
 
@@ -150,7 +150,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const hugoCharge = currentNotDue(hugo);
   cases.push({
     id: 'C08', role: 'Staff', situation: 'Cargo extra y borrar uno capturado por error', patient: 'PRUEBA Hugo Mora',
-    steps: 'Botón + → "Material didáctico" $350 → Generar. Repetir con un cargo equivocado de $100 y borrarlo con la basura en la ventana de cobro. Cobrar la mensualidad y el material.',
+    steps: 'Botón + → "Material didáctico" $350 → Generar Cargo. Repetir con un cargo equivocado de $100 y borrarlo con la basura en la ventana de cobro. Volver a Cobrar y cobrar la mensualidad y el material.',
     expected: `El cargo de $100 desaparece. Total a cobrar: mensualidad ${money(hugoCharge.base)} + material $350.00 = ${money(roundMoney(hugoCharge.base + 350))}.`,
   });
 
@@ -159,7 +159,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const block5 = fisio?.prices.find(p => p.frequency === 5 && !(p.label ?? '').toLowerCase().includes('convenio'));
   cases.push({
     id: 'C09', role: 'Staff', situation: 'Fisioterapia: comprar un paquete y registrar una sesión', patient: 'PRUEBA Irene Vega',
-    steps: 'Pacientes → botón azul de sesiones → Comprar sesiones: Bloque 5, cantidad 1 → Comprar y cobrar → Efectivo → Guardar Pago. Luego Registrar sesión.',
+    steps: 'Pacientes → botón azul de sesiones → Comprar sesiones: Bloque 5, cantidad 1 → Comprar y cobrar → Efectivo → Guardar Pago. Luego botón azul → Registrar sesión → Confirmar.',
     expected: block5
       ? `Se cobra ${money(block5.monthlyPrice)} y el saldo sube a 5 sesiones; al registrar una sesión queda en 4.`
       : 'El saldo sube con las sesiones del paquete y baja en 1 al registrar una sesión.',
@@ -168,7 +168,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   practicePatient(10, 'PRUEBA Javier Ríos', 'COGNICIÓN Y COMUNICACIÓN', 1, 'A');
   cases.push({
     id: 'C10', role: 'Staff', situation: 'Beca al 100%: recepción no puede ponerla', patient: 'PRUEBA Javier Ríos',
-    steps: 'Pacientes → editar → Precio especial 0 → Guardar.',
+    steps: 'Cobranza → lápiz de PRUEBA Javier Ríos → Precio Especial Pactado 0 → Guardar Cambios.',
     expected: 'El sistema no lo guarda y avisa que un precio menor a $1 solo lo pone un administrador (ver caso A04).',
   });
 
@@ -177,7 +177,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   addMonthly(karla, prev, 'PENDING');
   cases.push({
     id: 'C11', role: 'Staff', situation: 'Baja por falta de pago, cobrarle y reactivarla', patient: 'PRUEBA Karla Núñez',
-    steps: 'Cobranza → Revisar Bajas → marcar SOLO a PRUEBA Karla Núñez → Suspender. Luego Cobrar su adeudo. Al final, Pacientes → reactivarla.',
+    steps: 'Cobranza → Revisar Bajas → marcar SOLO a PRUEBA Karla Núñez → motivo Falta de pago → Suspender. Luego Cobrar su adeudo. Al final, lápiz → Estado del Paciente Activo → Guardar Cambios.',
     expected: 'Queda Suspendido (Adeudo); aun suspendida se le puede cobrar; al reactivarla vuelve a Activo y ya no aparece en Revisar Bajas.',
   });
 
@@ -185,7 +185,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   addPayment(nicolas, at(prev.year, prev.month, 25), 'CASH', [addMonthly(nicolas, current, 'PAID')]);
   cases.push({
     id: 'C12', role: 'Staff', situation: 'Baja definitiva con motivo y reactivación', patient: 'PRUEBA Nicolás Paz',
-    steps: 'Pacientes → basura de PRUEBA Nicolás Paz → motivo "Vacaciones" → confirmar. Luego reactivarlo.',
+    steps: 'Pacientes → basura de PRUEBA Nicolás Paz → motivo Vacaciones → Dar de baja. Luego, en Cobranza: lápiz → Estado del Paciente Activo → Guardar Cambios.',
     expected: 'Sin motivo no deja dar la baja. Con motivo, desaparece de los activos y aparece en el Reporte de Bajas; al reactivarlo regresa.',
   });
 
@@ -231,7 +231,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   addPayment(luis, yesterday, 'CASH', [addMonthly(luis, current, 'PAID')]);
   cases.push({
     id: 'A02', role: 'Administrador', situation: 'Anular un pago cobrado a la persona equivocada', patient: 'PRUEBA Luis Ortega',
-    steps: 'Cobranza → reloj de PRUEBA Luis Ortega → Anular el pago → confirmar.',
+    steps: 'Cobranza → reloj de PRUEBA Luis Ortega → Anular Pago → confirmar con Anular pago.',
     expected: `El pago queda anulado, la mensualidad de ${money(luis.agreedPrice)} vuelve a pendiente y el pago ya no suma en el Reporte de Ingresos.`,
   });
 
@@ -243,7 +243,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
 
   cases.push({
     id: 'A04', role: 'Administrador', situation: 'Beca al 100%', patient: 'PRUEBA Javier Ríos',
-    steps: 'Pacientes → editar PRUEBA Javier Ríos → Precio especial 0 → Guardar.',
+    steps: 'Cobranza → lápiz de PRUEBA Javier Ríos → Precio Especial Pactado 0 → Guardar Cambios.',
     expected: 'Se guarda. A partir del mes siguiente el sistema no le genera mensualidades.',
   });
 
@@ -255,7 +255,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
 
   cases.push({
     id: 'A06', role: 'Administrador', situation: 'Servicio de práctica con tarifa e inscripción propia', patient: null,
-    steps: 'Configuración → Catálogo de Tarifas → nuevo servicio "PRUEBA SERVICIO" → Agregar Tarifa 1x, horario A, $1,000 → marcar Sin mora → Inscripción $0 → luego borrar la tarifa.',
+    steps: 'Configuración → Catálogo de Tarifas → Nuevo Servicio "PRUEBA SERVICIO" → Agregar Tarifa 1x, horario A, $1,000 → marcar Sin mora → Inscripción $0 → luego borrar la tarifa.',
     expected: 'El servicio aparece en la lista al dar de alta pacientes; con la tarifa borrada ya no se puede elegir. No toques las tarifas ni las Reglas Operativas reales.',
   });
 
