@@ -4,25 +4,16 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Edit, Trash2, Tag } from 'lucide-react';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { runAction } from '@/lib/client/run-action';
-import { formatMXN } from '@/lib/utils/format';
+import { TableSearch } from '@/components/table/TableSearch';
 import { createService, deleteService, updateService, upsertServicePrice, deleteServicePrice, setServiceLateFeeExemption, setServiceOneTime, setServiceInscriptionFee } from '@/lib/actions/service.actions';
-import { packageLabel } from '@/lib/billing/packages';
-
-type ServicePrice = {
-  id: string;
-  frequency: number;
-  scheduleType: string;
-  monthlyPrice: number;
-  label: string | null;
-  isActive: boolean;
-};
+import { ServicePriceTable, type ServicePrice } from './ServicePriceTable';
+import { filterCatalog } from './catalog-search';
 
 type Service = {
   id: string;
@@ -45,7 +36,9 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const [isSubmitting, setIsSubmitting] = useState(false);
   // mientras corre una accion de la lista se apagan los controles, para no repetirla con un segundo clic
   const [isBusy, setIsBusy] = useState(false);
+  const [query, setQuery] = useState('');
   const confirm = useConfirm();
+  const visibleServices = filterCatalog(services, query);
 
   const runBusy = async <T extends { success: boolean }>(action: () => Promise<T>, success?: string) => {
     setIsBusy(true);
@@ -158,8 +151,21 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
         </Button>
       </div>
 
+      <div className="bg-white rounded-lg border shadow-sm">
+        <TableSearch
+          value={query}
+          onChange={setQuery}
+          shown={visibleServices.length}
+          total={services.length}
+          placeholder="Buscar servicio, tarifa o precio"
+        />
+      </div>
+
       <div className="grid gap-6">
-        {services.map(srv => (
+        {visibleServices.length === 0 && (
+          <p className="text-sm text-slate-500 p-4 text-center">{query.trim() ? 'Ningún servicio o tarifa coincide con la búsqueda.' : 'No hay servicios registrados.'}</p>
+        )}
+        {visibleServices.map(srv => (
           <div key={srv.id} className="bg-white rounded-lg border shadow-sm overflow-hidden">
             <div className="bg-slate-50 p-4 border-b flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-center">
               <h4 className="font-bold text-slate-800 flex items-center">
@@ -216,33 +222,13 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
               {srv.prices.length === 0 ? (
                 <p className="text-sm text-slate-500 p-4 text-center">No hay tarifas configuradas para este servicio.</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{srv.isOneTime ? 'Paquete' : 'Frecuencia'}</TableHead>
-                      <TableHead>{srv.isOneTime ? 'Sesiones' : 'Horario'}</TableHead>
-                      <TableHead>{srv.isOneTime ? 'Precio del Paquete' : 'Precio Mensual'}</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {srv.prices.map(p => (
-                      <TableRow key={p.id}>
-                        <TableCell className="font-medium">{srv.isOneTime ? packageLabel(p) : `${p.frequency}x por semana`}</TableCell>
-                        <TableCell>{srv.isOneTime ? `${p.frequency} sesión(es)` : `Horario ${p.scheduleType}`}</TableCell>
-                        <TableCell>{formatMXN(p.monthlyPrice)}</TableCell>
-                        <TableCell className="text-right">
-                          <Button variant="ghost" size="icon" aria-label="Editar tarifa" title="Editar tarifa" onClick={() => openEditPrice(srv, p)}>
-                            <Edit className="w-4 h-4 text-slate-500" />
-                          </Button>
-                          <Button variant="ghost" size="icon" disabled={isBusy} aria-label="Eliminar tarifa" onClick={() => handleDeletePrice(p.id)} title="Eliminar tarifa">
-                            <Trash2 className="w-4 h-4 text-red-500" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <ServicePriceTable
+                  isOneTime={srv.isOneTime}
+                  prices={srv.prices}
+                  isBusy={isBusy}
+                  onEdit={(price) => openEditPrice(srv, price)}
+                  onDelete={handleDeletePrice}
+                />
               )}
             </div>
           </div>
