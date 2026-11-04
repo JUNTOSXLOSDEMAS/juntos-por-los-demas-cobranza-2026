@@ -1,7 +1,6 @@
 import { PageHeader } from '@/components/layout/PageHeader';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { requirePageUser } from '@/lib/auth-guards';
 import { getChurnForMonth, getCommercialTrend, getNewPatientsForMonth } from '@/lib/reports/churn';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
@@ -16,6 +15,16 @@ import { SERIES_COLORS } from '@/components/reports/charts/colors';
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Área Comercial' };
+
+const TREND_COLUMNS: DataColumn[] = [
+  // año y mes juntos para que ordene por fecha y no por nombre del mes
+  { key: 'month', label: 'Mes', searchable: false },
+  { key: 'bajas', label: 'Bajas', type: 'number', align: 'right' },
+  { key: 'lost', label: 'Perdido', type: 'money', align: 'right' },
+  { key: 'altas', label: 'Altas', type: 'number', align: 'right' },
+  { key: 'newMonthly', label: 'Nuevos (mensualidad)', type: 'money', align: 'right' },
+  { key: 'newPackages', label: 'Nuevos (pago único)', type: 'money', align: 'right' },
+];
 
 const CHURN_COLUMNS: DataColumn[] = [
   { key: 'name', label: 'Paciente', className: 'font-medium' },
@@ -91,6 +100,20 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
     },
   }));
 
+  const trendRows: DataRow[] = trend.map(p => ({
+    id: `${p.year}-${p.month}`,
+    values: {
+      month: p.year * 100 + p.month,
+      bajas: p.bajas,
+      lost: p.lost,
+      altas: p.altas,
+      newMonthly: p.newMonthly,
+      newPackages: p.newPackages,
+    },
+    searchExtra: monthLabel(p.year, p.month),
+    display: { month: monthLabel(p.year, p.month) },
+  }));
+
   const chartData = trend.map(p => ({
     mes: shortMonthLabel(p.year, p.month),
     lost: p.lost,
@@ -154,30 +177,7 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-500 hover:text-slate-700">Ver datos de la gráfica</summary>
           <div className="overflow-x-auto mt-3">
-            <Table className="tabular-nums">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Mes</TableHead>
-                  <TableHead className="text-right">Bajas</TableHead>
-                  <TableHead className="text-right">Perdido</TableHead>
-                  <TableHead className="text-right">Altas</TableHead>
-                  <TableHead className="text-right">Nuevos (mensualidad)</TableHead>
-                  <TableHead className="text-right">Nuevos (pago único)</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {trend.map(p => (
-                  <TableRow key={`${p.year}-${p.month}`}>
-                    <TableCell>{monthLabel(p.year, p.month)}</TableCell>
-                    <TableCell className="text-right">{p.bajas}</TableCell>
-                    <TableCell className="text-right">{formatMXN(p.lost)}</TableCell>
-                    <TableCell className="text-right">{p.altas}</TableCell>
-                    <TableCell className="text-right">{formatMXN(p.newMonthly)}</TableCell>
-                    <TableCell className="text-right">{formatMXN(p.newPackages)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable columns={TREND_COLUMNS} rows={trendRows} className="min-w-160" searchPlaceholder="Buscar mes" />
           </div>
         </details>
       </div>
