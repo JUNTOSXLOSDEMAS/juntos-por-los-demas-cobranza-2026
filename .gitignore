@@ -51,3 +51,6 @@ next-env.d.ts
 *.xlsx
 
 
+
+# usuarios y contrasenas locales de las capturas de la guia
+scripts/capturas/*.json

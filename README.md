@@ -165,31 +165,33 @@ Los scripts intentan cargar `.env.local` y muestran el servidor de base de datos
 
 ## Práctica para la capacitación
 
-[prisma/capacitacion.ts](prisma/capacitacion.ts) carga pacientes ficticios para que el personal practique **en la base real** sin mezclarse con los datos de la fundación. Todo lo de práctica se reconoce por tres marcas: el id del paciente empieza con `cap-`, el nombre empieza con `PRUEBA`, y los usuarios y servicios que se creen al practicar empiezan con `practica` y `PRUEBA`. El borrado quita exactamente eso, con sus cargos, pagos y sesiones, y la hoja del CRM de enero de 2025.
+[prisma/capacitacion.ts](prisma/capacitacion.ts) carga pacientes ficticios para que el personal practique **en la base real** sin mezclarse con los datos de la fundación. Todo lo de práctica se reconoce por tres marcas: el id del paciente empieza con `cap-`, el nombre empieza con `PRUEBA ` (con espacio), y los usuarios y servicios que se creen al practicar empiezan con `practica-` (con guion) y `PRUEBA ` (con espacio), para no confundirlos con algo real que se llame `practicante` o `Pruebas de lenguaje`. El borrado quita exactamente eso, con sus cargos, pagos y sesiones, y la hoja del CRM de enero de 2025. Los pacientes `PRUEBA` que **creó el personal** solo se borran si se indica desde cuándo empezó la práctica (`--desde`), para no llevarse a un paciente "Prueba…" anterior que tenga pagos reales.
 
-A diferencia de los lotes anteriores, **no lee `.env.local`**: `DATABASE_URL` se pasa a mano para que el destino sea siempre una decisión explícita, y en una base que no es local pide además `--confirmar-produccion`.
+A diferencia de los lotes anteriores, **no lee `.env.local`**: `DATABASE_URL` se pasa a mano para que el destino sea siempre una decisión explícita. En una base que no es local, escribir exige `--confirmar-produccion=<servidor>` con el servidor exacto que el script muestra al iniciar, y cualquier opción desconocida (`--reverts`, `--dryrun`) aborta en lugar de cargar.
 
 ```bash
 export DATABASE_URL="..."                              # la base destino; nunca la dejes puesta
 npx tsx prisma/capacitacion.ts --dry-run               # qué cargaría, sin escribir
-npx tsx prisma/capacitacion.ts --confirmar-produccion  # cargar (la base local no lo pide)
+npx tsx prisma/capacitacion.ts --confirmar-produccion=<servidor>  # cargar; imprime "Inicio de la práctica: <fecha>"
 npx tsx prisma/capacitacion.ts --resumen               # los casos y su resultado esperado, con los precios de esa base
-npx tsx prisma/capacitacion.ts --verificar --desde <fecha ISO>  # cambios a datos reales desde que empezó la práctica
-npx tsx prisma/capacitacion.ts --revert --dry-run      # qué borraría
-npx tsx prisma/capacitacion.ts --revert --confirmar-produccion  # borrar todo lo de práctica
+npx tsx prisma/capacitacion.ts --verificar --desde <fecha>   # cambios a datos reales desde que empezó la práctica
+npx tsx prisma/capacitacion.ts --revert --desde <fecha> --dry-run  # qué borraría: nombres, folios, pagos y sumas
+npx tsx prisma/capacitacion.ts --revert --desde <fecha> --confirmar-produccion=<servidor>  # borrar lo de práctica
 ```
 
-Mientras existan, los cobros de práctica **suman en el Reporte de Ingresos** y usan folios `REC-` reales. **Bórralos antes del día 1 del mes siguiente**, cuando el cron genera mensualidades también a los pacientes de práctica. `--verificar` lista lo que cambió en pacientes reales, para revisar con quien practicó que fue trabajo real.
+Mientras existan, los cobros de práctica **suman en el Reporte de Ingresos** y usan folios `REC-` reales. Al borrarlos esos folios quedan sin usar, y si eran los últimos el siguiente cobro real vuelve a usar uno que ya se imprimió en un recibo de práctica: los recibos de práctica se tiran. **Bórralos antes del día 1 del mes siguiente**, cuando el cron genera mensualidades también a los pacientes de práctica.
+
+`--revert` se niega si uno de los usuarios que borraría es administrador. `--verificar` lista lo que cambió en pacientes reales, los pagos sin paciente, los gastos y los padrinos, para revisar con quien practicó que fue trabajo real.
 
 Los casos y sus resultados esperados salen de las mismas funciones que usa la app (`computePaymentTotals`, `computeLateFee`) y se comprueban en [prisma/mock-data/capacitacion.test.ts](prisma/mock-data/capacitacion.test.ts).
 
 ### Capturas de la guía
 
-[scripts/capturas/](scripts/capturas/) recorre los casos de práctica con el Chrome o Edge instalado, sin dependencias nuevas, y toma una captura por paso con el botón marcado en rojo, en computadora (1440×900), tablet (820×1180) y celular (390×844). Hace cobros, altas y bajas de verdad: **solo corre contra un servidor local** y se niega a correr contra otro.
+[scripts/capturas/](scripts/capturas/) recorre los casos de práctica con el Chrome o Edge instalado, sin dependencias nuevas, y toma una captura por paso con el botón marcado en rojo, en computadora (1440×900), tablet (820×1180) y celular (390×844). Hace cobros, altas y bajas de verdad: **solo corre contra un servidor local**, exige `--base-desechable` para confirmar que ese servidor usa la base local de la guía (un servidor en `localhost` puede estar conectado a la base real por `.env.local`) y se detiene si la lista de pacientes trae folios que no son `MOCK-` ni `CAP-`.
 
 ```bash
 # base local con el catálogo (npx tsx prisma/seed.ts), los casos cargados y un servidor de producción local
-node scripts/capturas/capturar.mjs --base http://localhost:3200 --usuarios <entorno.json> --salida <carpeta>
+node scripts/capturas/capturar.mjs --base http://localhost:3200 --base-desechable --usuarios <entorno.json> --salida <carpeta>
 ```
 
 `entorno.json` trae las contraseñas de tres usuarios locales (`direccion`, `recepcion` y `contabilidad`); sale de tu computadora, no se sube al repositorio. Antes de cada corrida completa hay que recargar los casos con `--revert` y la carga, porque un paciente cobrado ya no se puede cobrar de nuevo.

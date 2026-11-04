@@ -10,8 +10,9 @@ import { roundMoney } from '../../src/lib/billing/packages';
 export const CAP_PREFIX = 'cap-';
 // todo lo que el personal cree en la practica tambien empieza asi; el borrado lo usa para encontrarlo
 export const PRACTICE_NAME_PREFIX = 'PRUEBA ';
-export const PRACTICE_USERNAME_PREFIX = 'practica';
-export const PRACTICE_SERVICE_PREFIX = 'PRUEBA';
+// con guion y con espacio: "practicante" o "Pruebas de lenguaje" (nombres que podria tener algo real) no coinciden
+export const PRACTICE_USERNAME_PREFIX = 'practica-';
+export const PRACTICE_SERVICE_PREFIX = 'PRUEBA ';
 // mes de la hoja del CRM para practicar: muy anterior a que existiera la hoja, nadie lo usa de verdad
 export const PRACTICE_SHEET = { year: 2025, month: 1 };
 
@@ -40,12 +41,18 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const next = shift(1);
   const yesterday = new Date(now.getTime() - 24 * 3600 * 1000);
 
-  // los pacientes de practica se ven como tales tambien en las notas de la auditoria
+  // los pacientes de practica se ven como tales tambien en las notas de la auditoria; llevan el precio de lista
+  // con el que se dieron de alta, igual que un alta hecha en la app (la exencion de mora lo compara con el pactado)
   const practicePatient = (...args: Parameters<typeof addPatient>) => {
     const p = addPatient(...args);
     data.patients[data.patients.length - 1].notes = 'Paciente de práctica de la capacitación';
+    data.patientServices[data.patientServices.length - 1].listPrice = p.price.monthlyPrice;
     return p;
   };
+
+  // mismo criterio que isPatientLateFeeExempt: servicio exento, o precio pactado menor al de lista con la regla activa
+  const lateFeeExempt = (p: MockPatient) =>
+    p.exempt || (catalog.exemptDiscountedFromLateFees !== false && p.agreedPrice < p.price.monthlyPrice);
 
   const rowOf = (id: string) => {
     const row = data.charges.find(c => c.id === id);
@@ -69,7 +76,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
         id,
         baseAmount: row.baseAmount,
         concept: row.concept ?? null,
-        lateFee: computeLateFee({ baseAmount: row.baseAmount, concept: row.concept ?? null, dueDate: new Date(row.dueDate) }, now, catalog.lateFeePercentage, p.exempt),
+        lateFee: computeLateFee({ baseAmount: row.baseAmount, concept: row.concept ?? null, dueDate: new Date(row.dueDate) }, now, catalog.lateFeePercentage, lateFeeExempt(p)),
       };
     });
     return computePaymentTotals({
@@ -119,7 +126,9 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   });
 
   const elena = practicePatient(5, 'PRUEBA Elena Soto', 'NATACIÓN GRUPAL', 1, 'A');
-  addPayment(elena, yesterday, 'TRANSFER', [addMonthly(elena, current, 'PAID')], { status: 'PENDING' });
+  const elenaCharge = addMonthly(elena, current, 'PAID');
+  rowOf(elenaCharge.id).dueDate = dueOf(next.year, next.month);
+  addPayment(elena, yesterday, 'TRANSFER', [elenaCharge], { status: 'PENDING' });
   cases.push({
     id: 'C05', role: 'Staff', situation: 'Rechazar una transferencia que no llegó', patient: 'PRUEBA Elena Soto',
     steps: 'Conciliación → Transferencias pendientes → buscar a PRUEBA Elena Soto → Rechazar → confirmar.',
@@ -143,7 +152,10 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   cases.push({
     id: 'C07', role: 'Staff', situation: 'Hermano con precio especial ya pactado', patient: 'PRUEBA Gerardo Gil',
     steps: 'Cobranza → lápiz de PRUEBA Gerardo Gil → ver el precio especial → cerrar sin guardar.',
-    expected: `Su mensualidad es de ${money(gerardo.agreedPrice)} (precio especial, menor al de lista de ${money(gerardo.price.monthlyPrice)}), y por tener precio especial no se le cobra mora.`,
+    expected: `Su mensualidad es de ${money(gerardo.agreedPrice)}, menor a la de lista de ${money(gerardo.price.monthlyPrice)}.` +
+      (lateFeeExempt(gerardo)
+        ? ' Por tener precio especial no se le cobra mora.'
+        : ' La regla que exenta de mora a quien tiene precio especial está apagada: sí se le cobra mora al vencer.'),
   });
 
   const hugo = practicePatient(8, 'PRUEBA Hugo Mora', 'VAULTING', 1, 'A');
@@ -197,10 +209,12 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
     expected: `Total ${money(pabloCharge.base)}; el botón Cobrar se alcanza sin salir de la pantalla.`,
   });
 
+  const natacion = catalog.services.find(s => s.name === 'NATACIÓN INDIVIDUAL');
+  const inscripcion = natacion?.inscriptionFee ?? catalog.inscriptionFee;
   cases.push({
     id: 'C14', role: 'Staff', situation: 'Dar de alta un paciente de natación con inscripción', patient: 'PRUEBA Mariana Cruz (la crea quien practica)',
     steps: 'Pacientes → Nuevo Paciente → nombre "PRUEBA Mariana Cruz" → NATACIÓN INDIVIDUAL → marcar el cobro de inscripción → Registrar Paciente.',
-    expected: 'Se crea con folio automático y en Cobranza aparece con la inscripción de $400.00 y la mensualidad del mes por cobrar.',
+    expected: `Se crea con folio automático y en Cobranza aparece con la inscripción de ${money(inscripcion)} y la mensualidad del mes por cobrar.`,
   });
 
   cases.push({
@@ -228,7 +242,9 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   });
 
   const luis = practicePatient(15, 'PRUEBA Luis Ortega', 'LOGOFONIATRÍA', 1, 'A');
-  addPayment(luis, yesterday, 'CASH', [addMonthly(luis, current, 'PAID')]);
+  const luisCharge = addMonthly(luis, current, 'PAID');
+  rowOf(luisCharge.id).dueDate = dueOf(next.year, next.month);
+  addPayment(luis, yesterday, 'CASH', [luisCharge]);
   cases.push({
     id: 'A02', role: 'Administrador', situation: 'Anular un pago cobrado a la persona equivocada', patient: 'PRUEBA Luis Ortega',
     steps: 'Cobranza → reloj de PRUEBA Luis Ortega → Anular Pago → confirmar con Anular pago.',

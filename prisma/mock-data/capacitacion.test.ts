@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCapacitacion, CAP_PREFIX, PRACTICE_NAME_PREFIX } from './capacitacion';
+import { buildCapacitacion, CAP_PREFIX, PRACTICE_NAME_PREFIX, PRACTICE_SERVICE_PREFIX, PRACTICE_USERNAME_PREFIX } from './capacitacion';
 import type { MockCatalog } from './build';
 
 // catalogo minimo con los servicios que usan los casos y precios redondos para revisar a mano
@@ -99,7 +99,64 @@ describe('casos de práctica', () => {
     expect(luis).toMatchObject({ paymentMethod: 'CASH', status: 'COMPLETED' });
   });
 
+  it('los prefijos de borrado no coinciden con nombres que podria tener algo real', () => {
+    // el borrado usa startsWith sin distinguir mayusculas: "practicante" o "Pruebas de lenguaje" no deben entrar
+    expect(PRACTICE_USERNAME_PREFIX).toBe('practica-');
+    expect(PRACTICE_SERVICE_PREFIX).toBe('PRUEBA ');
+    for (const real of ['practicante', 'practicas', 'Practica.admin']) expect(real.toLowerCase().startsWith(PRACTICE_USERNAME_PREFIX)).toBe(false);
+    for (const real of ['PRUEBAS PSICOLÓGICAS', 'Pruebas de lenguaje']) expect(real.toLowerCase().startsWith(PRACTICE_SERVICE_PREFIX.toLowerCase())).toBe(false);
+  });
+
+  it('los pacientes llevan el precio de lista con el que se darian de alta', () => {
+    expect(data.patientServices.every(ps => typeof ps.listPrice === 'number' && ps.listPrice > 0)).toBe(true);
+  });
+
+  it('C05 y A02 no vencen este mes: al rechazar o anular no reaparecen con mora', () => {
+    for (const id of ['cap-p-05', 'cap-p-15']) {
+      const charge = data.charges.find(c => c.patientId === id && c.concept == null && c.periodMonth === 11)!;
+      expect(new Date(charge.dueDate).getTime()).toBeGreaterThan(Date.UTC(2026, 11, 1));
+    }
+  });
+
+  it('la cuota de inscripcion del caso C14 sale del servicio o de la cuota general', () => {
+    const conPropia = buildCapacitacion(now, {
+      ...catalog,
+      services: [...catalog.services, svc('s12', 'NATACIÓN INDIVIDUAL', 1000, { inscriptionFee: 400 })],
+    }, 'Admin').cases.find(c => c.id === 'C14')!;
+    expect(conPropia.expected).toContain('$400.00');
+    const general = buildCapacitacion(now, catalog, 'Admin').cases.find(c => c.id === 'C14')!;
+    expect(general.expected).toContain('$1,700.00');
+  });
+
+  it('con la regla de exentar descuentos apagada, C07 avisa que si se cobra mora', () => {
+    const apagada = buildCapacitacion(now, { ...catalog, exemptDiscountedFromLateFees: false }, 'Admin').cases.find(c => c.id === 'C07')!;
+    expect(apagada.expected).toContain('sí se le cobra mora');
+    expect(expectedOf('C07')).toContain('no se le cobra mora');
+  });
+
   it('la beca y la fisioterapia empiezan sin cargos', () => {
     for (const id of ['cap-p-09', 'cap-p-10']) expect(data.charges.some(c => c.patientId === id)).toBe(false);
+  });
+});
+
+describe('casos de práctica en distintas fechas del mes', () => {
+  const fechas = ['2026-12-01T18:00:00Z', '2026-12-05T18:00:00Z', '2026-12-08T18:00:00Z', '2026-12-31T18:00:00Z', '2027-01-31T18:00:00Z', '2027-03-01T18:00:00Z'];
+
+  it.each(fechas)('se arma sin repetir mensualidades y con las moras esperadas (%s)', (iso) => {
+    const { data: d, cases: cs } = buildCapacitacion(new Date(iso), catalog, 'Admin');
+    const keys = d.charges.filter(c => c.concept == null).map(c => `${c.patientId}-${c.periodYear}-${c.periodMonth}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const get = (id: string) => cs.find(c => c.id === id)!.expected;
+    // meses anteriores: siempre tienen mora, cualquier dia del mes
+    expect(get('C02')).toContain('mora $200.00');
+    expect(get('C03')).toContain('mora $450.00');
+    expect(get('A01')).toContain('Sin perdonar: $2,750.00');
+    // mensualidad del mes en curso con vencimiento del mes siguiente: nunca tiene mora
+    expect(get('C01')).toContain('sin mora');
+    // el rechazo o la anulacion no la deja vencida
+    for (const id of ['cap-p-05', 'cap-p-15']) {
+      const charge = d.charges.find(c => c.patientId === id && c.concept == null && new Date(c.dueDate).getTime() > new Date(iso).getTime());
+      expect(charge, `${id} en ${iso}`).toBeTruthy();
+    }
   });
 });

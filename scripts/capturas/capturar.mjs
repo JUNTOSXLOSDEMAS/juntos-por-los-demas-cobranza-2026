@@ -18,6 +18,7 @@ const base = (opt('base') ?? '').replace(/\/$/, '');
 const salida = opt('salida');
 const usuariosPath = opt('usuarios');
 const solo = opt('solo')?.split(',');
+const confirmoLocal = argv.includes('--base-desechable');
 const medidaFiltro = opt('medida');
 
 if (!base || !salida || !usuariosPath) {
@@ -26,6 +27,12 @@ if (!base || !salida || !usuariosPath) {
 }
 if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) {
   console.error('ABORTADO: las capturas hacen cobros de verdad; solo corren contra un servidor local.');
+  process.exit(2);
+}
+// que el servidor sea local no basta: puede estar conectado a la base real (.env.local). Hay que decir, con
+// esta bandera, que su base es la desechable de la guia; y ademas se revisa que no traiga pacientes reales.
+if (!confirmoLocal) {
+  console.error('ABORTADO: agrega --base-desechable para confirmar que el servidor usa la base local de la guia (no la real).');
   process.exit(2);
 }
 
@@ -51,6 +58,19 @@ async function login(username) {
   const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).filter((c) => /session-token/.test(c)).join('; ');
   if (!cookie) throw new Error(`No se pudo iniciar sesión como ${username}`);
   return cookie;
+}
+
+// la base desechable solo trae pacientes MOCK-, CAP- y PRUEBA; si aparece cualquier otro folio, se detiene
+{
+  const cookie = await login('recepcion');
+  const res = await fetch(`${base}/dashboard/pacientes`, { headers: { Cookie: cookie } });
+  const html = await res.text();
+  const folios = [...new Set([...html.matchAll(/\b([A-Z]{2,5})-\d{3,4}\b/g)].map((m) => m[1]))];
+  const ajenos = folios.filter((f) => !['MOCK', 'CAP', 'MOCK2'].includes(f));
+  if (ajenos.length) {
+    console.error(`ABORTADO: el servidor muestra folios que no son de la base de la guia (${ajenos.join(', ')}): parece una base con pacientes reales.`);
+    process.exit(2);
+  }
 }
 
 const { cdp, close } = await launchChrome({ chrome: opt('chrome') });

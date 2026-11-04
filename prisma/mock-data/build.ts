@@ -15,6 +15,7 @@ export type MockCatalog = {
     name: string;
     exemptFromLateFee: boolean;
     isOneTime: boolean;
+    inscriptionFee?: number | null; // inscripcion propia del servicio; nula usa la cuota general
     prices: { frequency: number; scheduleType: string; monthlyPrice: number; label: string | null }[];
   }[];
   holidays: Date[];
@@ -22,6 +23,7 @@ export type MockCatalog = {
   lateFeePercentage: number;
   quarterlyDiscount: number;
   inscriptionFee: number;
+  exemptDiscountedFromLateFees?: boolean; // regla de Configuracion; sin dato se asume activa
 };
 
 export type MockData = {

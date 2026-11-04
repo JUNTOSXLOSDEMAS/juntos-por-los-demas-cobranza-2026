@@ -16,18 +16,34 @@ import { nowInMexico } from '../src/lib/utils/financial-rules';
 //   npx tsx prisma/capacitacion.ts                            carga (en una base que no es local pide --confirmar-produccion)
 //   npx tsx prisma/capacitacion.ts --resumen [--json]         casos y resultado esperado con los precios de esta base
 //   npx tsx prisma/capacitacion.ts --verificar --desde <ISO>  cambios a datos reales desde que empezo la practica
-//   npx tsx prisma/capacitacion.ts --revert [--dry-run]       borra todo lo de practica
+//   npx tsx prisma/capacitacion.ts --revert --desde <ISO>     borra lo de practica (--desde = inicio de la practica)
+//
+// Cualquier opcion que no sea de esta lista aborta: una errata (--reverts, --dryrun) no debe terminar cargando datos.
+// En una base que no es local, escribir exige --confirmar-produccion=<servidor>, con el servidor que se muestra al iniciar.
 //
 // No lee .env.local: DATABASE_URL se pasa a mano, para que el destino sea siempre una decision explicita.
 
-const args = new Set(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const KNOWN_FLAGS = ['--dry-run', '--resumen', '--json', '--verificar', '--revert'];
+const KNOWN_VALUES = ['--desde'];
 const argValue = (name: string) => {
-  const list = process.argv.slice(2);
-  const i = list.indexOf(name);
-  return i >= 0 ? list[i + 1] : undefined;
+  const i = rawArgs.indexOf(name);
+  return i >= 0 ? rawArgs[i + 1] : undefined;
 };
+{
+  const unknown = rawArgs.filter((a, i) => {
+    if (KNOWN_FLAGS.includes(a) || a.startsWith('--confirmar-produccion=')) return false;
+    if (KNOWN_VALUES.includes(a)) return false;
+    return !(i > 0 && KNOWN_VALUES.includes(rawArgs[i - 1])); // el valor de --desde
+  });
+  if (unknown.length) {
+    console.error(`Opción desconocida: ${unknown.join(' ')}. Opciones: ${[...KNOWN_FLAGS, '--desde <ISO>', '--confirmar-produccion=<servidor>'].join(', ')}`);
+    process.exit(2);
+  }
+}
+const args = new Set(rawArgs);
 const dryRun = args.has('--dry-run');
-const confirmed = args.has('--confirmar-produccion');
+const confirmation = rawArgs.find(a => a.startsWith('--confirmar-produccion='))?.split('=')[1];
 
 const url = process.env.DATABASE_URL ?? '';
 let host = '';
@@ -36,16 +52,20 @@ try {
 } catch {
   /* se reporta abajo */
 }
-const isLocal = host === 'localhost' || host === '127.0.0.1';
+// un host= en la cadena (o varios servidores) podria cambiar el destino real: no se acepta
+const hasHostOverride = /[?&]host=/i.test(url) || /@[^/]*,/.test(url);
+const isLocal = !hasHostOverride && (host === 'localhost' || host === '127.0.0.1');
 const prisma = new PrismaClient({ datasources: { db: { url } } });
 
-// todo lo de practica: lo cargado por este script y lo que el personal cree con el prefijo
-async function practiceScope() {
+// todo lo de practica: lo cargado por este script (cap-) y, si se da --desde, lo que el personal creo con el
+// prefijo PRUEBA a partir de esa fecha. Un paciente "Prueba ..." anterior (de cuando se probo el sistema) puede
+// tener pagos reales: sin la fecha de inicio nunca se borra.
+async function practiceScope(since: Date | null) {
   const patients = await prisma.patient.findMany({
     where: {
       OR: [
         { id: { startsWith: CAP_PREFIX } },
-        { fullName: { startsWith: PRACTICE_NAME_PREFIX, mode: 'insensitive' } },
+        ...(since ? [{ fullName: { startsWith: PRACTICE_NAME_PREFIX, mode: 'insensitive' as const }, createdAt: { gte: since } }] : []),
       ],
     },
     select: { id: true, fullName: true },
@@ -62,7 +82,7 @@ async function practiceScope() {
     patient: { id: { in: ids } },
     servicePrice: { service: { name: { startsWith: PRACTICE_SERVICE_PREFIX, mode: 'insensitive' as const } } },
     service: { name: { startsWith: PRACTICE_SERVICE_PREFIX, mode: 'insensitive' as const } },
-    user: { username: { startsWith: PRACTICE_USERNAME_PREFIX, mode: 'insensitive' as const } },
+    user: { username: { startsWith: PRACTICE_USERNAME_PREFIX, mode: 'insensitive' as const }, ...(since ? { createdAt: { gte: since } } : {}) },
     sheet: { periodYear: PRACTICE_SHEET.year, periodMonth: PRACTICE_SHEET.month },
   };
 }
@@ -117,8 +137,8 @@ function deleteOps(scope: Scope) {
 
 function requireWriteAllowed() {
   if (dryRun || isLocal) return;
-  if (!confirmed) {
-    throw new Error(`La base ${host || '(sin DATABASE_URL)'} no es local. Para escribir en ella agrega --confirmar-produccion (corre antes --dry-run).`);
+  if (confirmation !== host) {
+    throw new Error(`La base ${host || '(sin DATABASE_URL)'} no es local. Para escribir en ella agrega --confirmar-produccion=${host} (el servidor exacto; corre antes --dry-run).`);
   }
 }
 
@@ -183,14 +203,41 @@ async function runLoad() {
     prisma.paymentCharge.createMany({ data: data.paymentCharges }),
     prisma.sessionMovement.createMany({ data: data.sessionMovements }),
   ]);
-  printCounts('\nCargado. Ahora hay de práctica:', await counts(await practiceScope()));
+  printCounts('\nCargado. Ahora hay de práctica:', await counts(await practiceScope(null)));
   console.log(`\nInicio de la práctica: ${started.toISOString()}  (para --verificar --desde)`);
 }
 
 async function runRevert() {
-  const scope = await practiceScope();
+  const desde = argValue('--desde');
+  const since = desde ? new Date(desde) : null;
+  if (desde && (!since || Number.isNaN(since.getTime()))) throw new Error('--desde no es una fecha válida (ISO, por ejemplo 2026-11-23T08:00:00Z).');
+  if (!since) throw new Error('Falta --desde con la fecha en que empezó la práctica (la que imprimió la carga): sin ella solo se borrarían los pacientes cap-, y los PRUEBA que creó el personal se quedarían.');
+  const scope = await practiceScope(since);
   const before = await counts(scope);
   printCounts('Datos de práctica encontrados:', before);
+
+  // lo que se va a borrar, con nombre: quien revisa el simulacro ve exactamente que se lleva
+  const detalle = await prisma.patient.findMany({
+    where: { id: { in: scope.ids } },
+    select: { fullName: true, folio: true, payments: { where: { status: { not: 'CANCELLED' } }, select: { finalAmountPaid: true } } },
+    orderBy: { fullName: 'asc' },
+  });
+  console.log('\nPacientes que se borran (nombre, folio, pagos vigentes y suma):');
+  for (const p of detalle) {
+    const total = p.payments.reduce((acc, x) => acc + x.finalAmountPaid, 0);
+    console.log(`  ${p.fullName}  ${p.folio ?? ''}  ${p.payments.length} pago(s)  $${total.toFixed(2)}`);
+  }
+  const usuarios = await prisma.user.findMany({ where: scope.user, select: { username: true, role: true, isActive: true } });
+  console.log(`\nUsuarios que se borran: ${usuarios.map(u => `${u.username} (${u.role})`).join(', ') || 'ninguno'}`);
+  const servicios = await prisma.service.findMany({ where: scope.service, select: { name: true } });
+  console.log(`Servicios que se borran: ${servicios.map(s => s.name).join(', ') || 'ninguno'}`);
+  const hoja = await prisma.reconciliationSheet.findFirst({ where: scope.sheet, select: { rows: true, updatedBy: true } });
+  if (hoja) console.log(`Hoja del CRM de práctica (${PRACTICE_SHEET.month}/${PRACTICE_SHEET.year}): ${Array.isArray(hoja.rows) ? hoja.rows.length : 0} fila(s), guardada por ${hoja.updatedBy}`);
+
+  // un administrador no se borra por un prefijo: si alguien lo creo "practica-..." se revisa a mano
+  if (usuarios.some(u => u.role === 'ADMIN')) {
+    throw new Error('Uno de los usuarios que se borrarían es ADMINISTRADOR. Revísalo y, si de verdad es de práctica, cámbiale el rol antes de borrar.');
+  }
 
   // un paciente real asignado a un servicio PRUEBA impediria borrar el servicio: se avisa antes
   const realOnPracticeService = await prisma.patientService.count({
@@ -206,7 +253,7 @@ async function runRevert() {
   }
   requireWriteAllowed();
   await prisma.$transaction(deleteOps(scope));
-  printCounts('\nDespués de borrar:', await counts(await practiceScope()));
+  printCounts('\nDespués de borrar:', await counts(await practiceScope(since)));
   console.log('\nListo. Los datos reales no se tocaron.');
 }
 
@@ -227,8 +274,8 @@ async function runResumen() {
 async function runVerificar() {
   const desde = argValue('--desde');
   const since = desde ? new Date(desde) : null;
-  if (!since || Number.isNaN(since.getTime())) throw new Error('Falta --desde con la fecha de inicio de la práctica (ISO), la que imprimió la carga.');
-  const scope = await practiceScope();
+  if (!since || Number.isNaN(since.getTime())) throw new Error('Falta --desde con la fecha en que empezó la práctica (ISO, la que imprimió la carga).');
+  const scope = await practiceScope(since);
   const notPractice = { notIn: scope.ids };
 
   const [patients, payments, charges] = await Promise.all([
@@ -244,6 +291,13 @@ async function runVerificar() {
   for (const p of payments) console.log(`  ${p.createdAt.toISOString()}  ${p.receiptNumber ?? ''}  ${p.patient?.fullName ?? ''}  $${p.finalAmountPaid}  ${p.status}  por ${p.recordedBy}`);
   console.log(`\nCargos extra o cancelados (${charges.length}):`);
   for (const c of charges) console.log(`  ${c.updatedAt.toISOString()}  ${c.patient.fullName}  ${c.concept ?? 'mensualidad'}  $${c.baseAmount}  ${c.status}`);
+  // lo que no cuelga de un paciente: pagos sin paciente (cobro rapido antiguo), gastos y padrinos
+  const [sinPaciente, gastos, padrinos] = await Promise.all([
+    prisma.payment.count({ where: { patientId: null, createdAt: { gte: since } } }),
+    prisma.expense.count({ where: { createdAt: { gte: since } } }),
+    prisma.sponsor.count({ where: { updatedAt: { gte: since } } }),
+  ]);
+  console.log(`\nPagos sin paciente: ${sinPaciente}. Gastos: ${gastos}. Padrinos modificados: ${padrinos}. (Deben ser 0: la práctica no los usa.)`);
   console.log('\nRevisa con quien practicó que cada cambio sea trabajo real. Los cambios a Reglas Operativas y tarifas no dejan fecha: revísalos en Configuración.');
 }
 
