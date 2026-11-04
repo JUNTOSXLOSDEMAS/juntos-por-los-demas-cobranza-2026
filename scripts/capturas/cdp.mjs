@@ -2,7 +2,7 @@
 // WebSocket que ya trae Node. Lo usa scripts/capturas/capturar.mjs.
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -16,17 +16,20 @@ const CHROME_PATHS = [
   '/usr/bin/chromium',
 ];
 
-export async function launchChrome({ chrome, port = 9333 } = {}) {
+// el puerto de depuracion lo elige Chrome (0 = uno libre al azar) y lo escribe en DevToolsActivePort: con un
+// puerto fijo, otro script en la misma maquina puede conectarse a esta pestaña y alterar las capturas
+export async function launchChrome({ chrome } = {}) {
   const exe = chrome ?? CHROME_PATHS.find((p) => existsSync(p));
   if (!exe) throw new Error('No encontre Chrome ni Edge; pasa la ruta con --chrome.');
   const userDir = mkdtempSync(join(tmpdir(), 'capturas-'));
   const proc = spawn(exe, [
-    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${userDir}`,
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${userDir}`,
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--lang=es-MX',
     '--force-device-scale-factor=1', 'about:blank',
   ], { stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     try {
+      const [port] = readFileSync(join(userDir, 'DevToolsActivePort'), 'utf8').split(/\s+/);
       const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
       const page = list.find((t) => t.type === 'page');
       if (page) {

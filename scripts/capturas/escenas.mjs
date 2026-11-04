@@ -180,7 +180,7 @@ export const SCENES = [
       await page.highlight({ text: 'Sí, ya llegó' });
       await shot('r07-aprobar', 'Confirma que la transferencia ya llegó');
       await page.click({ text: 'Sí, ya llegó' });
-      await page.settle(1200);
+      await page.waitGone('PRUEBA Diego Luna');
     },
   },
   {
@@ -192,7 +192,7 @@ export const SCENES = [
       await page.highlight({ text: 'Rechazar', within: DIALOGO });
       await shot('r07-rechazar', 'Rechazar: el cobro se cancela y la mensualidad vuelve a pendiente');
       await page.click({ text: 'Rechazar', within: DIALOGO });
-      await page.settle(1200);
+      await page.waitGone('PRUEBA Elena Soto');
     },
   },
   {
