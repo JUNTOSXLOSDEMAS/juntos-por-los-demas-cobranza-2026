@@ -168,7 +168,7 @@ export default async function TicketPage({ params }: { params: Params }) {
                 }
 
                 return (
-                  <div key={ca.id} className="flex flex-col">
+                  <div key={ca.id} className="flex flex-col print:break-inside-avoid">
                     <div className="flex justify-between gap-4">
                       <EditableConcept initialValue={conceptName} />
                       <span className="shrink-0">{formatMXN(ca.charge.baseAmount)}</span>
@@ -185,25 +185,28 @@ export default async function TicketPage({ params }: { params: Params }) {
             </div>
           )}
 
-          {/* pagos anteriores no guardaban la mora por cargo: si hay mora en el pago pero ninguna linea la muestra, se imprime completa para que el total cuadre */}
-          {!payment.isQuickPayment && payment.totalLateFee > 0 && lineLateFeeTotal === 0 && (
-            <div className="flex justify-between text-slate-500 mt-1">
-              <span>Otros cargos (Morosidad)</span>
-              <span>{formatMXN(payment.totalLateFee)}</span>
-            </div>
-          )}
-          {payment.quarterlyDiscount > 0 && (
-            <div className="flex justify-between text-slate-500 mt-1">
-              <span>Descuento Trimestral</span>
-              <span>-{formatMXN(payment.quarterlyDiscount)}</span>
-            </div>
-          )}
-          {payment.customDiscount > 0 && (
-            <div className="flex justify-between text-slate-500 mt-1">
-              <span>Desc. Dirección</span>
-              <span>-{formatMXN(payment.customDiscount)}</span>
-            </div>
-          )}
+          {/* un recibo muy largo se parte en dos hojas: la mora general y los descuentos no se separan del TOTAL */}
+          <div className="print:break-inside-avoid print:break-after-avoid">
+            {/* pagos anteriores no guardaban la mora por cargo: si hay mora en el pago pero ninguna linea la muestra, se imprime completa para que el total cuadre */}
+            {!payment.isQuickPayment && payment.totalLateFee > 0 && lineLateFeeTotal === 0 && (
+              <div className="flex justify-between text-slate-500 mt-1">
+                <span>Otros cargos (Morosidad)</span>
+                <span>{formatMXN(payment.totalLateFee)}</span>
+              </div>
+            )}
+            {payment.quarterlyDiscount > 0 && (
+              <div className="flex justify-between text-slate-500 mt-1">
+                <span>Descuento Trimestral</span>
+                <span>-{formatMXN(payment.quarterlyDiscount)}</span>
+              </div>
+            )}
+            {payment.customDiscount > 0 && (
+              <div className="flex justify-between text-slate-500 mt-1">
+                <span>Desc. Dirección</span>
+                <span>-{formatMXN(payment.customDiscount)}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className={`flex justify-between items-center font-black text-2xl ${payment.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}`}>
