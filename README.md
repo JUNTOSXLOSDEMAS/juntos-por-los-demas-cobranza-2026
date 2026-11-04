@@ -163,6 +163,37 @@ npx tsx prisma/mock-data.ts --revert         # retirar lote 1
 
 Los scripts intentan cargar `.env.local` y muestran el servidor de base de datos al iniciar. Se niegan a cargar si detectan pacientes reales, salvo con `--force`; esa opción no convierte una base real en entorno de pruebas.
 
+## Práctica para la capacitación
+
+[prisma/capacitacion.ts](prisma/capacitacion.ts) carga pacientes ficticios para que el personal practique **en la base real** sin mezclarse con los datos de la fundación. Todo lo de práctica se reconoce por tres marcas: el id del paciente empieza con `cap-`, el nombre empieza con `PRUEBA`, y los usuarios y servicios que se creen al practicar empiezan con `practica` y `PRUEBA`. El borrado quita exactamente eso, con sus cargos, pagos y sesiones, y la hoja del CRM de enero de 2025.
+
+A diferencia de los lotes anteriores, **no lee `.env.local`**: `DATABASE_URL` se pasa a mano para que el destino sea siempre una decisión explícita, y en una base que no es local pide además `--confirmar-produccion`.
+
+```bash
+export DATABASE_URL="..."                              # la base destino; nunca la dejes puesta
+npx tsx prisma/capacitacion.ts --dry-run               # qué cargaría, sin escribir
+npx tsx prisma/capacitacion.ts --confirmar-produccion  # cargar (la base local no lo pide)
+npx tsx prisma/capacitacion.ts --resumen               # los casos y su resultado esperado, con los precios de esa base
+npx tsx prisma/capacitacion.ts --verificar --desde <fecha ISO>  # cambios a datos reales desde que empezó la práctica
+npx tsx prisma/capacitacion.ts --revert --dry-run      # qué borraría
+npx tsx prisma/capacitacion.ts --revert --confirmar-produccion  # borrar todo lo de práctica
+```
+
+Mientras existan, los cobros de práctica **suman en el Reporte de Ingresos** y usan folios `REC-` reales. **Bórralos antes del día 1 del mes siguiente**, cuando el cron genera mensualidades también a los pacientes de práctica. `--verificar` lista lo que cambió en pacientes reales, para revisar con quien practicó que fue trabajo real.
+
+Los casos y sus resultados esperados salen de las mismas funciones que usa la app (`computePaymentTotals`, `computeLateFee`) y se comprueban en [prisma/mock-data/capacitacion.test.ts](prisma/mock-data/capacitacion.test.ts).
+
+### Capturas de la guía
+
+[scripts/capturas/](scripts/capturas/) recorre los casos de práctica con el Chrome o Edge instalado, sin dependencias nuevas, y toma una captura por paso con el botón marcado en rojo, en computadora (1440×900), tablet (820×1180) y celular (390×844). Hace cobros, altas y bajas de verdad: **solo corre contra un servidor local** y se niega a correr contra otro.
+
+```bash
+# base local con el catálogo (npx tsx prisma/seed.ts), los casos cargados y un servidor de producción local
+node scripts/capturas/capturar.mjs --base http://localhost:3200 --usuarios <entorno.json> --salida <carpeta>
+```
+
+`entorno.json` trae las contraseñas de tres usuarios locales (`direccion`, `recepcion` y `contabilidad`); sale de tu computadora, no se sube al repositorio. Antes de cada corrida completa hay que recargar los casos con `--revert` y la carga, porque un paciente cobrado ya no se puede cobrar de nuevo.
+
 ## Comprobaciones
 
 El flujo de GitHub Actions usa Node 22 y ejecuta las siguientes verificaciones para cada PR y cada push a `master`:
