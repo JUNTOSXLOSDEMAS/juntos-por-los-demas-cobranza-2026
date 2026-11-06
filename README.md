@@ -149,6 +149,7 @@ Los archivos de [prisma/sql/](prisma/sql/) son actualizaciones incrementales par
 | [`010`](prisma/sql/010-integridad-y-rastro.sql) | Índice único de mensualidades (sin duplicados), índices, rastro de quién anula o aprueba un pago y precio de lista del alta; el bloque 1 va antes del código que lee las columnas nuevas. Prisma no declara el índice único parcial: una base creada con `db push` no lo trae. |
 | [`011`](prisma/sql/011-consulta-medica.sql) | Servicio CONSULTA MÉDICA a $700 (pago único, sin mora) y el paciente fijo «Juntos por un Caminar» con folio CONSULTAS. Idempotente; no cambia el precio si ya existe. Puede correrse antes o después del código: sin él, el botón avisa que falta. |
 | [`012`](prisma/sql/012-metodos-de-pago.sql) | Agrega los métodos de pago Débito, Crédito y American Express al tipo `PaymentMethod`; correr cada `ALTER TYPE` por separado y sin transacción. Va **antes** de desplegar el código: sin ellos, esos cobros fallan. Conserva Tarjeta para los pagos anteriores. |
+| [`013`](prisma/sql/013-retirar-natacion.sql) | Borra el servicio «NATACIÓN» a secas (quedan individual, grupal y especial) y sus tarifas, solo si ningún paciente lo tiene. Correr primero la revisión previa: debe dar 0 filas. No se puede deshacer. |
 
 No ejecutes indiscriminadamente todos los bloques sobre una base ya operativa: algunos modifican datos o vuelven a fijar precios. Verifica respaldos, estado actual y orden de despliegue. El SQL 009 incluye una consulta de comprobación de columna, permisos y RLS; su bloque de permisos no activa RLS por sí mismo.
 
