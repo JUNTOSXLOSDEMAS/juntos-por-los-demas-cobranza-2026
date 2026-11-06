@@ -295,7 +295,7 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
                   <li key={m.id} className="flex items-start justify-between gap-3 p-3">
                     <div className="min-w-0">
                       <p className="font-medium text-slate-800">
-                        {sessionMovementLabel(m.type)}
+                        {sessionMovementLabel(m.type, patient.serviceName)}
                         {status && (
                           <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}>{status.text}</span>
                         )}

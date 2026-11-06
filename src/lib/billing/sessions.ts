@@ -15,7 +15,15 @@ export const MAX_SESSION_NOTE_LENGTH = 200;
 // tope de un ajuste manual; evita capturas absurdas por error
 export const MAX_SESSION_ADJUSTMENT = 500;
 
-export function sessionMovementLabel(type: string): string {
+// en Fisioterapia a domicilio la sesion que se resta es una visita que no se pudo cobrar, no una sesion tomada
+const HOME_SERVICE_USE_LABEL = 'Imposibilidad de Pago';
+
+function isHomeService(serviceName: string | undefined): boolean {
+  return !!serviceName && serviceName.toLowerCase().includes('domicilio');
+}
+
+export function sessionMovementLabel(type: string, serviceName?: string): string {
+  if (type === 'USE' && isHomeService(serviceName)) return HOME_SERVICE_USE_LABEL;
   return SESSION_MOVEMENT_LABELS[type as SessionMovementType] ?? type;
 }
 
