@@ -114,8 +114,8 @@ export const SCENES = [
       const ticket = await page.lastWindowOpen();
       if (!ticket) throw new Error('No se abrió el recibo');
       await page.goto(new URL(ticket, 'http://x').pathname);
-      await page.highlight({ text: 'Imprimir Recibo' });
-      await shot('r09-recibo', 'Recibo listo para imprimir en media hoja carta');
+      await page.highlight({ text: 'Imprimir Comprobante' });
+      await shot('r09-recibo', 'Comprobante de pago listo para imprimir en media hoja carta');
     },
   },
   {
@@ -127,9 +127,10 @@ export const SCENES = [
       await page.highlight({ textStarts: 'Recargos por mora', exact: true });
       await shot('r04-mora', 'La mora se suma sola a la mensualidad vencida');
       await page.click({ css: '[role=combobox]', within: DIALOGO });
-      await page.highlight({ css: '[role=option]', text: 'Tarjeta' });
-      await shot('r03-metodo', 'Elige el método de pago');
-      await page.click({ css: '[role=option]', text: 'Tarjeta' });
+      // Tarjeta ya no se ofrece: quedan Efectivo, Débito, Crédito, American Express y Transferencia
+      await page.highlight({ css: '[role=option]', text: 'Débito' });
+      await shot('r03-metodo', 'Elige el método de pago: efectivo, débito, crédito, American Express o transferencia');
+      await page.click({ css: '[role=option]', text: 'Débito' });
       await guardarPago(page);
     },
   },
@@ -537,7 +538,7 @@ export const SCENES = [
         ['/dashboard/reportes/comercial', 'a08-comercial', 'Reporte Área Comercial'],
         ['/dashboard/reportes/bajas', 'a08-bajas', 'Reporte de Bajas'],
         ['/dashboard/reportes/clientes-atrasados', 'a08-atrasados', 'Clientes Atrasados'],
-        ['/dashboard/reportes/valoraciones', 'a08-valoraciones', 'Valoraciones'],
+        ['/dashboard/reportes/consultas-medicas', 'a08-consultas', 'Consultas Médicas'],
       ];
       for (const [ruta, nombre, titulo] of rep) {
         await page.goto(ruta);
