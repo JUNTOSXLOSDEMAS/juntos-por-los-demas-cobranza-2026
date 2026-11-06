@@ -6,21 +6,17 @@ import { SortableHead } from '@/components/table/SortableHead';
 import { TableSearch } from '@/components/table/TableSearch';
 import { MobileSort } from '@/components/table/MobileSort';
 import { useTableControls } from '@/components/table/useTableControls';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Users, Trash2, Plus, Ticket } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PatientForm } from './PatientForm';
 import { SessionsModal } from './SessionsModal';
-import { updatePatientStatus, type getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
+import { BajaDialog, type BajaPatient } from '@/components/cobranza/BajaDialog';
+import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { formatModality } from '@/lib/billing/packages';
-import { SUSPENSION_REASONS, OTHER_REASON, joinReason } from '@/lib/suspension-reasons';
+import { isConsultationPatient } from '@/lib/billing/consultation';
 import type { SessionBalance } from '@/lib/billing/sessions';
-import { toast } from 'sonner';
-import { runAction } from '@/lib/client/run-action';
 import { EMPTY_VALUE } from '@/lib/utils/format';
 import { categoryLabel } from '@/lib/utils/labels';
 
@@ -43,35 +39,14 @@ type PatientItem = Props['patients'][number];
 
 export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee, paymentRules }: Props) {
   const [isOpen, setIsOpen] = useState(false);
-  const [bajaPatient, setBajaPatient] = useState<{ id: string; fullName: string } | null>(null);
-  const [reasonOption, setReasonOption] = useState('');
-  const [reasonOther, setReasonOther] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const [bajaPatient, setBajaPatient] = useState<BajaPatient | null>(null);
   // se guarda el id y no el paciente, para que el saldo se vea actualizado tras cada movimiento
   const [sessionsPatientId, setSessionsPatientId] = useState<string | null>(null);
 
-  const openBaja = (patient: { id: string; fullName: string }) => {
-    setBajaPatient(patient);
-    setReasonOption('');
-    setReasonOther('');
-  };
+  const openBaja = (patient: BajaPatient) => setBajaPatient(patient);
 
-  // la baja definitiva pide motivo para que el reporte de bajas pueda agruparlo
-  const handleBaja = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bajaPatient) return;
-    const reason = joinReason(reasonOption, reasonOther);
-    if (!reason) {
-      toast.error('Selecciona el motivo de la baja');
-      return;
-    }
-    setIsSaving(true);
-    const res = await runAction(() => updatePatientStatus(bajaPatient.id, 'INACTIVE', reason), { success: 'Paciente dado de baja' });
-    setIsSaving(false);
-    if (res) setBajaPatient(null);
-  };
-
-  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE'), [patients]);
+  // el paciente fijo de las consultas medicas no es una persona inscrita: solo se ve en Cobranza
+  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE' && !isConsultationPatient(p.id)), [patients]);
   const sorters = useMemo(() => ({
     folio: (p: PatientItem) => p.folio,
     fullName: (p: PatientItem) => p.fullName,
@@ -237,38 +212,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
         />
       )}
 
-      <Dialog open={!!bajaPatient} onOpenChange={(open) => { if (!open) setBajaPatient(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Baja definitiva</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleBaja} className="space-y-4 pt-2">
-            <p className="text-sm text-slate-600">
-              ¿Dar de baja definitiva a <span className="font-semibold">{bajaPatient?.fullName}</span>? Ya no se le generarán cargos.
-            </p>
-            <div className="space-y-2">
-              <Label htmlFor="motivo-de-la-baja">Motivo de la baja</Label>
-              <Select value={reasonOption} onValueChange={(v) => setReasonOption((v as string) || '')}>
-                <SelectTrigger id="motivo-de-la-baja" className="w-full"><SelectValue placeholder="Selecciona un motivo" /></SelectTrigger>
-                <SelectContent>
-                  {SUSPENSION_REASONS.map(r => (
-                    <SelectItem key={r} value={r}>{r}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {reasonOption === OTHER_REASON && (
-                <Input value={reasonOther} onChange={(e) => setReasonOther(e.target.value)} placeholder="Escribe el motivo" />
-              )}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setBajaPatient(null)}>Cancelar</Button>
-              <Button type="submit" variant="destructive" disabled={isSaving}>
-                {isSaving ? 'Guardando...' : 'Dar de baja'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <BajaDialog patient={bajaPatient} onClose={() => setBajaPatient(null)} />
     </div>
   );
 }

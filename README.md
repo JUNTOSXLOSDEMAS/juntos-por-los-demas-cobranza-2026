@@ -2,7 +2,8 @@
 
 Sistema para administrar pacientes, mensualidades y pagos de la fundación Juntos por los Demás, en Todos Santos, Baja California Sur. Reúne la atención de recepción, la conciliación de transferencias y los reportes de administración y contabilidad.
 
-![Juntos por los Demás, Sistema de Cobranza](public/nuevo_logo_jpld.png)
+<img src="public/juntosxlosdemas_cuadrado_fondo_blanco.png" alt="Juntos por los Demás, Sistema de Cobranza" width="160">
+
 
 ## Contenido
 
@@ -23,16 +24,18 @@ Sistema para administrar pacientes, mensualidades y pagos de la fundación Junto
 
 | Área | Qué permite hacer |
 |---|---|
-| Cobranza | Consultar adeudos y estados, cobrar en efectivo, tarjeta o transferencia, agregar cargos, consultar pagos y generar recibos imprimibles. |
+| Cobranza | Consultar adeudos y estados, cobrar en efectivo, débito, crédito, American Express o transferencia, agregar cargos, consultar pagos y generar recibos imprimibles. El botón Consulta Médica cobra la consulta al paciente fijo «Juntos por un Caminar», con el nombre de quien la recibe como nota. |
 | Pacientes | Dar de alta, editar y registrar bajas con motivo. Los servicios pueden tener tarifas pactadas por paciente. |
 | Sesiones | Vender paquetes de pago único, registrar sesiones tomadas y consultar el saldo. Las compras por transferencia cuentan al aprobarse. |
 | Conciliación | Aprobar o rechazar transferencias y trabajar con una hoja mensual donde se pueden pegar datos del CRM. |
-| Reportes | Consultar ingresos, área comercial, bajas, clientes atrasados, valoraciones históricas y auditoría; esta última permite exportar CSV. |
+| Reportes | Consultar ingresos, área comercial, bajas, clientes atrasados, consultas médicas (con los cobros históricos de caja rápida) y auditoría; esta última permite exportar CSV. |
 | Configuración | Administrar tarifas, reglas operativas, días inhábiles y cuentas de personal; generar mensualidades faltantes. |
 
-El sistema calcula mora y descuentos de acuerdo con sus reglas configuradas. Los pagos anulados conservan su historial y devuelven los cargos correspondientes a pendientes. Una transferencia queda pendiente hasta que se concilia.
+El sistema calcula mora y descuentos de acuerdo con sus reglas configuradas. Los cobros nuevos ya no ofrecen «Tarjeta»; los pagos anteriores se siguen mostrando como «Tarjeta». Los pagos anulados conservan su historial y devuelven los cargos correspondientes a pendientes. Una transferencia queda pendiente hasta que se concilia.
 
-**Límites actuales:** el proceso mensual toma el primer servicio del paciente; los servicios de pago único y las becas de $0 no generan mensualidad. El reporte de valoraciones consulta registros históricos: la captura de caja rápida fue retirada. Las decisiones de tarifas, los recorridos de capacitación y la aceptación de la fundación deben validarse antes de dar por concluida una entrega.
+**Estado de pago en Cobranza:** verde si pagó en un mes anterior; si pagó este mes, amarillo, rosa, azul o morado según la semana (1–7, 8–14, 15–21 y 22 en adelante). Con la mensualidad del mes sin pagar, el atraso usa la misma escala por día del mes y pasa a naranja del día 29. «Suspendido (Adeudo)» aparece cuando queda una mensualidad vencida de un mes anterior: es solo la insignia, el paciente sigue activo hasta que se le da de baja. «Pendiente Validar» (cian) es una transferencia sin conciliar.
+
+**Límites actuales:** el proceso mensual toma el primer servicio del paciente; los servicios de pago único y las becas de $0 no generan mensualidad. La captura de caja rápida fue retirada: el reporte de Consultas Médicas conserva sus cobros históricos y suma las consultas nuevas. El paciente fijo de las consultas solo se ve en Cobranza y no se puede editar, dar de baja ni inscribir en otros servicios. Las decisiones de tarifas, los recorridos de capacitación y la aceptación de la fundación deben validarse antes de dar por concluida una entrega.
 
 ## Roles y acceso
 
@@ -144,6 +147,9 @@ Los archivos de [prisma/sql/](prisma/sql/) son actualizaciones incrementales par
 | [`008`](prisma/sql/008-bloqueo-login.sql) | Columnas del bloqueo de inicio de sesión; el bloque de esquema va antes del código que las consulta. |
 | [`009`](prisma/sql/009-sesiones-y-privilegios.sql) | Versión de sesión y revocación de privilegios públicos; el bloque de esquema va antes del código que consulta `sessionVersion`. |
 | [`010`](prisma/sql/010-integridad-y-rastro.sql) | Índice único de mensualidades (sin duplicados), índices, rastro de quién anula o aprueba un pago y precio de lista del alta; el bloque 1 va antes del código que lee las columnas nuevas. Prisma no declara el índice único parcial: una base creada con `db push` no lo trae. |
+| [`011`](prisma/sql/011-consulta-medica.sql) | Servicio CONSULTA MÉDICA a $700 (pago único, sin mora) y el paciente fijo «Juntos por un Caminar» con folio CONSULTAS. Idempotente; no cambia el precio si ya existe. Puede correrse antes o después del código: sin él, el botón avisa que falta. |
+| [`012`](prisma/sql/012-metodos-de-pago.sql) | Agrega los métodos de pago Débito, Crédito y American Express al tipo `PaymentMethod`; correr cada `ALTER TYPE` por separado y sin transacción. Va **antes** de desplegar el código: sin ellos, esos cobros fallan. Conserva Tarjeta para los pagos anteriores. |
+| [`013`](prisma/sql/013-retirar-natacion.sql) | Borra el servicio «NATACIÓN» a secas (quedan individual, grupal y especial) y sus tarifas, solo si ningún paciente lo tiene. Correr primero la revisión previa: debe dar 0 filas. No se puede deshacer. |
 
 No ejecutes indiscriminadamente todos los bloques sobre una base ya operativa: algunos modifican datos o vuelven a fijar precios. Verifica respaldos, estado actual y orden de despliegue. El SQL 009 incluye una consulta de comprobación de columna, permisos y RLS; su bloque de permisos no activa RLS por sí mismo.
 

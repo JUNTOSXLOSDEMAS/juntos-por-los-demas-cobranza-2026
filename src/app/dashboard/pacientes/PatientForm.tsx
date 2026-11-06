@@ -15,6 +15,7 @@ import { createPatient, updatePatient } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib/suspension-reasons';
 import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 import { formatMXN } from '@/lib/utils/format';
+import { PATIENT_STATUS_ITEMS, patientStatusLabel } from '@/lib/utils/labels';
 
 type ServicePriceData = {
   id: string;
@@ -140,12 +141,13 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
             <Select
               value={status}
               onValueChange={(v) => setStatus(v || 'ACTIVE')}
+              items={PATIENT_STATUS_ITEMS}
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="status"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="ACTIVE">Activo</SelectItem>
-                <SelectItem value="SUSPENDED">Suspendido</SelectItem>
-                <SelectItem value="INACTIVE">Baja Definitiva</SelectItem>
+                <SelectItem value="ACTIVE">{patientStatusLabel('ACTIVE')}</SelectItem>
+                <SelectItem value="SUSPENDED">{patientStatusLabel('SUSPENDED')}</SelectItem>
+                <SelectItem value="INACTIVE">{patientStatusLabel('INACTIVE')}</SelectItem>
               </SelectContent>
             </Select>
           </div>

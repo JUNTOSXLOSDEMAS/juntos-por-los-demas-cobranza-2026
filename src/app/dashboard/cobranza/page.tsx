@@ -7,6 +7,7 @@ import { currentMexicoMonth } from '@/lib/reports/params';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { RevisarBajasButton } from './RevisarBajasButton';
+import { ConsultaMedicaButton } from './ConsultaMedicaButton';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode as demoModeEnabled } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
@@ -22,7 +23,7 @@ export default async function CobranzaPage() {
     {
       id: 'demo-patient-1', folio: 'PAC-0001', fullName: 'María González', category: 'FUNDACION', status: 'ACTIVE',
       serviceName: 'Equinoterapia', frequency: 2, scheduleType: 'A', baseAmount: 1800,
-      hasLateFee: false, totalDebt: 1800, paymentColor: 'red', hasPendingTransfer: false,
+      hasLateFee: false, totalDebt: 1800, paymentColor: 'lateBlue', hasPendingTransfer: false,
       pendingCharges: [{ id: 'demo-charge-1', patientId: 'demo-patient-1', periodMonth: new Date().getMonth() + 1, periodYear: new Date().getFullYear(), concept: null, baseAmount: 1800, lateFee: 0, dueDate: new Date(), status: 'PENDING', createdAt: new Date(), updatedAt: new Date(), calculatedLateFee: 0 }]
     },
     {
@@ -68,6 +69,15 @@ export default async function CobranzaPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Control de Cobranza">
+        {canEdit && !isDemoMode && (
+          <ConsultaMedicaButton
+            recordedBy={user?.name || 'Desconocido'}
+            canWaiveLateFee={isAdmin}
+            quarterlyDiscountPct={quarterlyDiscountPct}
+            lateFeePct={lateFeePct}
+            graceDays={graceDays}
+          />
+        )}
         {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} weeks={Math.max(1, settings?.weeksBeforeSuspension ?? 4)} />}
       </PageHeader>
 

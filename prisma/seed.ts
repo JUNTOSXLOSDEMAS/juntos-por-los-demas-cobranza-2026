@@ -67,11 +67,6 @@ async function main() {
     "id": "cmrtujv3p002vdwkdr58pj8j5",
     "name": "PSICOMOTRICIDAD RECREATIVA"
   },
-  // sin precios: ya no esta en la lista 2026; se conserva por los pacientes que la tengan
-  {
-    "id": "cmru01dww00011151tn89jzhl",
-    "name": "NATACIÓN"
-  },
   {
     "id": "cmrtujnuw0000dwkdo0etuprh",
     "name": "MONTA TERAPÉUTICA"

@@ -247,7 +247,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
           <form onSubmit={handleAddService} className="space-y-4 pt-4">
             <div className="space-y-2">
               <Label htmlFor="nombre-del-servicio">Nombre del Servicio</Label>
-              <Input id="nombre-del-servicio" required value={newServiceName} onChange={e => setNewServiceName(e.target.value)} placeholder="Ej. NATACIÓN" />
+              <Input id="nombre-del-servicio" required value={newServiceName} onChange={e => setNewServiceName(e.target.value)} placeholder="Ej. NATACIÓN GRUPAL" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsServiceOpen(false)}>Cancelar</Button>

@@ -9,6 +9,8 @@ import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
+import { computePaymentColor } from '@/lib/billing/payment-status';
+import { CONSULTATION_PATIENT_ID, CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 const MAX_NAME_LENGTH = 120;
@@ -47,7 +49,8 @@ type PatientInput = {
 export async function getServicePrices() {
   await assertAuthorized();
   return prisma.servicePrice.findMany({
-    where: { isActive: true },
+    // la consulta medica se cobra desde su boton: no se ofrece para dar de alta a un paciente
+    where: { isActive: true, serviceId: { not: CONSULTATION_SERVICE_ID } },
     include: { service: true },
     orderBy: [{ service: { name: 'asc' } }, { frequency: 'asc' }, { scheduleType: 'asc' }, { monthlyPrice: 'desc' }]
   });
@@ -65,6 +68,11 @@ async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean;
   });
   if (!price) {
     return { ok: false as const, error: 'La tarifa seleccionada ya no está disponible. Recarga la página.' };
+  }
+
+  // la consulta medica se cobra al paciente fijo desde su boton, no se inscribe a una persona
+  if (price.serviceId === CONSULTATION_SERVICE_ID) {
+    return { ok: false as const, error: 'La Consulta Médica no se puede asignar a un paciente. Se cobra desde su botón en Cobranza.' };
   }
 
   const isOneTime = price.service.isOneTime;
@@ -218,6 +226,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
 
   const input = checkPatientInput(data);
   if (!input.ok) return { success: false, error: input.error };
@@ -314,6 +323,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
   if (!isPatientStatus(status)) return { success: false, error: 'El estatus del paciente no es válido.' };
   const validReason = validateReason(status, reason);
   if (!validReason.ok) return { success: false, error: validReason.error };
@@ -323,6 +333,10 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
       select: { status: true, deactivatedAt: true }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
+    // una segunda baja (lista desactualizada o dos pestañas) no debe pisar el motivo de la primera
+    if (current.status === 'INACTIVE' && status === 'INACTIVE') {
+      return { success: false, error: 'El paciente ya está dado de baja.' };
+    }
     await prisma.patient.update({
       where: { id: patientId },
       data: statusChange(current, status, validReason.reason)
@@ -414,41 +428,27 @@ export async function getPatientsWithPaymentStatus() {
 
     const currentMonthCharge = p.charges.find(c => c.periodMonth === currentMonth && c.periodYear === currentYear && c.concept === null);
 
-    let paymentColor = 'gray';
-
-    if (currentMonthCharge) {
-      if (currentMonthCharge.status === 'PAID' && currentMonthCharge.paymentAllocations.length > 0) {
-        const dates = currentMonthCharge.paymentAllocations.map(pa => pa.payment.paymentDate.getTime());
-        const maxDate = toMexicoTime(new Date(Math.max(...dates)));
-
-        if (maxDate.getMonth() + 1 < currentMonth || maxDate.getFullYear() < currentYear) {
-          paymentColor = 'green';
-        } else {
-          const day = maxDate.getDate();
-          if (day <= 7) paymentColor = 'yellow';
-          else if (day <= 14) paymentColor = 'pink';
-          else if (day <= 21) paymentColor = 'blue';
-          else paymentColor = 'purple';
-        }
-      } else if (currentMonthCharge.status === 'PENDING') {
-         const hasOldDebt = p.charges.some(c => c.status === 'PENDING' && (c.periodYear < currentYear || (c.periodYear === currentYear && c.periodMonth < currentMonth)));
-         if (hasOldDebt) {
-           paymentColor = 'orange';
-         } else {
-           paymentColor = 'red';
-         }
-      }
-    } else {
-      // sin mensualidad del mes (aun no se genera, o es de pago unico): se ve lo que tenga pendiente
-      const hasOldDebt = p.charges.some(c => c.status === 'PENDING' && (c.periodYear < currentYear || (c.periodYear === currentYear && c.periodMonth < currentMonth)));
-      if (hasOldDebt) {
-        paymentColor = 'orange';
-      } else if (pendingCharges.length > 0) {
-        paymentColor = 'red';
-      } else {
-        paymentColor = isOneTime ? 'oneTime' : 'green';
-      }
-    }
+    // mensualidad del mes: si esta pagada, el dia del ultimo pago que la cubre (hora de Mexico) da el color
+    const paidDates = currentMonthCharge?.status === 'PAID'
+      ? currentMonthCharge.paymentAllocations.map(pa => pa.payment.paymentDate.getTime())
+      : [];
+    const paymentColor = computePaymentColor({
+      today: { year: currentYear, month: currentMonth, day: mxNow.getDate() },
+      now,
+      isOneTime,
+      pendingCharges: pendingCharges.map(c => ({
+        periodMonth: c.periodMonth,
+        periodYear: c.periodYear,
+        concept: c.concept,
+        dueDate: c.dueDate
+      })),
+      currentCharge: currentMonthCharge
+        ? {
+            state: currentMonthCharge.status === 'PAID' ? 'paid' : currentMonthCharge.status === 'PENDING' ? 'pending' : 'other',
+            paidAt: paidDates.length > 0 ? toMexicoTime(new Date(Math.max(...paidDates))) : null
+          }
+        : null
+    });
 
     return {
       id: p.id,
@@ -488,6 +488,8 @@ export async function getPatientsForSuspension() {
   const patients = await prisma.patient.findMany({
     where: {
       status: 'ACTIVE',
+      // el paciente fijo de las consultas no es una persona que pueda dejar de pagar
+      id: { not: CONSULTATION_PATIENT_ID },
       charges: {
         some: {
           status: 'PENDING',
@@ -518,7 +520,7 @@ export async function suspendPatients(patientIds: string[], reason: string) {
   try {
     // solo pacientes activos: asi la fecha de baja de quien ya estaba dado de baja no se mueve
     await prisma.patient.updateMany({
-      where: { id: { in: patientIds }, status: 'ACTIVE' },
+      where: { id: { in: patientIds.filter(id => !isConsultationPatient(id)) }, status: 'ACTIVE' },
       data: {
         status: 'SUSPENDED',
         suspensionReason: validReason.reason,
@@ -539,6 +541,7 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
   if (!access.ok) return { success: false, error: access.error };
 
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
   // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
   const checkedConcept = cleanText(concept, 'El concepto del cargo', { max: MAX_CHARGE_CONCEPT, required: true });
   if (!checkedConcept.ok) return { success: false, error: checkedConcept.error };
