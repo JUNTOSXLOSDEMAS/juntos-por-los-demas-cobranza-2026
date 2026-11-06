@@ -39,7 +39,9 @@ function BajaDialogContent({ patient, onClose }: { patient: BajaPatient; onClose
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    // mientras se guarda no se puede cerrar: si se cerrara y se abriera otra baja, la respuesta de esta
+    // cerraria el dialogo equivocado
+    <Dialog open onOpenChange={(open) => { if (!open && !isSaving) onClose(); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Baja definitiva</DialogTitle>
@@ -63,7 +65,7 @@ function BajaDialogContent({ patient, onClose }: { patient: BajaPatient; onClose
             )}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>Cancelar</Button>
             <Button type="submit" variant="destructive" disabled={isSaving}>
               {isSaving ? 'Guardando...' : 'Dar de baja'}
             </Button>

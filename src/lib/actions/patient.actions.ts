@@ -324,6 +324,10 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
       select: { status: true, deactivatedAt: true }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
+    // una segunda baja (lista desactualizada o dos pestañas) no debe pisar el motivo de la primera
+    if (current.status === 'INACTIVE' && status === 'INACTIVE') {
+      return { success: false, error: 'El paciente ya está dado de baja.' };
+    }
     await prisma.patient.update({
       where: { id: patientId },
       data: statusChange(current, status, validReason.reason)
