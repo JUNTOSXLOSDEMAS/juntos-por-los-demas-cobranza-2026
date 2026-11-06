@@ -242,8 +242,11 @@ model PaymentCharge {
 
 enum PaymentMethod {
   CASH
-  CARD
+  CARD      // tarjeta sin distinguir: solo pagos anteriores; los cobros nuevos usan DEBIT, CREDIT o AMEX
   TRANSFER
+  DEBIT     // tarjeta de debito
+  CREDIT    // tarjeta de credito
+  AMEX      // American Express
 }
 
 enum PaymentStatus {

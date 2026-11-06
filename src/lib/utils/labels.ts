@@ -5,7 +5,10 @@ const lookup = (map: Record<string, string>, value: string) => map[value] ?? val
 
 const PAYMENT_METHODS: Record<string, string> = {
   CASH: 'Efectivo',
-  CARD: 'Tarjeta',
+  CARD: 'Tarjeta', // pagos anteriores: ya no se ofrece al cobrar
+  DEBIT: 'Débito',
+  CREDIT: 'Crédito',
+  AMEX: 'American Express',
   TRANSFER: 'Transferencia',
   TC: 'Tarjeta / Plataforma',
   DEPOSITO: 'Depósito',

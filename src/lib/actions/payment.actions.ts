@@ -1,6 +1,7 @@
 "use server";
 
 import { PaymentMethod, PaymentStatus } from '@prisma/client';
+import { isCapturablePaymentMethod } from '@/lib/billing/payment-methods';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
@@ -73,7 +74,8 @@ export async function registerPayment(data: RegisterPaymentInput) {
   if (!isId(data.patientId) || !areIds(data.chargeIds) || data.chargeIds.length === 0) {
     return { success: false, error: 'Datos incompletos para procesar el pago' };
   }
-  if (!Object.values(PaymentMethod).includes(data.paymentMethod)) {
+  // Tarjeta (CARD) ya no se acepta en cobros nuevos: solo existe en los pagos anteriores
+  if (!isCapturablePaymentMethod(data.paymentMethod)) {
     return { success: false, error: 'El método de pago no es válido.' };
   }
   const waivedIds = data.waivedLateFeeChargeIds ?? [];
