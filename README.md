@@ -189,6 +189,8 @@ Mientras existan, los cobros de práctica **suman en el Reporte de Ingresos** y 
 
 `--revert` se niega si uno de los usuarios que borraría es administrador. `--verificar` lista lo que cambió en pacientes reales, los pagos sin paciente, los gastos y los padrinos, para revisar con quien practicó que fue trabajo real.
 
+**Consultas médicas de práctica.** Una Consulta Médica se cobra siempre a «Juntos por un Caminar», el paciente fijo **real** que crea el SQL 011; este script no lo crea ni lo borra. Por eso la práctica de ese caso (C17) funciona así: quien practica anota un nombre que empiece con `PRUEBA ` (con espacio) y el cargo queda con el concepto «Consulta médica - PRUEBA …». Con `--desde`, `--revert` borra esos cargos y sus pagos, los lista uno por uno con su monto, y **se niega** si un mismo pago cubre una consulta de práctica junto con otro cargo (una consulta real, por ejemplo), porque se llevaría dinero real: en ese caso hay que anular ese pago desde el historial del paciente fijo y volver a correrlo. Una consulta cuyo nombre no empieza con `PRUEBA ` nunca se borra y `--verificar` la lista como cambio real. Sin `--desde` no se borra ninguna consulta.
+
 Los casos y sus resultados esperados salen de las mismas funciones que usa la app (`computePaymentTotals`, `computeLateFee`) y se comprueban en [prisma/mock-data/capacitacion.test.ts](prisma/mock-data/capacitacion.test.ts).
 
 ### Capturas de la guía
@@ -196,7 +198,8 @@ Los casos y sus resultados esperados salen de las mismas funciones que usa la ap
 [scripts/capturas/](scripts/capturas/) recorre los casos de práctica con el Chrome o Edge instalado, sin dependencias nuevas, y toma una captura por paso con el botón marcado en rojo, en computadora (1440×900), tablet (820×1180) y celular (390×844). Hace cobros, altas y bajas de verdad: **solo corre contra un servidor local**, exige `--base-desechable` para confirmar que ese servidor usa la base local de la guía (un servidor en `localhost` puede estar conectado a la base real por `.env.local`) y se detiene si la lista de pacientes trae folios que no son `MOCK-` ni `CAP-`.
 
 ```bash
-# base local con el catálogo (npx tsx prisma/seed.ts), los casos cargados y un servidor de producción local
+# base local con el catálogo (npx tsx prisma/seed.ts), el SQL 011 (paciente fijo de las consultas), los casos cargados
+# y un servidor de producción local (con AUTH_TRUST_HOST=true en su .env.local: sin él Auth.js no acepta localhost)
 node scripts/capturas/capturar.mjs --base http://localhost:3200 --base-desechable --usuarios <entorno.json> --salida <carpeta>
 ```
 
