@@ -157,10 +157,10 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
                   Reporte Área Comercial
                 </DropdownMenuItem>
               </Link>
-              <Link href="/dashboard/reportes/valoraciones">
+              <Link href="/dashboard/reportes/consultas-medicas">
                 <DropdownMenuItem className="cursor-pointer">
                   <Stethoscope className="w-4 h-4 mr-2" />
-                  Valoraciones Médicas
+                  Consultas Médicas
                 </DropdownMenuItem>
               </Link>
               <Link href="/dashboard/reportes/bajas">
@@ -190,8 +190,8 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
           <Link href="/dashboard/reportes/comercial">
             <Button variant="outline">Reporte Área Comercial</Button>
           </Link>
-          <Link href="/dashboard/reportes/valoraciones">
-            <Button variant="outline">Ver Valoraciones Médicas</Button>
+          <Link href="/dashboard/reportes/consultas-medicas">
+            <Button variant="outline">Ver Consultas Médicas</Button>
           </Link>
           <Link href="/dashboard/reportes/bajas">
             <Button variant="outline">Ver Reporte de Bajas</Button>
