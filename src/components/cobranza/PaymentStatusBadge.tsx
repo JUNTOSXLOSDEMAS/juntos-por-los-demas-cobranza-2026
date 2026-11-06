@@ -25,14 +25,16 @@ const colorStyles: Record<string, { bg: string, text: string }> = {
   latePurple: { bg: 'bg-purple-700 hover:bg-purple-800 text-white', text: 'Atraso (4ta Sem)' },
   lateOrange: { bg: 'bg-orange-700 hover:bg-orange-800 text-white', text: 'Atraso (>4 Semanas)' },
   oneTime: { bg: 'bg-teal-700 hover:bg-teal-800 text-white', text: 'Al Corriente (Pago Único)' },
-  gray: { bg: 'bg-slate-600 hover:bg-slate-700 text-white', text: 'Sin Registro / Al Corriente' }
+  gray: { bg: 'bg-slate-600 hover:bg-slate-700 text-white', text: 'Sin Registro / Al Corriente' },
+  // baja definitiva: ya no se le cobra, aunque conserve cargos pendientes de antes
+  inactive: { bg: 'bg-slate-400 hover:bg-slate-500 text-white', text: 'Baja Definitiva' }
 };
 
 // del que mas urgencia tiene al que menos; sirve para ordenar la columna de estado
 const URGENCY: string[] = [
   'suspended', 'pending',
   'lateOrange', 'latePurple', 'lateBlue', 'latePink', 'lateYellow',
-  'purple', 'blue', 'pink', 'yellow', 'green', 'oneTime', 'gray',
+  'purple', 'blue', 'pink', 'yellow', 'green', 'oneTime', 'gray', 'inactive',
 ];
 
 function statusKey({ status, hasPendingTransfer, isSuspended, paymentColor }: Props): string {
@@ -40,6 +42,8 @@ function statusKey({ status, hasPendingTransfer, isSuspended, paymentColor }: Pr
   // quien ya transfirio no aparezca como suspendido
   if (isSuspended || status === 'SUSPENDED') return 'suspended';
   if (hasPendingTransfer) return 'pending';
+  // una baja definitiva no es un adeudo vivo: no se muestra como suspendida ni con colores de atraso
+  if (status === 'INACTIVE') return 'inactive';
   if (paymentColor === 'suspended') return 'suspended';
   return paymentColor && colorStyles[paymentColor] ? paymentColor : 'gray';
 }
