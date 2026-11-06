@@ -13,13 +13,13 @@ import { roundMoney } from '@/lib/billing/packages';
 
 type Params = Promise<{ id: string }> | { id: string };
 
-// el titulo de la pestaña es el nombre que propone el navegador al guardar el recibo como PDF
+// el titulo de la pestaña es el nombre que propone el navegador al guardar el comprobante como PDF
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   await requirePageUser();
   const { id } = await params;
   const payment = await prisma.payment.findUnique({ where: { id }, select: { receiptNumber: true } });
   // titulo exacto (sin el sufijo del sistema): es el nombre que propone el navegador al guardar el PDF
-  return { title: { absolute: payment?.receiptNumber ? `Recibo ${payment.receiptNumber}` : 'Recibo' } };
+  return { title: { absolute: payment?.receiptNumber ? `Comprobante ${payment.receiptNumber}` : 'Comprobante de pago' } };
 }
 
 export default async function TicketPage({ params }: { params: Params }) {
@@ -67,16 +67,16 @@ export default async function TicketPage({ params }: { params: Params }) {
     notFound();
   }
 
-  // un pago anulado o una transferencia sin confirmar no deben imprimirse como un recibo valido
+  // un pago anulado o una transferencia sin confirmar no deben imprimirse como un comprobante valido
   const notice = payment.status === 'CANCELLED'
     ? {
         title: 'ANULADO',
         detail: payment.cancelledBy
-          ? `Este pago fue anulado por ${payment.cancelledBy}${payment.cancelledAt ? ` el ${formatDateTimeMX(payment.cancelledAt)}` : ''}: el recibo no tiene validez.`
-          : 'Este pago fue anulado: el recibo no tiene validez.'
+          ? `Este pago fue anulado por ${payment.cancelledBy}${payment.cancelledAt ? ` el ${formatDateTimeMX(payment.cancelledAt)}` : ''}: el comprobante no tiene validez.`
+          : 'Este pago fue anulado: el comprobante no tiene validez.'
       }
     : payment.status === 'PENDING'
-      ? { title: 'PENDIENTE DE CONCILIAR', detail: 'La transferencia aún no se confirma: este recibo no es definitivo.' }
+      ? { title: 'PENDIENTE DE CONCILIAR', detail: 'La transferencia aún no se confirma: este comprobante no es definitivo.' }
       : null;
 
   // mora que se imprime linea por linea (lo asignado a cada cargo menos su monto)
@@ -106,8 +106,8 @@ export default async function TicketPage({ params }: { params: Params }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo-jpld.png" alt="Juntos por los Demás" className="h-14 print:h-12 object-contain grayscale print:grayscale-0" />
           <div className="text-left">
-            <h1 className="font-bold text-xl uppercase tracking-widest">Fundación JPLD</h1>
-            <p className="text-sm text-slate-500">Comprobante de Pago</p>
+            <h1 className="font-bold text-xl uppercase tracking-widest">Comprobante de Pago</h1>
+            <p className="text-sm text-slate-500">Fundación JPLD</p>
           </div>
         </div>
 
@@ -217,7 +217,7 @@ export default async function TicketPage({ params }: { params: Params }) {
         </div>
 
         <div className="text-center text-xs text-slate-500 mt-5 print:mt-3">
-          <p>¡Gracias por tu aportación! · Juntos por los Demás A.C. · Este recibo no tiene validez fiscal.</p>
+          <p>¡Gracias por tu aportación! · Juntos por los Demás A.C. · Este comprobante no tiene validez fiscal.</p>
           <p className="mt-1 print:hidden"><Link href="/privacidad" className="underline">Aviso de privacidad</Link></p>
         </div>
       </div>

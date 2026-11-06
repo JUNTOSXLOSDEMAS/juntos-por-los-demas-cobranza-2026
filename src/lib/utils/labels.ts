@@ -31,7 +31,17 @@ const CATEGORIES: Record<string, string> = {
   PARTICULAR: 'Particular',
 };
 
+// estado del paciente
+const PATIENT_STATUSES: Record<string, string> = {
+  ACTIVE: 'Activo',
+  SUSPENDED: 'Suspendido',
+  INACTIVE: 'Baja Definitiva',
+};
+
 export const paymentMethodLabel = (value: string) => lookup(PAYMENT_METHODS, value);
 export const paymentStatusText = (value: string) => lookup(PAYMENT_STATUSES, value);
 export const chargeStatusText = (value: string) => lookup(CHARGE_STATUSES, value);
 export const categoryLabel = (value: string) => lookup(CATEGORIES, value);
+export const patientStatusLabel = (value: string) => lookup(PATIENT_STATUSES, value);
+// para el prop "items" de los selectores: sin el, el selector muestra el valor interno (ACTIVE)
+export const PATIENT_STATUS_ITEMS: Record<string, string> = PATIENT_STATUSES;

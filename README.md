@@ -2,7 +2,8 @@
 
 Sistema para administrar pacientes, mensualidades y pagos de la fundación Juntos por los Demás, en Todos Santos, Baja California Sur. Reúne la atención de recepción, la conciliación de transferencias y los reportes de administración y contabilidad.
 
-![Juntos por los Demás, Sistema de Cobranza](public/nuevo_logo_jpld.png)
+<img src="public/juntosxlosdemas_cuadrado_fondo_blanco.png" alt="Juntos por los Demás, Sistema de Cobranza" width="160">
+
 
 ## Contenido
 
