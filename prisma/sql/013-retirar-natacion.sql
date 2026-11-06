@@ -6,7 +6,7 @@
 -- Seleccionar cada bloque y usar "Run selected".
 --
 -- ORDEN:
---   REVISION PREVIA (solo lectura): "pacientes_con_natacion" debe dar 0 filas.
+--   REVISION PREVIA (solo lectura): la primera consulta debe dar 0 filas (pacientes con NATACION a secas).
 --   Si trae filas, NO corras el bloque 1: el bloque no borra nada mientras haya pacientes, pero hay que
 --   decidir con la fundacion a que servicio pasa cada uno (editar al paciente en Cobranza) y repetir la
 --   revision. Los pacientes dados de baja tambien cuentan: conservan su historial con ese servicio.
@@ -25,6 +25,7 @@ WHERE upper(s."name") IN ('NATACIÓN', 'NATACION')
 ORDER BY p."fullName";
 
 -- Informativa: el servicio y sus tarifas (se espera 1 servicio y todas las tarifas inactivas).
+-- Si "tarifas_activas" sale mayor a 0, revisalas antes de correr el bloque 1: tambien se borran.
 SELECT s."id", s."name", count(sp."id") AS tarifas, count(sp."id") FILTER (WHERE sp."isActive") AS tarifas_activas
 FROM "Service" s
 LEFT JOIN "ServicePrice" sp ON sp."serviceId" = s."id"
