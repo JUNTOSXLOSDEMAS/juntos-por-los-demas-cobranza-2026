@@ -17,6 +17,8 @@ import { PaymentMethod, Charge } from '@prisma/client';
 import { Trash2, BadgePercent } from 'lucide-react';
 import { computePaymentTotals, maxCustomDiscount, validateCustomDiscount } from '@/lib/billing/payment-totals';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
+import { CAPTURE_PAYMENT_METHODS } from '@/lib/billing/payment-methods';
+import { paymentMethodLabel } from '@/lib/utils/labels';
 
 type PendingCharge = Charge & { calculatedLateFee: number };
 
@@ -306,19 +308,15 @@ export function PaymentModal({
               <Select 
                 value={paymentMethod} 
                 onValueChange={(v) => setPaymentMethod(v as PaymentMethod)}
-                items={{
-                  CASH: 'Efectivo',
-                  CARD: 'Tarjeta',
-                  TRANSFER: 'Transferencia'
-                }}
+                items={Object.fromEntries(CAPTURE_PAYMENT_METHODS.map(method => [method, paymentMethodLabel(method)]))}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Seleccionar método de pago" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="CASH">Efectivo</SelectItem>
-                  <SelectItem value="CARD">Tarjeta</SelectItem>
-                  <SelectItem value="TRANSFER">Transferencia</SelectItem>
+                  {CAPTURE_PAYMENT_METHODS.map(method => (
+                    <SelectItem key={method} value={method}>{paymentMethodLabel(method)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
