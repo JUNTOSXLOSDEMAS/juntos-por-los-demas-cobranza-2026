@@ -15,6 +15,7 @@ import { SessionsModal } from './SessionsModal';
 import { BajaDialog, type BajaPatient } from '@/components/cobranza/BajaDialog';
 import type { getPatientsWithPaymentStatus } from '@/lib/actions/patient.actions';
 import { formatModality } from '@/lib/billing/packages';
+import { isConsultationPatient } from '@/lib/billing/consultation';
 import type { SessionBalance } from '@/lib/billing/sessions';
 import { EMPTY_VALUE } from '@/lib/utils/format';
 import { categoryLabel } from '@/lib/utils/labels';
@@ -44,7 +45,8 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
 
   const openBaja = (patient: BajaPatient) => setBajaPatient(patient);
 
-  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE'), [patients]);
+  // el paciente fijo de las consultas medicas no es una persona inscrita: solo se ve en Cobranza
+  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE' && !isConsultationPatient(p.id)), [patients]);
   const sorters = useMemo(() => ({
     folio: (p: PatientItem) => p.folio,
     fullName: (p: PatientItem) => p.fullName,

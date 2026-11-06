@@ -28,7 +28,7 @@ export function buildConsultationConcept(note?: string | null): string {
 export function consultationNameFromConcept(concept: string | null | undefined): string | null {
   const text = concept?.trim();
   if (!text) return null;
-  const match = /^Consulta médica(?:\s*-\s*(.*))?$/s.exec(text);
+  const match = /^Consulta médica(?:\s*-\s*([\s\S]*))?$/.exec(text);
   // el concepto se puede editar en el recibo: si ya no empieza igual se muestra completo
   if (!match) return text;
   return match[1]?.trim() || null;

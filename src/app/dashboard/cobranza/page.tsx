@@ -7,6 +7,7 @@ import { currentMexicoMonth } from '@/lib/reports/params';
 import { formatMXN, monthLabel } from '@/lib/utils/format';
 import { StatCard } from '@/components/reports/StatCard';
 import { RevisarBajasButton } from './RevisarBajasButton';
+import { ConsultaMedicaButton } from './ConsultaMedicaButton';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode as demoModeEnabled } from '@/lib/demo-mode';
 import { canWrite } from '@/lib/roles';
@@ -68,6 +69,15 @@ export default async function CobranzaPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Control de Cobranza">
+        {canEdit && !isDemoMode && (
+          <ConsultaMedicaButton
+            recordedBy={user?.name || 'Desconocido'}
+            canWaiveLateFee={isAdmin}
+            quarterlyDiscountPct={quarterlyDiscountPct}
+            lateFeePct={lateFeePct}
+            graceDays={graceDays}
+          />
+        )}
         {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} weeks={Math.max(1, settings?.weeksBeforeSuspension ?? 4)} />}
       </PageHeader>
 
