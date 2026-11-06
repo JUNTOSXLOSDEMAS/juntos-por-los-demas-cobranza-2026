@@ -2,12 +2,14 @@ import { PrismaClient } from '@prisma/client';
 import {
   buildCapacitacion,
   CAP_PREFIX,
+  PRACTICE_CONSULTATION_PREFIX,
   PRACTICE_NAME_PREFIX,
   PRACTICE_SERVICE_PREFIX,
   PRACTICE_SHEET,
   PRACTICE_USERNAME_PREFIX,
 } from './mock-data/capacitacion';
 import { nowInMexico } from '../src/lib/utils/financial-rules';
+import { CONSULTATION_PATIENT_ID } from '../src/lib/billing/consultation';
 
 // Pacientes de practica para la capacitacion. Se pueden cargar en la base real: todo lleva el prefijo
 // "cap-" en el id o empieza con "PRUEBA" en el nombre, y el borrado quita exactamente eso.
@@ -57,6 +59,29 @@ const hasHostOverride = /[?&]host=/i.test(url) || /@[^/]*,/.test(url);
 const isLocal = !hasHostOverride && (host === 'localhost' || host === '127.0.0.1');
 const prisma = new PrismaClient({ datasources: { db: { url } } });
 
+// consultas medicas de practica con sus pagos. "mixedPaymentIds" son pagos que cubren una consulta de practica
+// junto con otro cargo (una consulta real, por ejemplo): borrarlos se llevaria dinero real, asi que se avisa
+async function practiceConsultations(since: Date | null) {
+  if (!since) return { charges: [], paymentIds: [] as string[], mixedPaymentIds: [] as string[] };
+  const charges = await prisma.charge.findMany({
+    where: {
+      patientId: CONSULTATION_PATIENT_ID,
+      concept: { startsWith: PRACTICE_CONSULTATION_PREFIX, mode: 'insensitive' },
+      createdAt: { gte: since },
+    },
+    select: { id: true, concept: true, baseAmount: true, status: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const chargeIds = charges.map(c => c.id);
+  const allocations = await prisma.paymentCharge.findMany({ where: { chargeId: { in: chargeIds } }, select: { paymentId: true } });
+  const paymentIds = [...new Set(allocations.map(a => a.paymentId))];
+  const mixed = await prisma.paymentCharge.findMany({
+    where: { paymentId: { in: paymentIds }, chargeId: { notIn: chargeIds } },
+    select: { paymentId: true },
+  });
+  return { charges, paymentIds, mixedPaymentIds: [...new Set(mixed.map(m => m.paymentId))] };
+}
+
 // todo lo de practica: lo cargado por este script (cap-) y, si se da --desde, lo que el personal creo con el
 // prefijo PRUEBA a partir de esa fecha. Un paciente "Prueba ..." anterior (de cuando se probo el sistema) puede
 // tener pagos reales: sin la fecha de inicio nunca se borra.
@@ -70,14 +95,30 @@ async function practiceScope(since: Date | null) {
     },
     select: { id: true, fullName: true },
   });
-  const ids = patients.map(p => p.id);
+  // el paciente fijo de las consultas es real (lo crea el SQL 011): nunca se borra, aunque su nombre coincidiera
+  const ids = patients.map(p => p.id).filter(id => id !== CONSULTATION_PATIENT_ID);
+
+  // consultas medicas de practica: cargos al paciente fijo cuyo concepto lleva un nombre PRUEBA. Solo con --desde,
+  // y solo los creados desde entonces, para no llevarse una consulta real que un dia tuviera un nombre parecido
+  const consultation = await practiceConsultations(since);
+  const consultIds = consultation.charges.map(c => c.id);
+  const consultPaymentIds = consultation.paymentIds;
+
   return {
     patients,
     ids,
+    consultation,
     sessionMovement: { patientId: { in: ids } },
-    paymentCharge: { OR: [{ payment: { patientId: { in: ids } } }, { charge: { patientId: { in: ids } } }] },
-    payment: { patientId: { in: ids } },
-    charge: { patientId: { in: ids } },
+    paymentCharge: {
+      OR: [
+        { payment: { patientId: { in: ids } } },
+        { charge: { patientId: { in: ids } } },
+        { chargeId: { in: consultIds } },
+        { paymentId: { in: consultPaymentIds } },
+      ],
+    },
+    payment: { OR: [{ patientId: { in: ids } }, { id: { in: consultPaymentIds } }] },
+    charge: { OR: [{ patientId: { in: ids } }, { id: { in: consultIds } }] },
     patientService: { patientId: { in: ids } },
     patient: { id: { in: ids } },
     servicePrice: { service: { name: { startsWith: PRACTICE_SERVICE_PREFIX, mode: 'insensitive' as const } } },
@@ -102,7 +143,7 @@ async function counts(scope: Scope) {
       prisma.user.count({ where: scope.user }),
       prisma.reconciliationSheet.count({ where: scope.sheet }),
     ]);
-  return { patients: scope.ids.length, patientServices, charges, payments, paymentCharges, sessionMovements, services, servicePrices, users, sheets };
+  return { patients: scope.ids.length, patientServices, charges, payments, paymentCharges, sessionMovements, services, servicePrices, users, sheets, consultations: scope.consultation.charges.length };
 }
 
 function printCounts(title: string, c: Record<string, number>) {
@@ -116,7 +157,8 @@ function printCounts(title: string, c: Record<string, number>) {
   servicios PRUEBA:      ${c.services ?? 0}
   tarifas PRUEBA:        ${c.servicePrices ?? 0}
   usuarios practica*:    ${c.users ?? 0}
-  hoja CRM de practica:  ${c.sheets ?? 0}`);
+  hoja CRM de practica:  ${c.sheets ?? 0}
+  consultas PRUEBA:      ${c.consultations ?? 0}  (ya cuentan dentro de cargos y pagos)`);
 }
 
 // orden que respeta las llaves foraneas
@@ -228,6 +270,19 @@ async function runRevert() {
     console.log(`  ${p.fullName}  ${p.folio ?? ''}  ${p.payments.length} pago(s)  $${total.toFixed(2)}`);
   }
   const usuarios = await prisma.user.findMany({ where: scope.user, select: { username: true, role: true, isActive: true } });
+  // consultas medicas de practica: cargos al paciente fijo real; se listan una por una porque son dinero
+  if (scope.consultation.charges.length > 0) {
+    console.log('\nConsultas médicas de práctica que se borran (concepto, monto y estado; son cargos de «Juntos por un Caminar»):');
+    for (const c of scope.consultation.charges) console.log(`  ${c.concept}  $${c.baseAmount.toFixed(2)}  ${c.status}`);
+    console.log(`  Pagos que se borran junto con ellas: ${scope.consultation.paymentIds.length}`);
+  }
+  // un pago que cubre una consulta de practica y ademas otro cargo (una consulta real) no se puede borrar sin llevarse dinero real
+  if (scope.consultation.mixedPaymentIds.length > 0) {
+    throw new Error(
+      `${scope.consultation.mixedPaymentIds.length} pago(s) cubren una consulta de práctica junto con otro cargo (una consulta real, por ejemplo). ` +
+      'Borrarlos se llevaría dinero real. Anula ese pago desde el historial de «Juntos por un Caminar» y vuelve a correr --revert.'
+    );
+  }
   console.log(`\nUsuarios que se borran: ${usuarios.map(u => `${u.username} (${u.role})`).join(', ') || 'ninguno'}`);
   const servicios = await prisma.service.findMany({ where: scope.service, select: { name: true } });
   console.log(`Servicios que se borran: ${servicios.map(s => s.name).join(', ') || 'ninguno'}`);
@@ -277,11 +332,14 @@ async function runVerificar() {
   if (!since || Number.isNaN(since.getTime())) throw new Error('Falta --desde con la fecha en que empezó la práctica (ISO, la que imprimió la carga).');
   const scope = await practiceScope(since);
   const notPractice = { notIn: scope.ids };
+  // las consultas de practica son del paciente fijo pero ya son de practica: no se listan como cambios reales
+  const notPracticeCharge = { notIn: scope.consultation.charges.map(c => c.id) };
+  const notPracticePayment = { notIn: scope.consultation.paymentIds };
 
   const [patients, payments, charges] = await Promise.all([
     prisma.patient.findMany({ where: { id: notPractice, updatedAt: { gte: since } }, select: { fullName: true, status: true, updatedAt: true }, orderBy: { updatedAt: 'desc' }, take: 50 }),
-    prisma.payment.findMany({ where: { patientId: notPractice, createdAt: { gte: since } }, select: { receiptNumber: true, finalAmountPaid: true, recordedBy: true, status: true, createdAt: true, patient: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    prisma.charge.findMany({ where: { patientId: notPractice, updatedAt: { gte: since }, OR: [{ status: 'CANCELLED' }, { concept: { not: null } }] }, select: { concept: true, status: true, baseAmount: true, updatedAt: true, patient: { select: { fullName: true } } }, orderBy: { updatedAt: 'desc' }, take: 50 }),
+    prisma.payment.findMany({ where: { patientId: notPractice, id: notPracticePayment, createdAt: { gte: since } }, select: { receiptNumber: true, finalAmountPaid: true, recordedBy: true, status: true, createdAt: true, patient: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.charge.findMany({ where: { patientId: notPractice, id: notPracticeCharge, updatedAt: { gte: since }, OR: [{ status: 'CANCELLED' }, { concept: { not: null } }] }, select: { concept: true, status: true, baseAmount: true, updatedAt: true, patient: { select: { fullName: true } } }, orderBy: { updatedAt: 'desc' }, take: 50 }),
   ]);
 
   console.log(`Cambios a pacientes reales desde ${since.toISOString()}:\n`);
