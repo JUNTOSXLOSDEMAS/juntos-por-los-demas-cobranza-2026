@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { availableSessions, lockPatient, ONE_TIME_SERVICE_INCLUDE } from '@/lib/billing/session-balance';
 import { nowInMexico } from '@/lib/utils/financial-rules';
+import { CONSULTATION_PATIENT_LOCKED, isConsultationPatient } from '@/lib/billing/consultation';
 import { buildPackageConcept, isValidQuantity, MAX_PACKAGE_QUANTITY, packageTotal } from '@/lib/billing/packages';
 import { isValidAdjustment, MAX_SESSION_ADJUSTMENT, MAX_SESSION_NOTE_LENGTH, type SessionBalance } from '@/lib/billing/sessions';
 import { logActionError } from '@/lib/utils/errors';
@@ -78,6 +79,7 @@ export async function buySessions(patientId: string, quantity: number, servicePr
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
+  if (isConsultationPatient(patientId)) return { success: false as const, error: CONSULTATION_PATIENT_LOCKED };
   if (!isValidQuantity(quantity)) {
     return { success: false as const, error: `La cantidad debe ser un número entero entre 1 y ${MAX_PACKAGE_QUANTITY}.` };
   }
@@ -162,6 +164,7 @@ export async function registerSessionUse(patientId: string, notes?: string) {
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
+  if (isConsultationPatient(patientId)) return { success: false as const, error: CONSULTATION_PATIENT_LOCKED };
   const note = cleanNote(notes);
   if (!note.ok) return { success: false as const, error: note.error };
 
@@ -202,6 +205,7 @@ export async function adjustSessions(patientId: string, delta: number, reason: s
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
+  if (isConsultationPatient(patientId)) return { success: false as const, error: CONSULTATION_PATIENT_LOCKED };
   if (!isValidAdjustment(delta)) {
     return { success: false as const, error: `El ajuste debe ser un entero distinto de cero, hasta ${MAX_SESSION_ADJUSTMENT}.` };
   }

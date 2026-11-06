@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { mexicoMonthRange, mexicoYearMonth } from '@/lib/utils/financial-rules';
 import { normalizeReason } from '@/lib/suspension-reasons';
 import { roundMoney } from '@/lib/billing/packages';
+import { CONSULTATION_PATIENT_ID } from '@/lib/billing/consultation';
 
 // Consultas de bajas y altas para los reportes. Solo lectura y solo desde componentes de
 // servidor que ya validaron la sesion; no vive en un archivo "use server".
@@ -43,7 +44,9 @@ export async function getChurn(start: Date, end: Date): Promise<ChurnRow[]> {
   const patients = await prisma.patient.findMany({
     where: {
       status: { in: ['SUSPENDED', 'INACTIVE'] },
-      deactivatedAt: { gte: start, lt: end }
+      deactivatedAt: { gte: start, lt: end },
+      // el paciente fijo de las consultas medicas no es una baja
+      id: { not: CONSULTATION_PATIENT_ID }
     },
     include: {
       services: { include: { service: true } },
@@ -68,7 +71,8 @@ export async function getChurn(start: Date, end: Date): Promise<ChurnRow[]> {
 
 export async function getNewPatients(start: Date, end: Date): Promise<NewPatientRow[]> {
   const patients = await prisma.patient.findMany({
-    where: { createdAt: { gte: start, lt: end } },
+    // el paciente fijo de las consultas medicas no es un alta: no es una persona que se inscribio
+    where: { createdAt: { gte: start, lt: end }, id: { not: CONSULTATION_PATIENT_ID } },
     include: { services: { include: { service: true } } },
     orderBy: { createdAt: 'desc' }
   });
