@@ -164,6 +164,7 @@ export async function registerSessionUse(patientId: string, notes?: string) {
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
+  if (isConsultationPatient(patientId)) return { success: false as const, error: CONSULTATION_PATIENT_LOCKED };
   const note = cleanNote(notes);
   if (!note.ok) return { success: false as const, error: note.error };
 
@@ -204,6 +205,7 @@ export async function adjustSessions(patientId: string, delta: number, reason: s
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
+  if (isConsultationPatient(patientId)) return { success: false as const, error: CONSULTATION_PATIENT_LOCKED };
   if (!isValidAdjustment(delta)) {
     return { success: false as const, error: `El ajuste debe ser un entero distinto de cero, hasta ${MAX_SESSION_ADJUSTMENT}.` };
   }

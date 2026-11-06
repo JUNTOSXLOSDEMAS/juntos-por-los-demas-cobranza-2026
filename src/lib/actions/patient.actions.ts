@@ -10,7 +10,7 @@ import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, t
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { computePaymentColor } from '@/lib/billing/payment-status';
-import { CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
+import { CONSULTATION_PATIENT_ID, CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 const MAX_NAME_LENGTH = 120;
@@ -68,6 +68,11 @@ async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean;
   });
   if (!price) {
     return { ok: false as const, error: 'La tarifa seleccionada ya no está disponible. Recarga la página.' };
+  }
+
+  // la consulta medica se cobra al paciente fijo desde su boton, no se inscribe a una persona
+  if (price.serviceId === CONSULTATION_SERVICE_ID) {
+    return { ok: false as const, error: 'La Consulta Médica no se puede asignar a un paciente. Se cobra desde su botón en Cobranza.' };
   }
 
   const isOneTime = price.service.isOneTime;
@@ -483,6 +488,8 @@ export async function getPatientsForSuspension() {
   const patients = await prisma.patient.findMany({
     where: {
       status: 'ACTIVE',
+      // el paciente fijo de las consultas no es una persona que pueda dejar de pagar
+      id: { not: CONSULTATION_PATIENT_ID },
       charges: {
         some: {
           status: 'PENDING',
@@ -513,7 +520,7 @@ export async function suspendPatients(patientIds: string[], reason: string) {
   try {
     // solo pacientes activos: asi la fecha de baja de quien ya estaba dado de baja no se mueve
     await prisma.patient.updateMany({
-      where: { id: { in: patientIds }, status: 'ACTIVE' },
+      where: { id: { in: patientIds.filter(id => !isConsultationPatient(id)) }, status: 'ACTIVE' },
       data: {
         status: 'SUSPENDED',
         suspensionReason: validReason.reason,
@@ -534,6 +541,7 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
   if (!access.ok) return { success: false, error: access.error };
 
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
   // un concepto vacio haria que el cargo se trate como mensualidad en el cobro
   const checkedConcept = cleanText(concept, 'El concepto del cargo', { max: MAX_CHARGE_CONCEPT, required: true });
   if (!checkedConcept.ok) return { success: false, error: checkedConcept.error };

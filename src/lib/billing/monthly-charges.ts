@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { getBusinessDays, nowInMexico } from '@/lib/utils/financial-rules';
 import { planMonthlyCharges } from '@/lib/billing/monthly-plan';
+import { CONSULTATION_PATIENT_ID } from '@/lib/billing/consultation';
 
 // Genera la mensualidad del mes en curso a cada paciente activo con servicio mensual.
 // No vive en un archivo "use server" para no quedar expuesta como endpoint sin permisos.
@@ -19,7 +20,8 @@ export async function generateMonthlyCharges() {
   );
 
   const activePatients = await prisma.patient.findMany({
-    where: { status: 'ACTIVE' },
+    // el paciente fijo de las consultas medicas nunca lleva mensualidad, aunque el servicio cambie de tipo
+    where: { status: 'ACTIVE', id: { not: CONSULTATION_PATIENT_ID } },
     include: { services: { include: { service: true } } }
   });
 

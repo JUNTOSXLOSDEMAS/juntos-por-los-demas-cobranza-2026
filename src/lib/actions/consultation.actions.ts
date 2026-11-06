@@ -27,7 +27,8 @@ export async function registerConsultation(note?: string) {
     const [patient, price] = await Promise.all([
       prisma.patient.findUnique({ where: { id: CONSULTATION_PATIENT_ID }, select: { status: true } }),
       prisma.servicePrice.findFirst({
-        where: { serviceId: CONSULTATION_SERVICE_ID, isActive: true },
+        // la tarifa de una consulta: si se agrega otro paquete al servicio no se cobra por error
+        where: { serviceId: CONSULTATION_SERVICE_ID, isActive: true, frequency: 1 },
         orderBy: { effectiveDate: 'desc' },
         select: { monthlyPrice: true },
       }),

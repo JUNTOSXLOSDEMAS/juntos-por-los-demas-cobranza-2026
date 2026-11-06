@@ -44,7 +44,9 @@ export async function getChurn(start: Date, end: Date): Promise<ChurnRow[]> {
   const patients = await prisma.patient.findMany({
     where: {
       status: { in: ['SUSPENDED', 'INACTIVE'] },
-      deactivatedAt: { gte: start, lt: end }
+      deactivatedAt: { gte: start, lt: end },
+      // el paciente fijo de las consultas medicas no es una baja
+      id: { not: CONSULTATION_PATIENT_ID }
     },
     include: {
       services: { include: { service: true } },

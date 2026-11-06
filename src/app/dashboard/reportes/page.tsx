@@ -16,6 +16,7 @@ import { roundMoney } from '@/lib/billing/packages';
 import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
 import { formatMXN, MONTH_NAMES } from '@/lib/utils/format';
 import { paymentMethodLabel } from '@/lib/utils/labels';
+import { CONSULTATION_PATIENT_ID, consultationNameFromConcept } from '@/lib/billing/consultation';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,8 +102,15 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         title = `Caja Rápida: ${payment.quickPaymentName}`;
         subtitle = payment.quickPaymentNotes ? `Nota: ${payment.quickPaymentNotes}` : '';
       } else {
-        title = `Paciente: ${payment.patient?.fullName}`;
-        subtitle = `Cubrió ${payment.chargeAllocations?.length} mes(es)`;
+        if (payment.patientId === CONSULTATION_PATIENT_ID) {
+          // las consultas medicas se cobran a un paciente fijo: lo que importa es el nombre anotado
+          const names = payment.chargeAllocations.map(a => consultationNameFromConcept(a.charge.concept)).filter(Boolean);
+          title = names.length > 0 ? `Consulta médica: ${names.join(' · ')}` : 'Consulta médica';
+          subtitle = '';
+        } else {
+          title = `Paciente: ${payment.patient?.fullName}`;
+          subtitle = `Cubrió ${payment.chargeAllocations?.length} mes(es)`;
+        }
       }
     }
     return {
