@@ -33,6 +33,8 @@ Sistema para administrar pacientes, mensualidades y pagos de la fundación Junto
 
 El sistema calcula mora y descuentos de acuerdo con sus reglas configuradas. Los pagos anulados conservan su historial y devuelven los cargos correspondientes a pendientes. Una transferencia queda pendiente hasta que se concilia.
 
+**Estado de pago en Cobranza:** verde si pagó en un mes anterior; si pagó este mes, amarillo, rosa, azul o morado según la semana (1–7, 8–14, 15–21 y 22 en adelante). Con la mensualidad del mes sin pagar, el atraso usa la misma escala por día del mes y pasa a naranja del día 29. «Suspendido (Adeudo)» aparece cuando queda una mensualidad vencida de un mes anterior: es solo la insignia, el paciente sigue activo hasta que se le da de baja. «Pendiente Validar» (cian) es una transferencia sin conciliar.
+
 **Límites actuales:** el proceso mensual toma el primer servicio del paciente; los servicios de pago único y las becas de $0 no generan mensualidad. El reporte de valoraciones consulta registros históricos: la captura de caja rápida fue retirada. Las decisiones de tarifas, los recorridos de capacitación y la aceptación de la fundación deben validarse antes de dar por concluida una entrega.
 
 ## Roles y acceso
