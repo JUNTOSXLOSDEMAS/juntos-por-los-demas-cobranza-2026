@@ -10,6 +10,7 @@ import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, t
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { computePaymentColor } from '@/lib/billing/payment-status';
+import { CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 const MAX_NAME_LENGTH = 120;
@@ -48,7 +49,8 @@ type PatientInput = {
 export async function getServicePrices() {
   await assertAuthorized();
   return prisma.servicePrice.findMany({
-    where: { isActive: true },
+    // la consulta medica se cobra desde su boton: no se ofrece para dar de alta a un paciente
+    where: { isActive: true, serviceId: { not: CONSULTATION_SERVICE_ID } },
     include: { service: true },
     orderBy: [{ service: { name: 'asc' } }, { frequency: 'asc' }, { scheduleType: 'asc' }, { monthlyPrice: 'desc' }]
   });
@@ -219,6 +221,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
 
   const input = checkPatientInput(data);
   if (!input.ok) return { success: false, error: input.error };
@@ -315,6 +318,7 @@ export async function updatePatientStatus(patientId: string, status: PatientStat
   const access = await authorize('ADMIN', 'STAFF');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
   if (!isPatientStatus(status)) return { success: false, error: 'El estatus del paciente no es válido.' };
   const validReason = validateReason(status, reason);
   if (!validReason.ok) return { success: false, error: validReason.error };

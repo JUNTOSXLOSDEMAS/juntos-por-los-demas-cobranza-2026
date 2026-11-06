@@ -37,6 +37,7 @@ const CUALQUIERA = 'cualquiera'; // cualquier usuario con sesion (lecturas)
 type Permiso = readonly string[] | typeof CUALQUIERA;
 
 const MATRIZ: Record<string, Record<string, Permiso>> = {
+  'consultation.actions': { registerConsultation: ESCRITURA },
   'patient-helpers.actions': { getAllActivePatients: CUALQUIERA },
   'patient.actions': {
     getServicePrices: CUALQUIERA,
