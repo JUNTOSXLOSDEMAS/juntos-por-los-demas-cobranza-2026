@@ -22,7 +22,7 @@ export default async function CobranzaPage() {
     {
       id: 'demo-patient-1', folio: 'PAC-0001', fullName: 'María González', category: 'FUNDACION', status: 'ACTIVE',
       serviceName: 'Equinoterapia', frequency: 2, scheduleType: 'A', baseAmount: 1800,
-      hasLateFee: false, totalDebt: 1800, paymentColor: 'red', hasPendingTransfer: false,
+      hasLateFee: false, totalDebt: 1800, paymentColor: 'lateBlue', hasPendingTransfer: false,
       pendingCharges: [{ id: 'demo-charge-1', patientId: 'demo-patient-1', periodMonth: new Date().getMonth() + 1, periodYear: new Date().getFullYear(), concept: null, baseAmount: 1800, lateFee: 0, dueDate: new Date(), status: 'PENDING', createdAt: new Date(), updatedAt: new Date(), calculatedLateFee: 0 }]
     },
     {
