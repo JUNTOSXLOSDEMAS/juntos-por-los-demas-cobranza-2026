@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
-// marca del sistema: logo horizontal en el login y en los menus; en la barra del celular, solo el
-// simbolo con el nombre. El recibo impreso conserva su propio logo (el de la fundacion).
+// marca del sistema: solo el simbolo (sin texto) en el login y en los menus; en la barra del celular,
+// el simbolo con el nombre del sistema. El recibo impreso conserva su propio logo (el de la fundacion).
 const LOGO_ALT = 'juntosxlosdemas, Sistema de Cobranza';
 
 export function BrandMark({ variant = 'stacked' }: { variant?: 'stacked' | 'large' | 'inline' }) {
@@ -16,13 +16,13 @@ export function BrandMark({ variant = 'stacked' }: { variant?: 'stacked' | 'larg
 
   return (
     <Image
-      src="/nuevo_logo_jpld.png"
+      src="/juntosxlosdemas_cuadrado_fondo_blanco.png"
       alt={LOGO_ALT}
-      width={1468}
-      height={464}
-      sizes={variant === 'large' ? '320px' : '220px'}
+      width={2048}
+      height={2048}
+      sizes={variant === 'large' ? '200px' : '150px'}
       loading="eager"
-      className={variant === 'large' ? 'h-auto w-full max-w-[320px]' : 'h-auto w-full max-w-[220px]'}
+      className={variant === 'large' ? 'h-auto w-full max-w-[200px]' : 'h-auto w-full max-w-[150px]'}
     />
   );
 }
