@@ -13,7 +13,7 @@ export default function NotFound() {
       </span>
       <h1 className="text-2xl font-extrabold text-slate-800">No encontramos esa página</h1>
       <p className="max-w-md text-sm text-slate-500">
-        La dirección no existe o el recibo ya no está disponible. Revisa que esté bien escrita o regresa al inicio.
+        La dirección no existe o el comprobante ya no está disponible. Revisa que esté bien escrita o regresa al inicio.
       </p>
       <Link
         href="/dashboard/cobranza"
