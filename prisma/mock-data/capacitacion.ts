@@ -254,7 +254,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const consultation = catalog.services.find(s => s.name === 'CONSULTA MÉDICA')?.prices.find(p => p.frequency === 1);
   cases.push({
     id: 'C17', role: 'Staff', situation: 'Cobrar una Consulta Médica y verla en su reporte', patient: 'PRUEBA Rosa Medina (la anota quien practica; se cobra a «Juntos por un Caminar»)',
-    steps: 'Cobranza → botón Consulta Médica → escribir el nombre "PRUEBA Rosa Medina" (debe empezar con PRUEBA y un espacio) → Generar y cobrar → Efectivo → Guardar Pago. Luego Reportes → Consultas Médicas.',
+    steps: 'Cobranza → botón Consulta Médica → escribir el nombre "PRUEBA Rosa Medina" (debe empezar con PRUEBA y un espacio) → Generar y cobrar → Efectivo → Guardar Pago. Luego Reportes → Consultas Médicas. Si cierras el cobro sin pagar, el cargo queda pendiente en la fila REAL de «Juntos por un Caminar»: vuelve a Cobrar y bórralo con la basura de la ventana de cobro, y nunca lo cobres junto con una consulta real.',
     expected: `${consultation ? `Total ${money(consultation.monthlyPrice)}` : 'Total del precio vigente de la consulta'}, sin mora, con el concepto "Consulta médica - PRUEBA Rosa Medina". ` +
       'El reporte Consultas Médicas muestra el cobro del mes con ese nombre. La fila «Juntos por un Caminar» no se puede editar ni dar de baja.',
   });

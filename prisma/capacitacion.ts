@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import {
   buildCapacitacion,
   CAP_PREFIX,
@@ -18,7 +18,8 @@ import { CONSULTATION_PATIENT_ID } from '../src/lib/billing/consultation';
 //   npx tsx prisma/capacitacion.ts                            carga (en una base que no es local pide --confirmar-produccion)
 //   npx tsx prisma/capacitacion.ts --resumen [--json]         casos y resultado esperado con los precios de esta base
 //   npx tsx prisma/capacitacion.ts --verificar --desde <ISO>  cambios a datos reales desde que empezo la practica
-//   npx tsx prisma/capacitacion.ts --revert --desde <ISO>     borra lo de practica (--desde = inicio de la practica)
+//   npx tsx prisma/capacitacion.ts --revert --desde <ISO>     borra lo de practica (--desde = inicio de la practica,
+//                                                             ISO con zona horaria; mas de 14 dias pide --aceptar-desde-antiguo)
 //
 // Cualquier opcion que no sea de esta lista aborta: una errata (--reverts, --dryrun) no debe terminar cargando datos.
 // En una base que no es local, escribir exige --confirmar-produccion=<servidor>, con el servidor que se muestra al iniciar.
@@ -26,7 +27,7 @@ import { CONSULTATION_PATIENT_ID } from '../src/lib/billing/consultation';
 // No lee .env.local: DATABASE_URL se pasa a mano, para que el destino sea siempre una decision explicita.
 
 const rawArgs = process.argv.slice(2);
-const KNOWN_FLAGS = ['--dry-run', '--resumen', '--json', '--verificar', '--revert'];
+const KNOWN_FLAGS = ['--dry-run', '--resumen', '--json', '--verificar', '--revert', '--aceptar-desde-antiguo'];
 const KNOWN_VALUES = ['--desde'];
 const argValue = (name: string) => {
   const i = rawArgs.indexOf(name);
@@ -45,6 +46,25 @@ const argValue = (name: string) => {
 }
 const args = new Set(rawArgs);
 const dryRun = args.has('--dry-run');
+
+// --desde: el inicio de la practica, con zona horaria (la que imprimio la carga, en UTC). Una fecha sin zona se
+// leeria en la hora de esta maquina; una muy antigua o futura haria que el borrado alcance mas de lo debido.
+const MAX_SINCE_DAYS = 14;
+function parseSince(): Date {
+  const desde = argValue('--desde');
+  if (!desde) throw new Error('Falta --desde con la fecha en que empezó la práctica (la que imprimió la carga).');
+  const since = new Date(desde);
+  if (Number.isNaN(since.getTime()) || !/(Z|[+-]\d{2}:?\d{2})$/i.test(desde)) {
+    throw new Error('--desde debe ser una fecha ISO completa con zona horaria, por ejemplo 2026-11-23T08:00:00Z (la que imprimió la carga).');
+  }
+  const ageDays = (Date.now() - since.getTime()) / 86_400_000;
+  if (ageDays < -0.01) throw new Error('--desde es una fecha futura.');
+  if (ageDays > MAX_SINCE_DAYS && !args.has('--aceptar-desde-antiguo')) {
+    throw new Error(`--desde es de hace ${Math.floor(ageDays)} días: la práctica no suele durar más de ${MAX_SINCE_DAYS}. Una fecha vieja alcanza más registros de los debidos. Si es correcta, agrega --aceptar-desde-antiguo.`);
+  }
+  console.log(`Desde: ${since.toISOString()}  (${since.toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })}, hora de la Ciudad de México)\n`);
+  return since;
+}
 const confirmation = rawArgs.find(a => a.startsWith('--confirmar-produccion='))?.split('=')[1];
 
 const url = process.env.DATABASE_URL ?? '';
@@ -59,11 +79,18 @@ const hasHostOverride = /[?&]host=/i.test(url) || /@[^/]*,/.test(url);
 const isLocal = !hasHostOverride && (host === 'localhost' || host === '127.0.0.1');
 const prisma = new PrismaClient({ datasources: { db: { url } } });
 
-// consultas medicas de practica con sus pagos. "mixedPaymentIds" son pagos que cubren una consulta de practica
-// junto con otro cargo (una consulta real, por ejemplo): borrarlos se llevaria dinero real, asi que se avisa
-async function practiceConsultations(since: Date | null) {
-  if (!since) return { charges: [], paymentIds: [] as string[], mixedPaymentIds: [] as string[] };
-  const charges = await prisma.charge.findMany({
+// cliente de la base o de una transaccion: la lectura de las consultas se repite dentro del borrado
+type Db = Prisma.TransactionClient;
+
+// consultas medicas de practica con sus pagos.
+//  - paymentIds: pagos que cubren SOLO consultas de practica; se borran completos.
+//  - mixedPaymentIds: pagos vigentes que cubren una consulta de practica junto con otro cargo (una consulta real, por
+//    ejemplo). Borrarlos se llevaria dinero real: el borrado se niega hasta que se anulen.
+//  - Un pago mixto ya ANULADO no bloquea: se conserva con su historial y solo se le quita la asignacion al cargo de
+//    practica (el borrado de PaymentCharge filtra por chargeId). Sin esto, anular el pago no destrabaria nunca el borrado.
+async function practiceConsultations(since: Date | null, db: Db = prisma) {
+  if (!since) return { charges: [], paymentIds: [] as string[], mixedPaymentIds: [] as string[], cancelledMixedIds: [] as string[] };
+  const charges = await db.charge.findMany({
     where: {
       patientId: CONSULTATION_PATIENT_ID,
       concept: { startsWith: PRACTICE_CONSULTATION_PREFIX, mode: 'insensitive' },
@@ -73,13 +100,21 @@ async function practiceConsultations(since: Date | null) {
     orderBy: { createdAt: 'asc' },
   });
   const chargeIds = charges.map(c => c.id);
-  const allocations = await prisma.paymentCharge.findMany({ where: { chargeId: { in: chargeIds } }, select: { paymentId: true } });
-  const paymentIds = [...new Set(allocations.map(a => a.paymentId))];
-  const mixed = await prisma.paymentCharge.findMany({
-    where: { paymentId: { in: paymentIds }, chargeId: { notIn: chargeIds } },
-    select: { paymentId: true },
+  const allocations = await db.paymentCharge.findMany({ where: { chargeId: { in: chargeIds } }, select: { paymentId: true } });
+  const touched = [...new Set(allocations.map(a => a.paymentId))];
+  // pagos que ademas cubren algo fuera de las consultas de practica
+  const outside = await db.paymentCharge.findMany({
+    where: { paymentId: { in: touched }, chargeId: { notIn: chargeIds } },
+    select: { paymentId: true, payment: { select: { status: true } } },
   });
-  return { charges, paymentIds, mixedPaymentIds: [...new Set(mixed.map(m => m.paymentId))] };
+  const mixedAll = new Set(outside.map(o => o.paymentId));
+  const mixedLive = new Set(outside.filter(o => o.payment.status !== 'CANCELLED').map(o => o.paymentId));
+  return {
+    charges,
+    paymentIds: touched.filter(id => !mixedAll.has(id)),
+    mixedPaymentIds: [...mixedLive],
+    cancelledMixedIds: [...mixedAll].filter(id => !mixedLive.has(id)),
+  };
 }
 
 // todo lo de practica: lo cargado por este script (cap-) y, si se da --desde, lo que el personal creo con el
@@ -162,18 +197,18 @@ function printCounts(title: string, c: Record<string, number>) {
 }
 
 // orden que respeta las llaves foraneas
-function deleteOps(scope: Scope) {
+function deleteOps(scope: Scope, db: Db = prisma) {
   return [
-    prisma.sessionMovement.deleteMany({ where: scope.sessionMovement }),
-    prisma.paymentCharge.deleteMany({ where: scope.paymentCharge }),
-    prisma.payment.deleteMany({ where: scope.payment }),
-    prisma.charge.deleteMany({ where: scope.charge }),
-    prisma.patientService.deleteMany({ where: scope.patientService }),
-    prisma.patient.deleteMany({ where: scope.patient }),
-    prisma.servicePrice.deleteMany({ where: scope.servicePrice }),
-    prisma.service.deleteMany({ where: scope.service }),
-    prisma.user.deleteMany({ where: scope.user }),
-    prisma.reconciliationSheet.deleteMany({ where: scope.sheet }),
+    db.sessionMovement.deleteMany({ where: scope.sessionMovement }),
+    db.paymentCharge.deleteMany({ where: scope.paymentCharge }),
+    db.payment.deleteMany({ where: scope.payment }),
+    db.charge.deleteMany({ where: scope.charge }),
+    db.patientService.deleteMany({ where: scope.patientService }),
+    db.patient.deleteMany({ where: scope.patient }),
+    db.servicePrice.deleteMany({ where: scope.servicePrice }),
+    db.service.deleteMany({ where: scope.service }),
+    db.user.deleteMany({ where: scope.user }),
+    db.reconciliationSheet.deleteMany({ where: scope.sheet }),
   ];
 }
 
@@ -250,10 +285,8 @@ async function runLoad() {
 }
 
 async function runRevert() {
-  const desde = argValue('--desde');
-  const since = desde ? new Date(desde) : null;
-  if (desde && (!since || Number.isNaN(since.getTime()))) throw new Error('--desde no es una fecha válida (ISO, por ejemplo 2026-11-23T08:00:00Z).');
-  if (!since) throw new Error('Falta --desde con la fecha en que empezó la práctica (la que imprimió la carga): sin ella solo se borrarían los pacientes cap-, y los PRUEBA que creó el personal se quedarían.');
+  // sin --desde solo se borrarian los pacientes cap-, y los PRUEBA que creo el personal se quedarian
+  const since = parseSince();
   const scope = await practiceScope(since);
   const before = await counts(scope);
   printCounts('Datos de práctica encontrados:', before);
@@ -275,12 +308,18 @@ async function runRevert() {
     console.log('\nConsultas médicas de práctica que se borran (concepto, monto y estado; son cargos de «Juntos por un Caminar»):');
     for (const c of scope.consultation.charges) console.log(`  ${c.concept}  $${c.baseAmount.toFixed(2)}  ${c.status}`);
     console.log(`  Pagos que se borran junto con ellas: ${scope.consultation.paymentIds.length}`);
+    if (scope.consultation.cancelledMixedIds.length > 0) {
+      console.log(
+        `  ${scope.consultation.cancelledMixedIds.length} pago(s) ANULADO(s) cubrían una consulta de práctica junto con otro cargo: ` +
+        'se conservan con su historial y solo se les quita la asignación a la consulta de práctica.'
+      );
+    }
   }
   // un pago que cubre una consulta de practica y ademas otro cargo (una consulta real) no se puede borrar sin llevarse dinero real
   if (scope.consultation.mixedPaymentIds.length > 0) {
     throw new Error(
-      `${scope.consultation.mixedPaymentIds.length} pago(s) cubren una consulta de práctica junto con otro cargo (una consulta real, por ejemplo). ` +
-      'Borrarlos se llevaría dinero real. Anula ese pago desde el historial de «Juntos por un Caminar» y vuelve a correr --revert.'
+      `${scope.consultation.mixedPaymentIds.length} pago(s) vigentes cubren una consulta de práctica junto con otro cargo (una consulta real, por ejemplo). ` +
+      'Borrarlos se llevaría dinero real. Anula ese pago desde el historial de «Juntos por un Caminar» (el pago anulado se conserva y deja de bloquear) y vuelve a correr --revert.'
     );
   }
   console.log(`\nUsuarios que se borran: ${usuarios.map(u => `${u.username} (${u.role})`).join(', ') || 'ninguno'}`);
@@ -307,7 +346,22 @@ async function runRevert() {
     return;
   }
   requireWriteAllowed();
-  await prisma.$transaction(deleteOps(scope));
+  // las consultas y sus pagos se leyeron arriba, fuera de esta transaccion: si alguien cobro mientras tanto, el
+  // borrado dejaria un pago real descuadrado. Se vuelven a leer dentro, con aislamiento serializable, y si algo
+  // cambio no se borra nada
+  const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  await prisma.$transaction(
+    async (tx) => {
+      const fresh = await practiceConsultations(since, tx);
+      const changed =
+        fresh.mixedPaymentIds.length > 0 ||
+        !sameIds(fresh.charges.map(c => c.id), scope.consultation.charges.map(c => c.id)) ||
+        !sameIds(fresh.paymentIds, scope.consultation.paymentIds);
+      if (changed) throw new Error('Las consultas de práctica cambiaron mientras se preparaba el borrado (alguien cobró). No se borró nada: vuelve a correr --revert --dry-run y luego --revert.');
+      for (const op of deleteOps(scope, tx)) await op;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 60_000 }
+  );
   printCounts('\nDespués de borrar:', await counts(await practiceScope(since)));
   console.log('\nListo. Los datos reales no se tocaron.');
 }
@@ -327,9 +381,7 @@ async function runResumen() {
 // cambios a datos REALES desde que empezo la practica: sirve para revisar que nadie toco un paciente
 // real por error. Incluye el trabajo real del dia, asi que es una lista para revisar, no una alarma.
 async function runVerificar() {
-  const desde = argValue('--desde');
-  const since = desde ? new Date(desde) : null;
-  if (!since || Number.isNaN(since.getTime())) throw new Error('Falta --desde con la fecha en que empezó la práctica (ISO, la que imprimió la carga).');
+  const since = parseSince();
   const scope = await practiceScope(since);
   const notPractice = { notIn: scope.ids };
   // las consultas de practica son del paciente fijo pero ya son de practica: no se listan como cambios reales
@@ -338,17 +390,25 @@ async function runVerificar() {
 
   const [patients, payments, charges] = await Promise.all([
     prisma.patient.findMany({ where: { id: notPractice, updatedAt: { gte: since } }, select: { fullName: true, status: true, updatedAt: true }, orderBy: { updatedAt: 'desc' }, take: 50 }),
-    prisma.payment.findMany({ where: { patientId: notPractice, id: notPracticePayment, createdAt: { gte: since } }, select: { receiptNumber: true, finalAmountPaid: true, recordedBy: true, status: true, createdAt: true, patient: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    prisma.charge.findMany({ where: { patientId: notPractice, id: notPracticeCharge, updatedAt: { gte: since }, OR: [{ status: 'CANCELLED' }, { concept: { not: null } }] }, select: { concept: true, status: true, baseAmount: true, updatedAt: true, patient: { select: { fullName: true } } }, orderBy: { updatedAt: 'desc' }, take: 50 }),
+    prisma.payment.findMany({ where: { patientId: notPractice, id: notPracticePayment, createdAt: { gte: since } }, select: { id: true, receiptNumber: true, finalAmountPaid: true, recordedBy: true, status: true, createdAt: true, patient: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    prisma.charge.findMany({ where: { patientId: notPractice, id: notPracticeCharge, updatedAt: { gte: since }, OR: [{ status: 'CANCELLED' }, { concept: { not: null } }] }, select: { patientId: true, concept: true, status: true, baseAmount: true, updatedAt: true, patient: { select: { fullName: true } } }, orderBy: { updatedAt: 'desc' }, take: 50 }),
   ]);
 
   console.log(`Cambios a pacientes reales desde ${since.toISOString()}:\n`);
   console.log(`Pacientes modificados (${patients.length}):`);
   for (const p of patients) console.log(`  ${p.updatedAt.toISOString()}  ${p.fullName}  →  ${p.status}`);
   console.log(`\nPagos registrados (${payments.length}):`);
-  for (const p of payments) console.log(`  ${p.createdAt.toISOString()}  ${p.receiptNumber ?? ''}  ${p.patient?.fullName ?? ''}  $${p.finalAmountPaid}  ${p.status}  por ${p.recordedBy}`);
+  for (const p of payments) {
+    // un pago que cubre una consulta de practica junto con otra real lleva dinero real: no se oculta, se marca
+    const mixto = scope.consultation.mixedPaymentIds.includes(p.id) ? '  ← MIXTO: cubre una consulta de práctica junto con otro cargo' : '';
+    console.log(`  ${p.createdAt.toISOString()}  ${p.receiptNumber ?? ''}  ${p.patient?.fullName ?? ''}  $${p.finalAmountPaid}  ${p.status}  por ${p.recordedBy}${mixto}`);
+  }
   console.log(`\nCargos extra o cancelados (${charges.length}):`);
-  for (const c of charges) console.log(`  ${c.updatedAt.toISOString()}  ${c.patient.fullName}  ${c.concept ?? 'mensualidad'}  $${c.baseAmount}  ${c.status}`);
+  for (const c of charges) {
+    // el concepto de una consulta lleva el nombre de la persona atendida (dato de salud): esta lista se comparte, no se imprime
+    const concepto = c.patientId === CONSULTATION_PATIENT_ID ? 'Consulta médica (nombre omitido)' : c.concept ?? 'mensualidad';
+    console.log(`  ${c.updatedAt.toISOString()}  ${c.patient.fullName}  ${concepto}  $${c.baseAmount}  ${c.status}`);
+  }
   // lo que no cuelga de un paciente: pagos sin paciente (cobro rapido antiguo), gastos y padrinos
   const [sinPaciente, gastos, padrinos] = await Promise.all([
     prisma.payment.count({ where: { patientId: null, createdAt: { gte: since } } }),
