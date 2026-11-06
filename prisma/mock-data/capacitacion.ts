@@ -2,6 +2,8 @@ import { createMockBuilder, type MockCatalog, type MockData, type MockPatient } 
 import { computeLateFee } from '../../src/lib/utils/financial-rules';
 import { computePaymentTotals, maxCustomDiscount } from '../../src/lib/billing/payment-totals';
 import { roundMoney } from '../../src/lib/billing/packages';
+import { buildConsultationConcept } from '../../src/lib/billing/consultation';
+import { weekOfMonth } from '../../src/lib/billing/payment-status';
 
 // Casos de practica para la capacitacion: pacientes ficticios cuyo nombre empieza con "PRUEBA" y el
 // resultado que el personal debe ver en cada caso. Sin dependencias de base de datos: lo usan el
@@ -10,6 +12,14 @@ import { roundMoney } from '../../src/lib/billing/packages';
 export const CAP_PREFIX = 'cap-';
 // todo lo que el personal cree en la practica tambien empieza asi; el borrado lo usa para encontrarlo
 export const PRACTICE_NAME_PREFIX = 'PRUEBA ';
+// una consulta medica de practica es un cargo al paciente fijo real cuyo concepto lleva el nombre que anoto
+// quien practica: "Consulta médica - PRUEBA ...". Con espacio al final, igual que el nombre de los pacientes
+export const PRACTICE_CONSULTATION_PREFIX = `${buildConsultationConcept(PRACTICE_NAME_PREFIX.trim())} `;
+
+// ¿el concepto de un cargo es de una consulta de practica? Sin distinguir mayusculas, como el filtro de la base
+export function isPracticeConsultationConcept(concept: string | null | undefined): boolean {
+  return typeof concept === 'string' && concept.toLowerCase().startsWith(PRACTICE_CONSULTATION_PREFIX.toLowerCase());
+}
 // con guion y con espacio: "practicante" o "Pruebas de lenguaje" (nombres que podria tener algo real) no coinciden
 export const PRACTICE_USERNAME_PREFIX = 'practica-';
 export const PRACTICE_SERVICE_PREFIX = 'PRUEBA ';
@@ -26,6 +36,15 @@ export type PracticeCase = {
 };
 
 export type PracticeBuild = { data: MockData; cases: PracticeCase[] };
+
+// color y texto del atraso del mes segun la semana; los mismos de PaymentStatusBadge (una prueba lo comprueba)
+const LATE_BY_WEEK = {
+  1: { color: 'amarillo', text: 'Atraso (1ra Sem)' },
+  2: { color: 'rosa', text: 'Atraso (2da Sem)' },
+  3: { color: 'azul', text: 'Atraso (3ra Sem)' },
+  4: { color: 'morado', text: 'Atraso (4ta Sem)' },
+  5: { color: 'naranja', text: 'Atraso (>4 Semanas)' },
+} as const;
 
 const money = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
 
@@ -103,8 +122,9 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const brunoTotals = expectedTotals(bruno, [brunoCharge.id]);
   cases.push({
     id: 'C02', role: 'Staff', situation: 'Cobrar una mensualidad vencida con mora', patient: 'PRUEBA Bruno Díaz',
-    steps: 'Cobranza → Cobrar → marcar la mensualidad del mes anterior → Tarjeta → Guardar Pago.',
-    expected: `Mensualidad ${money(brunoTotals.totalBaseAmount)} + mora ${money(brunoTotals.totalLateFee)} = total ${money(brunoTotals.finalAmountPaid)}.`,
+    steps: 'Cobranza → Cobrar → marcar la mensualidad del mes anterior → abrir el método de pago → Débito → Guardar Pago.',
+    expected: `Mensualidad ${money(brunoTotals.totalBaseAmount)} + mora ${money(brunoTotals.totalLateFee)} = total ${money(brunoTotals.finalAmountPaid)}. ` +
+      'El método de pago ofrece Efectivo, Débito, Crédito, American Express y Transferencia, sin Tarjeta; el recibo dice Débito.',
   });
 
   const carla = practicePatient(3, 'PRUEBA Carla Ruiz', 'HIDROTERAPIA', 1, 'A');
@@ -112,7 +132,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const carlaTotals = expectedTotals(carla, carlaCharges.map(c => c.id));
   cases.push({
     id: 'C03', role: 'Staff', situation: 'Cobrar tres mensualidades juntas (descuento trimestral)', patient: 'PRUEBA Carla Ruiz',
-    steps: 'Cobranza → Cobrar → marcar las tres mensualidades → Efectivo → Guardar Pago.',
+    steps: 'Cobranza → Cobrar → marcar las tres mensualidades → Crédito → Guardar Pago.',
     expected: `Tres mensualidades ${money(carlaTotals.totalBaseAmount)} + mora ${money(carlaTotals.totalLateFee)} − descuento trimestral ${money(carlaTotals.quarterlyDiscount)} = total ${money(carlaTotals.finalAmountPaid)}.`,
   });
 
@@ -162,7 +182,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   const hugoCharge = currentNotDue(hugo);
   cases.push({
     id: 'C08', role: 'Staff', situation: 'Cargo extra y borrar uno capturado por error', patient: 'PRUEBA Hugo Mora',
-    steps: 'Botón + → "Material didáctico" $350 → Generar Cargo. Repetir con un cargo equivocado de $100 y borrarlo con la basura en la ventana de cobro. Volver a Cobrar y cobrar la mensualidad y el material.',
+    steps: 'Botón + → "Material didáctico" $350 → Generar Cargo. Repetir con un cargo equivocado de $100 y borrarlo con la basura en la ventana de cobro. Volver a Cobrar y cobrar la mensualidad y el material con American Express.',
     expected: `El cargo de $100 desaparece. Total a cobrar: mensualidad ${money(hugoCharge.base)} + material $350.00 = ${money(roundMoney(hugoCharge.base + 350))}.`,
   });
 
@@ -190,7 +210,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   cases.push({
     id: 'C11', role: 'Staff', situation: 'Baja por falta de pago, cobrarle y reactivarla', patient: 'PRUEBA Karla Núñez',
     steps: 'Cobranza → Revisar Bajas → marcar SOLO a PRUEBA Karla Núñez → motivo Falta de pago → Suspender. Luego Cobrar su adeudo. Al final, lápiz → Estado del Paciente Activo → Guardar Cambios.',
-    expected: 'Queda Suspendido (Adeudo); aun suspendida se le puede cobrar; al reactivarla vuelve a Activo y ya no aparece en Revisar Bajas.',
+    expected: 'Antes de suspenderla ya dice Suspendido (Adeudo): es un cálculo por sus mensualidades vencidas y sigue activa. Al suspenderla, su Estado del Paciente pasa a Suspendido; aun suspendida se le puede cobrar; al reactivarla vuelve a Activo y ya no aparece en Revisar Bajas.',
   });
 
   const nicolas = practicePatient(12, 'PRUEBA Nicolás Paz', 'CONOCIENDO MI CABALLO', 1, 'A');
@@ -227,6 +247,41 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
     id: 'C16', role: 'Staff', situation: 'Pegar la hoja del CRM desde Excel', patient: null,
     steps: `Conciliación → Hoja del CRM → elegir ${PRACTICE_SHEET.month === 1 ? 'enero' : PRACTICE_SHEET.month} ${PRACTICE_SHEET.year} → Ver → pegar un rango de Excel → Guardar → recargar la página.`,
     expected: 'Lo pegado sigue ahí después de recargar. Practica SOLO en ese mes.',
+  });
+
+  // la consulta medica se cobra siempre a un paciente fijo que crea el SQL 011; este script no lo crea. El nombre
+  // de practica va en la nota de la consulta y debe empezar con "PRUEBA ": asi el borrado reconoce ese cargo
+  const consultation = catalog.services.find(s => s.name === 'CONSULTA MÉDICA')?.prices.find(p => p.frequency === 1);
+  cases.push({
+    id: 'C17', role: 'Staff', situation: 'Cobrar una Consulta Médica y verla en su reporte', patient: 'PRUEBA Rosa Medina (la anota quien practica; se cobra a «Juntos por un Caminar»)',
+    steps: 'Cobranza → botón Consulta Médica → escribir el nombre "PRUEBA Rosa Medina" (debe empezar con PRUEBA y un espacio) → Generar y cobrar → Efectivo → Guardar Pago. Luego Reportes → Consultas Médicas.',
+    expected: `${consultation ? `Total ${money(consultation.monthlyPrice)}` : 'Total del precio vigente de la consulta'}, sin mora, con el concepto "Consulta médica - PRUEBA Rosa Medina". ` +
+      'El reporte Consultas Médicas muestra el cobro del mes con ese nombre. La fila «Juntos por un Caminar» no se puede editar ni dar de baja.',
+  });
+
+  const rosa = practicePatient(16, 'PRUEBA Rosa Núñez', 'PSICOLOGÍA', 1, 'A');
+  currentNotDue(rosa);
+  cases.push({
+    id: 'C18', role: 'Staff', situation: 'Dar de baja desde Cobranza con el bote de basura', patient: 'PRUEBA Rosa Núñez',
+    steps: 'Cobranza → buscar "Rosa Núñez" → bote de basura de su fila → sin elegir motivo probar Dar de baja → elegir "Precios altos" → Dar de baja.',
+    expected: 'Sin motivo no deja dar la baja. Con motivo, el estado pasa a Baja Definitiva, ya no aparece en Pacientes y sale en el Reporte de Bajas. Con Contabilidad el bote no aparece.',
+  });
+
+  // el color del atraso del mes depende del dia en que se practique: se dice cual toca hoy
+  const week = weekOfMonth(now.getDate());
+  const todayLate = LATE_BY_WEEK[week];
+  cases.push({
+    id: 'C19', role: 'Staff', situation: 'Leer los estados de la columna de pago', patient: 'PRUEBA Hugo Mora, PRUEBA Bruno Díaz y PRUEBA Elena Soto (antes de cobrarles)',
+    steps: 'Cobranza → buscar cada nombre → leer la insignia del estado. Hacerlo antes de los casos C02, C05 y C08, que les cambian el estado.',
+    expected: `Hugo Mora debe la mensualidad de este mes: hoy es día ${now.getDate()}, así que dice ${todayLate.text} (${todayLate.color}). ` +
+      'Bruno Díaz debe una mensualidad vencida de un mes anterior: Suspendido (Adeudo), pero sigue activo. Elena Soto tiene una transferencia sin conciliar: Pendiente Validar, en cian.',
+  });
+
+  practicePatient(17, 'PRUEBA Tomás Ruiz', 'FISIOTERAPIA A DOMICILIO', 1, 'A');
+  cases.push({
+    id: 'C20', role: 'Staff', situation: 'Fisioterapia a domicilio: restar una sesión', patient: 'PRUEBA Tomás Ruiz',
+    steps: 'Pacientes → botón azul de sesiones de PRUEBA Tomás Ruiz → Comprar sesiones: cantidad 1 → Comprar y cobrar → Efectivo → Guardar Pago. Luego botón azul → Registrar sesión → Confirmar. Comparar con el historial de PRUEBA Irene Vega (caso C09).',
+    expected: 'En el historial de Tomás Ruiz la sesión restada dice «Imposibilidad de Pago»; en el de Irene Vega (Fisioterapia) sigue diciendo «Sesión tomada».',
   });
 
   // ---------- Administracion ----------
@@ -277,8 +332,8 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
 
   cases.push({
     id: 'A07', role: 'Administrador', situation: 'Revisar los reportes', patient: null,
-    steps: 'Reportes → Ingresos del mes; luego Área Comercial, Bajas, Clientes Atrasados y Auditoría.',
-    expected: 'Los cobros de práctica de hoy aparecen en Ingresos (se borrarán al final); el pago anulado en A02 y la transferencia rechazada en C05 no suman.',
+    steps: 'Reportes → Ingresos del mes; luego Área Comercial, Bajas, Clientes Atrasados, Consultas Médicas y Auditoría.',
+    expected: 'Los cobros de práctica de hoy aparecen en Ingresos (se borrarán al final); el pago anulado en A02 y la transferencia rechazada en C05 no suman. La consulta del caso C17 sale en Consultas Médicas y la baja del caso C18 en Bajas.',
   });
 
   // ---------- Contabilidad ----------
@@ -286,7 +341,7 @@ export function buildCapacitacion(now: Date, catalog: MockCatalog, recordedBy: s
   cases.push({
     id: 'K01', role: 'Contabilidad', situation: 'Consultar sin poder cambiar nada', patient: null,
     steps: 'Entrar con la cuenta de Contabilidad y recorrer Cobranza, Pacientes, Conciliación y Reportes.',
-    expected: 'No aparecen Cobrar, editar, aprobar, guardar la hoja ni Configuración.',
+    expected: 'No aparecen Cobrar, editar, dar de baja (bote de basura), Consulta Médica, aprobar, guardar la hoja ni Configuración.',
   });
 
   cases.push({

@@ -91,6 +91,25 @@ export const SCENES = [
     },
   },
   {
+    // va antes de los cobros: C02, C05 y C08 les cambian el estado a estos pacientes
+    id: 'estados', titulo: 'C19 Leer los estados de pago (PRUEBA Hugo Mora, Bruno Díaz y Elena Soto)', medidas: ['escritorio'],
+    async run({ page, as, shot }) {
+      await as('recepcion');
+      await page.goto(COBRANZA);
+      await buscar(page, 'Hugo Mora');
+      await page.highlight({ textStarts: 'Atraso', within: fila('PRUEBA Hugo Mora'), exact: true });
+      await shot('r17-estado-atraso', 'Debe la mensualidad de este mes: el color cambia según el día del mes');
+      await page.goto(COBRANZA);
+      await buscar(page, 'Bruno Díaz');
+      await page.highlight({ text: 'Suspendido (Adeudo)', within: fila('PRUEBA Bruno Díaz'), exact: true });
+      await shot('r17-estado-suspendido', 'Mensualidad vencida de un mes anterior: sigue activo, solo la insignia lo avisa');
+      await page.goto(COBRANZA);
+      await buscar(page, 'Elena Soto');
+      await page.highlight({ text: 'Pendiente Validar', within: fila('PRUEBA Elena Soto'), exact: true });
+      await shot('r17-estado-pendiente', 'Transferencia sin conciliar: Pendiente Validar, en cian');
+    },
+  },
+  {
     id: 'cobrar', titulo: 'C01 Cobrar una mensualidad sin mora (PRUEBA Ana Torres)', medidas: ['escritorio'],
     async run({ page, as, shot }) {
       await as('recepcion');
@@ -404,6 +423,77 @@ export const SCENES = [
       await shot('r15-hoja', 'Pega lo copiado de Excel y pulsa Guardar');
       await page.click({ text: 'Guardar' });
       await page.settle(1500);
+    },
+  },
+
+  {
+    id: 'consulta', titulo: 'C17 Consulta Médica cobrada a «Juntos por un Caminar» (nombre PRUEBA Rosa Medina)', medidas: ['escritorio'],
+    async run({ page, as, shot }) {
+      await as('recepcion');
+      await page.goto(COBRANZA);
+      await page.highlight({ text: 'Consulta Médica' });
+      await shot('r18-consulta-boton', 'El botón Consulta Médica está en el encabezado de Cobranza');
+      await page.click({ text: 'Consulta Médica' });
+      await page.waitText('Nueva Consulta Médica');
+      // el nombre debe empezar con PRUEBA y un espacio: asi el borrado de la practica reconoce este cargo
+      await page.type({ placeholder: 'Ej. María López' }, 'PRUEBA Rosa Medina');
+      await page.highlight({ text: 'Generar y cobrar' });
+      await shot('r18-consulta-nombre', 'Se anota el nombre y se genera el cargo con el precio del catálogo');
+      await page.click({ text: 'Generar y cobrar' });
+      await page.waitText('Registrar Pago - Juntos por un Caminar');
+      await marcarCargos(page);
+      await page.highlight({ text: 'Guardar Pago' });
+      await shot('r18-consulta-cobro', 'La consulta se cobra en la ventana de siempre');
+      await guardarPago(page);
+      await page.goto('/dashboard/reportes/consultas-medicas');
+      await page.settle(800);
+      await shot('r18-consulta-reporte', 'El reporte Consultas Médicas muestra el cobro con el nombre anotado');
+    },
+  },
+  {
+    id: 'baja-cobranza', titulo: 'C18 Baja desde Cobranza con el bote de basura (PRUEBA Rosa Núñez)', medidas: ['escritorio'],
+    async run({ page, as, shot }) {
+      await as('recepcion');
+      await page.goto(COBRANZA);
+      await buscar(page, 'Rosa Núñez');
+      await page.highlight({ label: 'Dar de baja a PRUEBA Rosa Núñez' });
+      await shot('r19-baja-cobranza-boton', 'El bote de basura también está en Cobranza');
+      await page.click({ label: 'Dar de baja a PRUEBA Rosa Núñez' });
+      await page.waitText('Baja definitiva');
+      await elegir(page, { css: '[role=combobox]', within: DIALOGO }, { text: 'Precios altos' });
+      await page.highlight({ text: 'Dar de baja', within: DIALOGO });
+      await shot('r19-baja-cobranza-motivo', 'Elige el motivo de la baja (es obligatorio)');
+      await page.click({ text: 'Dar de baja', within: DIALOGO });
+      await page.settle(1200);
+      await page.highlight({ text: 'Baja Definitiva', within: fila('PRUEBA Rosa Núñez'), exact: true });
+      await shot('r19-baja-cobranza-listo', 'El paciente queda en Baja Definitiva');
+    },
+  },
+  {
+    id: 'domicilio', titulo: 'C20 Fisioterapia a domicilio: Imposibilidad de Pago (PRUEBA Tomás Ruiz)', medidas: ['escritorio'],
+    async run({ page, as, shot }) {
+      await as('recepcion');
+      await page.goto(PACIENTES);
+      await buscar(page, 'Tomás Ruiz', BUSCAR_PACIENTES);
+      await page.click({ textHas: 'sesiones', within: fila('PRUEBA Tomás Ruiz') });
+      await page.waitText('Sesiones - PRUEBA Tomás Ruiz');
+      // domicilio no tiene paquetes que elegir: se compra una sesion con la cantidad que ya trae
+      await page.click({ text: 'Comprar sesiones' });
+      await page.click({ text: 'Comprar y cobrar' });
+      await page.waitText('Registrar Pago');
+      await marcarCargos(page);
+      await guardarPago(page);
+      await page.goto(PACIENTES);
+      await buscar(page, 'Tomás Ruiz', BUSCAR_PACIENTES);
+      await page.click({ textHas: 'sesiones', within: fila('PRUEBA Tomás Ruiz') });
+      await page.waitText('Sesiones - PRUEBA Tomás Ruiz');
+      await page.click({ textHas: 'Registrar', within: DIALOGO });
+      await page.type({ placeholder: 'Ej. visita del martes' }, 'Visita de práctica');
+      await page.click({ text: 'Confirmar', within: DIALOGO });
+      await page.settle(1200);
+      await page.highlight({ text: 'Imposibilidad de Pago', within: DIALOGO, exact: true });
+      await shot('r20-imposibilidad', 'En domicilio la sesión restada dice Imposibilidad de Pago, no Sesión tomada');
+      await page.pressEscape();
     },
   },
 

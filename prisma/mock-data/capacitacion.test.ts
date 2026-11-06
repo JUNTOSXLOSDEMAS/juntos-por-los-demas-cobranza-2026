@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildCapacitacion, CAP_PREFIX, PRACTICE_NAME_PREFIX, PRACTICE_SERVICE_PREFIX, PRACTICE_USERNAME_PREFIX } from './capacitacion';
+import {
+  buildCapacitacion,
+  CAP_PREFIX,
+  isPracticeConsultationConcept,
+  PRACTICE_CONSULTATION_PREFIX,
+  PRACTICE_NAME_PREFIX,
+  PRACTICE_SERVICE_PREFIX,
+  PRACTICE_USERNAME_PREFIX,
+} from './capacitacion';
 import type { MockCatalog } from './build';
+import { buildConsultationConcept } from '../../src/lib/billing/consultation';
+import { paymentStatusLabel } from '../../src/components/cobranza/PaymentStatusBadge';
 
 // catalogo minimo con los servicios que usan los casos y precios redondos para revisar a mano
 const svc = (id: string, name: string, monthlyPrice: number, extra: Partial<MockCatalog['services'][number]> = {}) => ({
@@ -21,6 +31,8 @@ const catalog: MockCatalog = {
     svc('s8', 'PSICOMOTRICIDAD RECREATIVA', 1800),
     svc('s9', 'CONOCIENDO MI CABALLO', 2200),
     svc('s10', 'LOGOFONIATRÍA', 1600),
+    svc('s12-domicilio', 'FISIOTERAPIA A DOMICILIO', 500, { exemptFromLateFee: true, isOneTime: true }),
+    svc('svc-consulta-medica', 'CONSULTA MÉDICA', 700, { exemptFromLateFee: true, isOneTime: true }),
     svc('s11', 'FISIOTERAPIA', 525, {
       exemptFromLateFee: true, isOneTime: true,
       prices: [
@@ -66,7 +78,65 @@ describe('casos de práctica', () => {
   });
 
   it('C02: mensualidad del mes anterior con 10% de mora', () => {
-    expect(expectedOf('C02')).toBe('Mensualidad $2,000.00 + mora $200.00 = total $2,200.00.');
+    expect(expectedOf('C02')).toContain('Mensualidad $2,000.00 + mora $200.00 = total $2,200.00.');
+  });
+
+  it('C02: el método de pago de los casos es uno de los vigentes, nunca Tarjeta', () => {
+    expect(expectedOf('C02')).toContain('sin Tarjeta');
+    const steps = cases.map(c => c.steps).join(' ');
+    expect(steps).toContain('Débito');
+    expect(steps).toContain('Crédito');
+    expect(steps).toContain('American Express');
+    expect(steps).not.toMatch(/→ Tarjeta/);
+  });
+
+  it('C17: la consulta médica se cobra al precio del catálogo y pide un nombre que empiece con PRUEBA', () => {
+    const c = cases.find(x => x.id === 'C17')!;
+    expect(c.expected).toContain('Total $700.00');
+    expect(c.steps).toContain('PRUEBA Rosa Medina');
+    // el nombre que se pide a quien practica produce justo el concepto que el borrado reconoce
+    expect(isPracticeConsultationConcept(buildConsultationConcept('PRUEBA Rosa Medina'))).toBe(true);
+    // este script no crea consultas: el paciente fijo lo crea el SQL 011
+    expect(data.patients.some(p => p.id === 'pac-juntos-por-un-caminar')).toBe(false);
+    expect(data.charges.some(ch => ch.concept != null)).toBe(false);
+  });
+
+  it('C18 y C20: los pacientes nuevos son de práctica y tienen la mensualidad o el servicio que piden', () => {
+    const rosa = data.patients.find(p => p.fullName === 'PRUEBA Rosa Núñez')!;
+    expect(rosa.id).toBe('cap-p-16');
+    expect(data.charges.some(ch => ch.patientId === rosa.id && ch.concept == null && ch.status === 'PENDING')).toBe(true);
+    const tomas = data.patients.find(p => p.fullName === 'PRUEBA Tomás Ruiz')!;
+    const ps = data.patientServices.find(s => s.patientId === tomas.id)!;
+    expect(ps.serviceId).toBe('s12-domicilio');
+  });
+
+  it('C19: dice el atraso que toca hoy, con el mismo texto que la insignia de Cobranza', () => {
+    const c = cases.find(x => x.id === 'C19')!;
+    // 15 de noviembre: tercera semana
+    expect(c.expected).toContain('día 15');
+    expect(c.expected).toContain(paymentStatusLabel({ status: 'ACTIVE', hasPendingTransfer: false, hasLateFee: false, isSuspended: false, paymentColor: 'lateBlue' }));
+    // el texto fijo de cada semana coincide con la insignia real
+    const week = (iso: string) => buildCapacitacion(new Date(iso), catalog, 'Admin').cases.find(x => x.id === 'C19')!.expected;
+    const byColor = [
+      ['2026-12-03T18:00:00Z', 'lateYellow'], ['2026-12-10T18:00:00Z', 'latePink'], ['2026-12-17T18:00:00Z', 'lateBlue'],
+      ['2026-12-24T18:00:00Z', 'latePurple'], ['2026-12-30T18:00:00Z', 'lateOrange'],
+    ] as const;
+    for (const [iso, color] of byColor) {
+      const label = paymentStatusLabel({ status: 'ACTIVE', hasPendingTransfer: false, hasLateFee: false, isSuspended: false, paymentColor: color });
+      expect(week(iso), iso).toContain(label);
+    }
+  });
+
+  it('C20: la fisioterapia a domicilio y la normal se comparan', () => {
+    const c = cases.find(x => x.id === 'C20')!;
+    expect(c.expected).toContain('Imposibilidad de Pago');
+    expect(c.expected).toContain('Sesión tomada');
+  });
+
+  it('Elena Soto trae transferencia pendiente y Bruno Díaz un mes anterior vencido, para leer los estados de C19', () => {
+    expect(data.payments.some(p => p.patientId === 'cap-p-05' && p.status === 'PENDING')).toBe(true);
+    const bruno = data.charges.find(ch => ch.patientId === 'cap-p-02' && ch.concept == null)!;
+    expect(new Date(bruno.dueDate).getTime()).toBeLessThan(now.getTime());
   });
 
   it('C03: tres mensualidades con mora y descuento trimestral', () => {
@@ -136,6 +206,31 @@ describe('casos de práctica', () => {
 
   it('la beca y la fisioterapia empiezan sin cargos', () => {
     for (const id of ['cap-p-09', 'cap-p-10']) expect(data.charges.some(c => c.patientId === id)).toBe(false);
+  });
+});
+
+describe('consultas médicas de práctica', () => {
+  it('el prefijo lleva el espacio final, igual que el de los nombres', () => {
+    expect(PRACTICE_CONSULTATION_PREFIX).toBe('Consulta médica - PRUEBA ');
+  });
+
+  it('reconoce solo conceptos de consulta con un nombre de práctica', () => {
+    for (const ok of ['Consulta médica - PRUEBA Rosa Medina', 'consulta médica - prueba x', 'CONSULTA MÉDICA - PRUEBA Ana']) {
+      expect(isPracticeConsultationConcept(ok), ok).toBe(true);
+    }
+    for (const real of [
+      'Consulta médica',
+      'Consulta médica - María López',
+      'Consulta médica - Pruebas de lenguaje',
+      'Consulta médica - PRUEBA',
+      'Consulta médica -PRUEBA Ana',
+      'Material didáctico - PRUEBA Ana',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(isPracticeConsultationConcept(real), String(real)).toBe(false);
+    }
   });
 });
 
