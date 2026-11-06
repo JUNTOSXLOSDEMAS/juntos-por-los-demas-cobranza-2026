@@ -1,6 +1,9 @@
 "use client";
 
-import { Users } from 'lucide-react';
+import { useState } from 'react';
+import { Trash2, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { BajaDialog, type BajaPatient } from '@/components/cobranza/BajaDialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PaymentStatusBadge, paymentStatusLabel, paymentStatusUrgency } from '@/components/cobranza/PaymentStatusBadge';
 import { SortableHead } from '@/components/table/SortableHead';
@@ -53,6 +56,22 @@ const searchText = (p: PatientRow) =>
 
 export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
   const { visible, query, setQuery, sort, setSort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
+  const [bajaPatient, setBajaPatient] = useState<BajaPatient | null>(null);
+
+  // quien ya esta dado de baja definitiva no vuelve a pedir la baja
+  const baja = (patient: PatientRow, touch = false) =>
+    canEdit && patient.status !== 'INACTIVE' ? (
+      <Button
+        variant={touch ? 'outline' : 'ghost'}
+        size={touch ? 'icon-lg' : 'sm'}
+        className="text-red-500 hover:bg-red-50 hover:text-red-700"
+        title="Dar de baja"
+        aria-label={`Dar de baja a ${patient.fullName}`}
+        onClick={() => setBajaPatient({ id: patient.id, fullName: patient.fullName })}
+      >
+        <Trash2 className="w-4 h-4" aria-hidden="true" />
+      </Button>
+    ) : null;
 
   return (
     <>
@@ -99,6 +118,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                 />
                 {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
                 {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
+                {baja(patient)}
                 </div>
               </TableCell>
             </TableRow>
@@ -176,11 +196,14 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
               />
               {canEdit && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} touch />}
               {canEdit && <EditPatientModal patient={patient} groupedServices={groupedServices} touch />}
+              {baja(patient, true)}
             </div>
           </article>
         ))
       )}
     </div>
+
+    <BajaDialog patient={bajaPatient} onClose={() => setBajaPatient(null)} />
     </>
   );
 }
