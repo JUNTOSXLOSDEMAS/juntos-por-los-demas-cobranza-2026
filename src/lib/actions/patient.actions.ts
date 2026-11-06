@@ -9,6 +9,7 @@ import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
+import { computePaymentColor } from '@/lib/billing/payment-status';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 const MAX_NAME_LENGTH = 120;
@@ -414,41 +415,27 @@ export async function getPatientsWithPaymentStatus() {
 
     const currentMonthCharge = p.charges.find(c => c.periodMonth === currentMonth && c.periodYear === currentYear && c.concept === null);
 
-    let paymentColor = 'gray';
-
-    if (currentMonthCharge) {
-      if (currentMonthCharge.status === 'PAID' && currentMonthCharge.paymentAllocations.length > 0) {
-        const dates = currentMonthCharge.paymentAllocations.map(pa => pa.payment.paymentDate.getTime());
-        const maxDate = toMexicoTime(new Date(Math.max(...dates)));
-
-        if (maxDate.getMonth() + 1 < currentMonth || maxDate.getFullYear() < currentYear) {
-          paymentColor = 'green';
-        } else {
-          const day = maxDate.getDate();
-          if (day <= 7) paymentColor = 'yellow';
-          else if (day <= 14) paymentColor = 'pink';
-          else if (day <= 21) paymentColor = 'blue';
-          else paymentColor = 'purple';
-        }
-      } else if (currentMonthCharge.status === 'PENDING') {
-         const hasOldDebt = p.charges.some(c => c.status === 'PENDING' && (c.periodYear < currentYear || (c.periodYear === currentYear && c.periodMonth < currentMonth)));
-         if (hasOldDebt) {
-           paymentColor = 'orange';
-         } else {
-           paymentColor = 'red';
-         }
-      }
-    } else {
-      // sin mensualidad del mes (aun no se genera, o es de pago unico): se ve lo que tenga pendiente
-      const hasOldDebt = p.charges.some(c => c.status === 'PENDING' && (c.periodYear < currentYear || (c.periodYear === currentYear && c.periodMonth < currentMonth)));
-      if (hasOldDebt) {
-        paymentColor = 'orange';
-      } else if (pendingCharges.length > 0) {
-        paymentColor = 'red';
-      } else {
-        paymentColor = isOneTime ? 'oneTime' : 'green';
-      }
-    }
+    // mensualidad del mes: si esta pagada, el dia del ultimo pago que la cubre (hora de Mexico) da el color
+    const paidDates = currentMonthCharge?.status === 'PAID'
+      ? currentMonthCharge.paymentAllocations.map(pa => pa.payment.paymentDate.getTime())
+      : [];
+    const paymentColor = computePaymentColor({
+      today: { year: currentYear, month: currentMonth, day: mxNow.getDate() },
+      now,
+      isOneTime,
+      pendingCharges: pendingCharges.map(c => ({
+        periodMonth: c.periodMonth,
+        periodYear: c.periodYear,
+        concept: c.concept,
+        dueDate: c.dueDate
+      })),
+      currentCharge: currentMonthCharge
+        ? {
+            state: currentMonthCharge.status === 'PAID' ? 'paid' : currentMonthCharge.status === 'PENDING' ? 'pending' : 'other',
+            paidAt: paidDates.length > 0 ? toMexicoTime(new Date(Math.max(...paidDates))) : null
+          }
+        : null
+    });
 
     return {
       id: p.id,
