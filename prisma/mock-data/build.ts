@@ -7,7 +7,7 @@ import { buildPackageConcept, packageTotal } from '../../src/lib/billing/package
 
 export const MOCK_PREFIX = 'mock-'; // lote 1
 // todos los prefijos de prueba; sirve para distinguir un dato de prueba de uno real
-export const MOCK_PREFIXES = ['mock-', 'mock2-'];
+export const MOCK_PREFIXES = ['mock-', 'mock2-', 'cap-'];
 
 export type MockCatalog = {
   services: {
@@ -15,6 +15,7 @@ export type MockCatalog = {
     name: string;
     exemptFromLateFee: boolean;
     isOneTime: boolean;
+    inscriptionFee?: number | null; // inscripcion propia del servicio; nula usa la cuota general
     prices: { frequency: number; scheduleType: string; monthlyPrice: number; label: string | null }[];
   }[];
   holidays: Date[];
@@ -22,6 +23,7 @@ export type MockCatalog = {
   lateFeePercentage: number;
   quarterlyDiscount: number;
   inscriptionFee: number;
+  exemptDiscountedFromLateFees?: boolean; // regla de Configuracion; sin dato se asume activa
 };
 
 export type MockData = {
