@@ -32,7 +32,10 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const [isPriceOpen, setIsPriceOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [editingPrice, setEditingPrice] = useState<ServicePrice | null>(null);
-  const [priceForm, setPriceForm] = useState({ frequency: 1, scheduleType: scheduleTypes[0] || 'A', monthlyPrice: 0, label: '' });
+  // frequency y monthlyPrice admiten '' para que el campo se pueda borrar y escribir de nuevo sin que aparezca un 0
+  const [priceForm, setPriceForm] = useState<{ frequency: number | ''; scheduleType: string; monthlyPrice: number | ''; label: string }>(
+    { frequency: 1, scheduleType: scheduleTypes[0] || 'A', monthlyPrice: '', label: '' }
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // mientras corre una accion de la lista se apagan los controles, para no repetirla con un segundo clic
   const [isBusy, setIsBusy] = useState(false);
@@ -100,7 +103,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const openNewPrice = (srv: Service) => {
     setSelectedService(srv);
     setEditingPrice(null);
-    setPriceForm({ frequency: 1, scheduleType: 'A', monthlyPrice: 0, label: '' });
+    setPriceForm({ frequency: 1, scheduleType: 'A', monthlyPrice: '', label: '' });
     setIsPriceOpen(true);
   };
 
@@ -114,14 +117,17 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
   const handleSavePrice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedService) return;
+    // los campos numericos pueden estar vacios; el atributo required ya lo impide, esto es la red de seguridad
+    const { frequency, monthlyPrice } = priceForm;
+    if (frequency === '' || monthlyPrice === '') return;
     setIsSubmitting(true);
     const res = await runAction(() => upsertServicePrice({
       id: editingPrice?.id,
       serviceId: selectedService.id,
-      frequency: priceForm.frequency,
+      frequency,
       // los paquetes de pago unico no usan horario
       scheduleType: selectedService.isOneTime ? 'A' : priceForm.scheduleType,
-      monthlyPrice: priceForm.monthlyPrice,
+      monthlyPrice,
       label: selectedService.isOneTime ? priceForm.label : null,
     }), { success: 'Tarifa guardada' });
     if (res) setIsPriceOpen(false);
@@ -272,14 +278,14 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="sesiones-del-paquete">Sesiones del paquete</Label>
-                  <Input id="sesiones-del-paquete" type="number" min="1" max="100" step="1" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                  <Input id="sesiones-del-paquete" type="number" min="1" max="100" step="1" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: e.target.value === '' ? '' : Number(e.target.value)})} />
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="frecuencia-veces-x-sem">Frecuencia (veces x sem)</Label>
-                  <Input id="frecuencia-veces-x-sem" type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: Number(e.target.value)})} />
+                  <Input id="frecuencia-veces-x-sem" type="number" min="1" max="5" required value={priceForm.frequency} onChange={e => setPriceForm({...priceForm, frequency: e.target.value === '' ? '' : Number(e.target.value)})} />
                 </div>
                 <div className="space-y-2">
                   <Label>Tipo de Horario</Label>
@@ -299,7 +305,7 @@ export function ServicesTab({ services, scheduleTypes = ['A', 'B', 'C'] }: { ser
             )}
             <div className="space-y-2">
               <Label>{selectedService?.isOneTime ? 'Precio del paquete ($)' : 'Costo Mensual Base ($)'}</Label>
-              <Input type="number" min="0" step="0.01" required value={priceForm.monthlyPrice} onChange={e => setPriceForm({...priceForm, monthlyPrice: Number(e.target.value)})} />
+              <Input type="number" min="0" step="0.01" required value={priceForm.monthlyPrice} onChange={e => setPriceForm({...priceForm, monthlyPrice: e.target.value === '' ? '' : Number(e.target.value)})} />
             </div>
             <DialogFooter className="pt-4">
               <Button type="button" variant="outline" onClick={() => setIsPriceOpen(false)}>Cancelar</Button>
