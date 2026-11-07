@@ -77,6 +77,10 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
       </Button>
     ) : null;
 
+  // en la tabla cada accion tiene su propia posicion fija: si falta una (baja definitiva, paciente fijo de
+  // consultas, sin permiso) queda el hueco y las demas no se recorren
+  const slot = (node: React.ReactNode) => <div className="flex w-10 shrink-0 justify-center">{node}</div>;
+
   return (
     <>
     {/* tabla: pantallas medianas y grandes */}
@@ -120,9 +124,9 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                   lateFeePct={lateFeePct}
                   graceDays={graceDays}
                 />
-                {canEdit && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />}
-                {canEdit && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} />}
-                {baja(patient)}
+                {slot(canEdit && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />)}
+                {slot(canEdit && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} />)}
+                {slot(baja(patient))}
                 </div>
               </TableCell>
             </TableRow>
