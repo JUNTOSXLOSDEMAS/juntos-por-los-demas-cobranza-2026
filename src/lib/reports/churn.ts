@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { mexicoMonthRange, mexicoYearMonth } from '@/lib/utils/financial-rules';
-import { normalizeReason } from '@/lib/suspension-reasons';
+import { currentReason, normalizeReason } from '@/lib/suspension-reasons';
 import { roundMoney } from '@/lib/billing/packages';
 import { CONSULTATION_PATIENT_ID } from '@/lib/billing/consultation';
 
@@ -61,7 +61,8 @@ export async function getChurn(start: Date, end: Date): Promise<ChurnRow[]> {
     fullName: p.fullName,
     serviceName: p.services[0]?.service.name ?? 'N/A',
     isOneTime: p.services[0]?.service.isOneTime ?? false,
-    reason: p.suspensionReason?.trim() || 'Sin motivo',
+    // el motivo se muestra con el nombre vigente, igual que en la grafica por motivo
+    reason: p.suspensionReason?.trim() ? currentReason(p.suspensionReason.trim()) : 'Sin motivo',
     reasonGroup: normalizeReason(p.suspensionReason),
     deactivatedAt: p.deactivatedAt as Date,
     monthlyLoss: monthlyLoss(p.services),

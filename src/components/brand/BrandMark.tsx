@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
 // marca del sistema: solo el simbolo (sin texto) en el login y en los menus; en la barra del celular,
-// el simbolo con el nombre del sistema. El recibo impreso conserva su propio logo (el de la fundacion).
+// el simbolo con el nombre del sistema. El recibo impreso ya no lleva logo.
 const LOGO_ALT = 'juntosxlosdemas, Sistema de Cobranza';
 
 export function BrandMark({ variant = 'stacked' }: { variant?: 'stacked' | 'large' | 'inline' }) {

@@ -58,7 +58,7 @@ export function buildMockData2(now: Date, catalog: MockCatalog, recordedBy: stri
 
   // este mes
   addBaja(1, 'Alejandra Montserrat Rivas Quiroz', 'NATACIÓN GRUPAL', 2, 'B', 0, 2, 'Horarios no se acomodan');
-  addBaja(2, 'Rodrigo Esteban Salazar Brito', 'PSICOLOGÍA', 1, 'A', 0, 3, 'Recomendación médica');
+  addBaja(2, 'Rodrigo Esteban Salazar Brito', 'PSICOLOGÍA', 1, 'A', 0, 3, 'Suspensión por recomendación médica');
   // mes anterior
   addBaja(3, 'Paulina Ximena Ochoa Barrios', 'EQUITACIÓN', 1, 'A', 1, 8, 'Falta de pago');
   addBaja(4, 'Joaquín Ernesto Lara Villaseñor', 'HIDROTERAPIA', 2, 'C', 1, 12, 'Falta de pago');
