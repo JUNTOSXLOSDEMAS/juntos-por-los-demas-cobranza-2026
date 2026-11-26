@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  currentReason,
   joinReason,
   LEGACY_REASONS,
   normalizeReason,
@@ -52,6 +53,12 @@ describe('motivos de baja', () => {
     expect(splitReason(nuevo)).toEqual({ option: nuevo, otherText: '' });
     // el nombre viejo ya no se ofrece al dar de baja
     expect(SUSPENSION_REASONS).not.toContain('Recomendación médica');
+  });
+
+  it('currentReason cambia solo los nombres renombrados y no confunde un texto libre con propiedades de objeto', () => {
+    expect(currentReason('Recomendación médica')).toBe('Suspensión por recomendación médica');
+    expect(currentReason('Precios altos')).toBe('Precios altos');
+    for (const libre of ['constructor', 'toString', '__proto__']) expect(currentReason(libre)).toBe(libre);
   });
 
   it('las bajas anteriores a noviembre siguen contandose por separado y no se mandan a "Otro"', () => {

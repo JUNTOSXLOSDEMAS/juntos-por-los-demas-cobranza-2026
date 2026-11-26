@@ -21,8 +21,8 @@ const RENAMED_REASONS: Record<string, string> = {
 };
 
 // el nombre vigente de un motivo guardado
-function currentReason(saved: string): string {
-  return RENAMED_REASONS[saved] ?? saved;
+export function currentReason(saved: string): string {
+  return Object.hasOwn(RENAMED_REASONS, saved) ? RENAMED_REASONS[saved] : saved;
 }
 
 // motivos que se ofrecieron antes de noviembre de 2026: las bajas viejas los conservan y el
