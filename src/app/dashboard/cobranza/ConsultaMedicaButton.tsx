@@ -57,9 +57,6 @@ export function ConsultaMedicaButton({ recordedBy, canWaiveLateFee, quarterlyDis
             <DialogTitle>Nueva Consulta Médica</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-            <p className="text-sm text-slate-600">
-              Se cobra a <span className="font-semibold">{CONSULTATION_PATIENT_NAME}</span> al precio de la consulta.
-            </p>
             <div className="space-y-2">
               <Label htmlFor="nombre-de-la-consulta">Nombre de quien recibe la consulta (opcional)</Label>
               <Input
