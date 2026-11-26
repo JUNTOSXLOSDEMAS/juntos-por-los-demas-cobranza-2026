@@ -102,13 +102,8 @@ export default async function TicketPage({ params }: { params: Params }) {
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-4 mb-5 print:mb-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-jpld.png" alt="Juntos por los Demás" className="h-14 print:h-12 object-contain grayscale print:grayscale-0" />
-          <div className="text-left">
-            <h1 className="font-bold text-xl uppercase tracking-widest">Comprobante de Pago</h1>
-            <p className="text-sm text-slate-500">Fundación JPLD</p>
-          </div>
+        <div className="flex items-center justify-center mb-5 print:mb-3">
+          <h1 className="font-bold text-xl uppercase tracking-widest">Comprobante de Pago</h1>
         </div>
 
         <div className="grid gap-x-8 gap-y-4 md:grid-cols-2 print:grid-cols-2">
@@ -175,7 +170,7 @@ export default async function TicketPage({ params }: { params: Params }) {
                     </div>
                     {lateFee > 0 && (
                       <div className="flex justify-between text-slate-500 mt-1">
-                        <span>Otros cargos (Morosidad)</span>
+                        <span>Cargo por Mora</span>
                         <span>{formatMXN(lateFee)}</span>
                       </div>
                     )}
@@ -190,7 +185,7 @@ export default async function TicketPage({ params }: { params: Params }) {
             {/* pagos anteriores no guardaban la mora por cargo: si hay mora en el pago pero ninguna linea la muestra, se imprime completa para que el total cuadre */}
             {!payment.isQuickPayment && payment.totalLateFee > 0 && lineLateFeeTotal === 0 && (
               <div className="flex justify-between text-slate-500 mt-1">
-                <span>Otros cargos (Morosidad)</span>
+                <span>Cargo por Mora</span>
                 <span>{formatMXN(payment.totalLateFee)}</span>
               </div>
             )}
@@ -217,7 +212,7 @@ export default async function TicketPage({ params }: { params: Params }) {
         </div>
 
         <div className="text-center text-xs text-slate-500 mt-5 print:mt-3">
-          <p>¡Gracias por tu aportación! · Juntos por los Demás A.C. · Este comprobante no tiene validez fiscal.</p>
+          <p>¡Gracias por tu aportación! · Este comprobante no tiene validez fiscal.</p>
           <p className="mt-1 print:hidden"><Link href="/privacidad" className="underline">Aviso de privacidad</Link></p>
         </div>
       </div>
