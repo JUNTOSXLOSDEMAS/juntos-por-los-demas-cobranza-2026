@@ -18,6 +18,7 @@ import { CobrarButton } from './CobrarButton';
 import { ExtraChargeModal } from './ExtraChargeModal';
 import { EditPatientModal } from './EditPatientModal';
 import { BillingMonthCell } from './BillingMonthCell';
+import type { Capabilities } from '@/lib/permissions';
 
 type PatientRow = Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>[number];
 
@@ -26,8 +27,8 @@ type Props = {
   // misma forma que recibe EditPatientModal
   groupedServices: React.ComponentProps<typeof EditPatientModal>['groupedServices'];
   recordedBy: string;
-  canEdit: boolean;
-  isAdmin: boolean;
+  // que acciones ve quien entra; el servidor vuelve a revisar cada una
+  can: Pick<Capabilities, 'applyCharge' | 'editPatient' | 'requestBaja' | 'waiveLateFee' | 'voidPayments'>;
   quarterlyDiscountPct: number;
   lateFeePct: number;
   graceDays: number;
@@ -55,7 +56,7 @@ const sorters = {
 const searchText = (p: PatientRow) =>
   [p.folio, p.fullName, p.serviceName, formatModality(p), p.lastPayment ? monthLabel(p.lastPayment.year, p.lastPayment.month) : '', paymentStatusLabel(statusProps(p))].join(' ');
 
-export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, isAdmin, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
+export function CobranzaTable({ patients, groupedServices, recordedBy, can, quarterlyDiscountPct, lateFeePct, graceDays }: Props) {
   const { visible, query, setQuery, sort, setSort, toggleSort, total } = useTableControls({ rows: patients, searchText, sorters });
   const [bajaPatient, setBajaPatient] = useState<BajaPatient | null>(null);
 
@@ -64,7 +65,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
 
   // quien ya esta dado de baja definitiva no vuelve a pedir la baja
   const baja = (patient: PatientRow, touch = false) =>
-    canEdit && patient.status !== 'INACTIVE' && !locked(patient) ? (
+    can.requestBaja && patient.status !== 'INACTIVE' && !locked(patient) ? (
       <Button
         variant={touch ? 'outline' : 'ghost'}
         size={touch ? 'icon-lg' : 'sm'}
@@ -107,7 +108,7 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
               <TableCell className="min-w-[7rem] whitespace-normal text-slate-600">{patient.serviceName}</TableCell>
               <TableCell className="whitespace-nowrap text-slate-600">{formatModality(patient)}</TableCell>
               <TableCell className="whitespace-nowrap">
-                <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
+                <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={can.applyCharge} />
               </TableCell>
               <TableCell className="min-w-[8rem] pr-4">
                 <PaymentStatusBadge {...statusProps(patient)} />
@@ -117,15 +118,15 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
                 <CobrarButton
                   patient={patient}
                   recordedBy={recordedBy}
-                  canCharge={canEdit}
-                  canWaiveLateFee={isAdmin}
-                  canVoidPayments={isAdmin}
+                  canCharge={can.applyCharge}
+                  canWaiveLateFee={can.waiveLateFee}
+                  canVoidPayments={can.voidPayments}
                   quarterlyDiscountPct={quarterlyDiscountPct}
                   lateFeePct={lateFeePct}
                   graceDays={graceDays}
                 />
-                {slot(canEdit && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />)}
-                {slot(canEdit && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} />)}
+                {slot(can.applyCharge && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} />)}
+                {slot(can.editPatient && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} />)}
                 {slot(baja(patient))}
                 </div>
               </TableCell>
@@ -188,22 +189,22 @@ export function CobranzaTable({ patients, groupedServices, recordedBy, canEdit, 
             </div>
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-slate-500">Mes en que se factura</span>
-              <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={canEdit} />
+              <BillingMonthCell patientName={patient.fullName} payment={patient.lastPayment} canEdit={can.applyCharge} />
             </div>
             <div className="flex items-center gap-2">
               <CobrarButton
                 patient={patient}
                 recordedBy={recordedBy}
-                canCharge={canEdit}
-                canWaiveLateFee={isAdmin}
-                canVoidPayments={isAdmin}
+                canCharge={can.applyCharge}
+                canWaiveLateFee={can.waiveLateFee}
+                canVoidPayments={can.voidPayments}
                 quarterlyDiscountPct={quarterlyDiscountPct}
                 lateFeePct={lateFeePct}
                 graceDays={graceDays}
                 touch
               />
-              {canEdit && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} touch />}
-              {canEdit && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} touch />}
+              {can.applyCharge && !locked(patient) && <ExtraChargeModal patientId={patient.id} patientName={patient.fullName} touch />}
+              {can.editPatient && !locked(patient) && <EditPatientModal patient={patient} groupedServices={groupedServices} touch />}
               {baja(patient, true)}
             </div>
           </article>

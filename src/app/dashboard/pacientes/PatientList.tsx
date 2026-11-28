@@ -19,13 +19,14 @@ import { isConsultationPatient } from '@/lib/billing/consultation';
 import type { SessionBalance } from '@/lib/billing/sessions';
 import { EMPTY_VALUE } from '@/lib/utils/format';
 import { categoryLabel } from '@/lib/utils/labels';
+import type { Capabilities } from '@/lib/permissions';
 
 type Props = {
   patients: Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
   // mismo formato que recibe el formulario de alta
   groupedServices: React.ComponentProps<typeof PatientForm>['groupedServices'];
-  canEdit: boolean;
-  isAdmin: boolean;
+  // que acciones ve quien entra; el servidor vuelve a revisar cada una
+  can: Pick<Capabilities, 'createPatient' | 'requestBaja' | 'applyCharge' | 'waiveLateFee' | 'manageSettings'>;
   recordedBy: string;
   sessionBalances: Record<string, SessionBalance>;
   defaultInscriptionFee: number;
@@ -37,7 +38,7 @@ const EMPTY_BALANCE: SessionBalance = { available: 0, pending: 0 };
 
 type PatientItem = Props['patients'][number];
 
-export function PatientList({ patients, groupedServices, canEdit, isAdmin, recordedBy, sessionBalances, defaultInscriptionFee, paymentRules }: Props) {
+export function PatientList({ patients, groupedServices, can, recordedBy, sessionBalances, defaultInscriptionFee, paymentRules }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [bajaPatient, setBajaPatient] = useState<BajaPatient | null>(null);
   // se guarda el id y no el paciente, para que el saldo se vea actualizado tras cada movimiento
@@ -65,7 +66,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
   return (
     <div className="space-y-6">
       <PageHeader title="Directorio de Pacientes" subtitle="Gestiona los datos de los pacientes inscritos.">
-        {canEdit && (
+        {can.createPatient && (
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger render={<Button className="gap-2"><Plus className="w-4 h-4" /> Nuevo Paciente</Button>} />
             <DialogContent className="sm:max-w-2xl">
@@ -119,7 +120,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
                   )}
                 </TableCell>
                 <TableCell className="text-right">
-                  {canEdit && (
+                  {can.requestBaja && (
                     <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-700 hover:bg-red-50" title="Dar de baja" aria-label={`Dar de baja a ${patient.fullName}`} onClick={() => openBaja(patient)}>
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -172,7 +173,7 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
                   <h3 className="font-semibold leading-snug text-slate-800">{patient.fullName}</h3>
                   <p className="text-sm text-slate-600">{patient.serviceName} ({formatModality(patient)})</p>
                 </div>
-                {canEdit && (
+                {can.requestBaja && (
                   <Button
                     variant="outline"
                     size="icon-lg"
@@ -204,8 +205,9 @@ export function PatientList({ patients, groupedServices, canEdit, isAdmin, recor
           patient={sessionsPatient}
           packages={groupedServices[sessionsPatient.serviceName] ?? []}
           balance={sessionBalances[sessionsPatient.id] ?? EMPTY_BALANCE}
-          canEdit={canEdit}
-          isAdmin={isAdmin}
+          canEdit={can.applyCharge}
+          canWaiveLateFee={can.waiveLateFee}
+          canAdjust={can.manageSettings}
           recordedBy={recordedBy}
           paymentRules={paymentRules}
           onClose={() => setSessionsPatientId(null)}

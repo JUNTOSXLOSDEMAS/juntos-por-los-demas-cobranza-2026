@@ -64,7 +64,7 @@ type SaveInput = {
 const CONFLICT = 'Otra persona guardó cambios en esta hoja. Recarga la página para ver su versión antes de guardar la tuya.';
 
 export async function saveReconciliationSheet(input: SaveInput): Promise<{ success: true; updatedAt: number; updatedBy: string } | { success: false; error: string }> {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('conciliation.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!input || !isValidPeriod(input.year, input.month)) return { success: false, error: 'Periodo inválido.' };
 

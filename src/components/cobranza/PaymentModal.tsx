@@ -29,7 +29,7 @@ type Props = {
   patientName: string;
   pendingCharges: PendingCharge[];
   recordedBy: string;
-  canWaiveLateFee?: boolean; // solo un administrador perdona la mora y descuenta sin tope
+  canWaiveLateFee?: boolean; // Direccion: perdona la mora y descuenta sin el tope de 50% (nunca la mora)
   quarterlyDiscountPct?: number;
   lateFeePct?: number; // recargo por mora de Configuracion (0.10 = 10%)
   graceDays?: number; // dias habiles de gracia de Configuracion
@@ -93,7 +93,7 @@ export function PaymentModal({
   const discountError = validateCustomDiscount({
     customDiscount: discountValue,
     reason: customDiscountReason,
-    isAdmin: canWaiveLateFee,
+    uncapped: canWaiveLateFee,
     totals,
   });
 
@@ -282,7 +282,7 @@ export function PaymentModal({
               placeholder="Descuento de dirección"
             />
             <p className={`sm:col-start-2 sm:col-span-3 -mt-1 text-xs ${discountValue > discountCap ? 'text-red-600 font-medium' : 'text-slate-500'}`}>
-              {canWaiveLateFee ? 'Hasta el total a cobrar.' : `Máximo ${formatMXN(discountCap)} (50% sin la mora); más de eso lo autoriza un administrador.`}
+              {canWaiveLateFee ? `Máximo ${formatMXN(discountCap)}: lo que se cobra sin la mora.` : `Máximo ${formatMXN(discountCap)} (50% sin la mora); más de eso lo autoriza Dirección.`}
             </p>
           </div>
 

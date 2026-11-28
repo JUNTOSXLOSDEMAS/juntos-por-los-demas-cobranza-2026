@@ -4,7 +4,7 @@ import { getPendingTransfers } from '@/lib/actions/payment.actions';
 import { getReconciliationSheet, type ReconciliationSheetResult } from '@/lib/actions/reconciliation.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode } from '@/lib/demo-mode';
-import { canWrite } from '@/lib/roles';
+import { hasPermission } from '@/lib/permissions';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, reportYears } from '@/lib/reports/params';
 import { toMexicoTime } from '@/lib/utils/financial-rules';
 import { EMPTY_VALUE, monthLabel } from '@/lib/utils/format';
@@ -23,7 +23,8 @@ const tabClass = (active: boolean) =>
 export default async function ConciliacionPage({ searchParams }: { searchParams: Promise<{ tab?: string; m?: string; y?: string }> }) {
   const user = await requirePageUser();
   const params = await searchParams;
-  const canEdit = isDemoMode() || canWrite(user?.role);
+  // aprobar o rechazar transferencias y editar la hoja del CRM: "Permiso para Conciliar"
+  const canEdit = isDemoMode() || hasPermission(user?.role, 'conciliation.manage');
   const showSheet = params.tab === 'hoja';
 
   const header = (

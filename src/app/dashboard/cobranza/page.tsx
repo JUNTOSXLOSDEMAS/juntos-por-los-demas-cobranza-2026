@@ -10,7 +10,7 @@ import { RevisarBajasButton } from './RevisarBajasButton';
 import { ConsultaMedicaButton } from './ConsultaMedicaButton';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode as demoModeEnabled } from '@/lib/demo-mode';
-import { canWrite } from '@/lib/roles';
+import { capabilitiesFor, DEMO_CAPABILITIES } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,9 +45,8 @@ export default async function CobranzaPage() {
         getChurnForMonth(previousMonth)
       ]);
   const previousChurnLoss = previousChurn.reduce((acc, r) => acc + r.monthlyLoss, 0);
-  const role = user?.role;
-  const canEdit = isDemoMode || canWrite(role);
-  const isAdmin = role === 'ADMIN';
+  // permisos del rol calculados en el servidor; el servidor los vuelve a revisar en cada accion
+  const can = isDemoMode ? DEMO_CAPABILITIES : capabilitiesFor(user?.role);
   const quarterlyDiscountPct = settings?.quarterlyDiscount ?? 0.10;
   const lateFeePct = settings?.lateFeePercentage ?? 0.10;
   const graceDays = settings?.daysBeforeLateFee ?? 5;
@@ -69,16 +68,16 @@ export default async function CobranzaPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Control de Cobranza">
-        {canEdit && !isDemoMode && (
+        {can.applyCharge && !isDemoMode && (
           <ConsultaMedicaButton
             recordedBy={user?.name || 'Desconocido'}
-            canWaiveLateFee={isAdmin}
+            canWaiveLateFee={can.waiveLateFee}
             quarterlyDiscountPct={quarterlyDiscountPct}
             lateFeePct={lateFeePct}
             graceDays={graceDays}
           />
         )}
-        {canEdit && <RevisarBajasButton suspendablePatients={suspendablePatients} weeks={Math.max(1, settings?.weeksBeforeSuspension ?? 4)} />}
+        {can.requestBaja && <RevisarBajasButton suspendablePatients={suspendablePatients} weeks={Math.max(1, settings?.weeksBeforeSuspension ?? 4)} />}
       </PageHeader>
 
       {!isDemoMode && (
@@ -96,10 +95,9 @@ export default async function CobranzaPage() {
 
       <CobranzaTable
         patients={patients}
-        groupedServices={canEdit ? groupedServices : {}}
+        groupedServices={can.editPatient ? groupedServices : {}}
         recordedBy={user?.name || 'Desconocido'}
-        canEdit={canEdit}
-        isAdmin={isAdmin}
+        can={can}
         quarterlyDiscountPct={quarterlyDiscountPct}
         lateFeePct={lateFeePct}
         graceDays={graceDays}

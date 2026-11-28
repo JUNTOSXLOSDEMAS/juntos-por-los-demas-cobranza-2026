@@ -34,7 +34,7 @@ export async function getSystemSettings() {
 }
 
 export async function updateSystemSettings(data: SettingsInput) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   // cada campo con su rango; solo los campos permitidos llegan a la base
   const checked = validateSettings(data);
@@ -53,7 +53,7 @@ export async function updateSystemSettings(data: SettingsInput) {
 }
 
 export async function forceGenerateMonthlyCharges() {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   try {
     const { createdCount } = await generateMonthlyCharges();

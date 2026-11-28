@@ -1,6 +1,6 @@
 import { isValidPrice } from '@/lib/billing/packages';
 
-// Reglas operativas que un administrador puede cambiar en Configuracion. Solo estos campos llegan a
+// Reglas operativas que Direccion o Sistemas pueden cambiar en Configuracion. Solo estos campos llegan a
 // la base, y cada uno con su rango: un porcentaje negativo o de 500% cobraria de mas o de menos a todos.
 
 export type SettingsInput = {

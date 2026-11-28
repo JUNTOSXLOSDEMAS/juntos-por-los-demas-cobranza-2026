@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 import bcrypt from 'bcrypt'
 import { isDemoMode } from '@/lib/demo-mode';
 import { logActionError } from '@/lib/utils/errors';
+import { normalizeRole } from '@/lib/roles';
 import {
   DUMMY_PASSWORD_HASH,
   isAttemptAllowed,
@@ -133,7 +134,8 @@ export const {
     session({ session, token }) {
       if (session.user) {
         session.user.id = token.sub as string;
-        session.user.role = token.role as string;
+        // las pantallas ven siempre el rol vigente, aunque la cuenta conserve uno anterior a la matriz
+        session.user.role = normalizeRole(typeof token.role === 'string' ? token.role : null) ?? '';
       }
       return session
     }

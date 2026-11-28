@@ -17,7 +17,7 @@ import {
 // Genera el cargo de una consulta medica para el paciente fijo. El precio sale del catalogo en la base
 // de datos, nunca del navegador. Despues el cargo se cobra en la ventana de cobro de siempre.
 export async function registerConsultation(note?: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false as const, error: access.error };
 
   const clean = cleanText(note, 'La nota', { max: MAX_CONSULTATION_NOTE });

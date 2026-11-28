@@ -76,34 +76,35 @@ describe('descuento extra', () => {
     expect(maxCustomDiscount(false, totals)).toBe(500);
   });
 
-  it('un administrador puede hasta el total con mora', () => {
-    expect(maxCustomDiscount(true, totals)).toBe(1100);
+  it('Direccion puede hasta todo lo que se cobra sin la mora, nunca la mora', () => {
+    expect(maxCustomDiscount(true, totals)).toBe(1000);
   });
 
   it('sin descuento no se pide motivo', () => {
-    expect(validateCustomDiscount({ customDiscount: 0, reason: undefined, isAdmin: false, totals })).toBeNull();
+    expect(validateCustomDiscount({ customDiscount: 0, reason: undefined, uncapped: false, totals })).toBeNull();
   });
 
   it('con descuento se exige un motivo de 3 a 200 caracteres', () => {
     for (const reason of [undefined, '', '  ', 'ab', 'x'.repeat(201)]) {
-      expect(validateCustomDiscount({ customDiscount: 100, reason, isAdmin: true, totals })).toMatch(/motivo/);
+      expect(validateCustomDiscount({ customDiscount: 100, reason, uncapped: true, totals })).toMatch(/motivo/);
     }
-    expect(validateCustomDiscount({ customDiscount: 100, reason: 'Beca autorizada', isAdmin: false, totals })).toBeNull();
+    expect(validateCustomDiscount({ customDiscount: 100, reason: 'Beca autorizada', uncapped: false, totals })).toBeNull();
   });
 
-  it('recepcion no pasa del 50%; un administrador si', () => {
-    expect(validateCustomDiscount({ customDiscount: 500, reason: 'Convenio', isAdmin: false, totals })).toBeNull();
-    expect(validateCustomDiscount({ customDiscount: 500.01, reason: 'Convenio', isAdmin: false, totals })).toMatch(/administrador/);
-    expect(validateCustomDiscount({ customDiscount: 900, reason: 'Convenio', isAdmin: true, totals })).toBeNull();
+  it('sin permiso no pasa del 50%; Direccion si', () => {
+    expect(validateCustomDiscount({ customDiscount: 500, reason: 'Convenio', uncapped: false, totals })).toBeNull();
+    expect(validateCustomDiscount({ customDiscount: 500.01, reason: 'Convenio', uncapped: false, totals })).toMatch(/Dirección/);
+    expect(validateCustomDiscount({ customDiscount: 900, reason: 'Convenio', uncapped: true, totals })).toBeNull();
   });
 
-  it('nadie descuenta mas que el total a cobrar', () => {
-    expect(validateCustomDiscount({ customDiscount: 1100.01, reason: 'Convenio', isAdmin: true, totals })).toMatch(/total a cobrar/);
+  it('nadie descuenta mas de lo que se cobra sin la mora: la mora no se cubre con descuento', () => {
+    expect(validateCustomDiscount({ customDiscount: 1000, reason: 'Convenio', uncapped: true, totals })).toBeNull();
+    expect(validateCustomDiscount({ customDiscount: 1000.01, reason: 'Convenio', uncapped: true, totals })).toMatch(/sin la mora/);
   });
 
   it('rechaza negativos y valores que no son numero', () => {
     for (const bad of [-1, NaN, Infinity]) {
-      expect(validateCustomDiscount({ customDiscount: bad, reason: 'Convenio', isAdmin: true, totals })).toBe('El descuento es inválido.');
+      expect(validateCustomDiscount({ customDiscount: bad, reason: 'Convenio', uncapped: true, totals })).toBe('El descuento es inválido.');
     }
   });
 });

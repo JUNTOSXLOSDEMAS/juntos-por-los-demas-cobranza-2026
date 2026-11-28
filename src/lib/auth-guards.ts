@@ -2,9 +2,10 @@ import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { isDemoMode } from '@/lib/demo-mode';
-import type { Role } from '@/lib/roles';
+import { hasPermission, type Permission } from '@/lib/permissions';
+import { normalizeRole, type Role } from '@/lib/roles';
 
-export type AuthorizedUser = { id: string; name: string; role: string };
+export type AuthorizedUser = { id: string; name: string; role: Role };
 
 export type AuthResult =
   | { ok: true; user: AuthorizedUser }
@@ -13,22 +14,25 @@ export type AuthResult =
 // una sola lectura de sesion (y del rol en la BD) por peticion
 const getSession = cache(() => auth());
 
-// las server actions son endpoints publicos: cada una valida sesion y rol aqui, sin lanzar
-export async function authorize(...roles: Role[]): Promise<AuthResult> {
+// las server actions son endpoints publicos: cada una valida sesion y permiso aqui, sin lanzar.
+// Sin permiso basta con tener sesion (lecturas). Un rol desconocido nunca pasa.
+export async function authorize(permission?: Permission): Promise<AuthResult> {
   const session = await getSession();
   const user = session?.user;
-  if (!user?.id || !user.role) {
+  // el rol se normaliza tambien aqui: si la BD no respondio, la sesion conserva el rol anterior del token
+  const role = normalizeRole(user?.role);
+  if (!user?.id || !role) {
     return { ok: false, error: 'Tu sesión expiró. Vuelve a iniciar sesión.' };
   }
-  if (roles.length > 0 && !(roles as string[]).includes(user.role)) {
+  if (permission && !hasPermission(role, permission)) {
     return { ok: false, error: 'No tienes permiso para realizar esta acción.' };
   }
-  return { ok: true, user: { id: user.id, name: user.name || 'Sistema', role: user.role } };
+  return { ok: true, user: { id: user.id, name: user.name || 'Sistema', role } };
 }
 
 // para lecturas exportadas desde archivos "use server": sin sesion valida no regresan datos
-export async function assertAuthorized(...roles: Role[]): Promise<AuthorizedUser> {
-  const result = await authorize(...roles);
+export async function assertAuthorized(permission?: Permission): Promise<AuthorizedUser> {
+  const result = await authorize(permission);
   if (!result.ok) throw new Error(result.error);
   return result.user;
 }
