@@ -5,6 +5,7 @@ import { isCapturablePaymentMethod } from '@/lib/billing/payment-methods';
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { hasPermission } from '@/lib/permissions';
 import { computeLateFee, isPatientLateFeeExempt } from '@/lib/utils/financial-rules';
 import { computePaymentTotals, validateCustomDiscount } from '@/lib/billing/payment-totals';
 import { availableSessions, lockPatient } from '@/lib/billing/session-balance';
@@ -59,11 +60,11 @@ type RegisterPaymentInput = {
   paymentMethod: PaymentMethod;
   recordedBy: string;
   customConcepts?: { chargeId: string, concept: string }[];
-  waivedLateFeeChargeIds?: string[]; // cargos a los que un admin les perdona la mora
+  waivedLateFeeChargeIds?: string[]; // cargos a los que Direccion les perdona la mora
 };
 
 export async function registerPayment(data: RegisterPaymentInput) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false, error: access.error };
   const currentUser = access.user;
   // el mes en que se factura arranca en el mes actual de Mexico (el del servidor, no el del navegador)
@@ -101,8 +102,9 @@ export async function registerPayment(data: RegisterPaymentInput) {
     const patientId = data.patientId;
     const chargeIds = data.chargeIds;
 
-    if (waivedIds.length > 0 && currentUser.role !== 'ADMIN') {
-      return { success: false, error: 'Solo un administrador puede perdonar la mora.' };
+    // temporal: hasta que exista la autorizacion de Finanzas y Comercial, la mora la perdona Direccion
+    if (waivedIds.length > 0 && !hasPermission(currentUser.role, 'lateFee.waiveDirect')) {
+      return { success: false, error: 'No tienes permiso para perdonar la mora.' };
     }
 
     // los montos se recalculan aqui; no se confia en lo que manda el navegador
@@ -136,12 +138,13 @@ export async function registerPayment(data: RegisterPaymentInput) {
       quarterlyPct: settings?.quarterlyDiscount ?? 0.10,
     };
 
-    // el descuento extra lleva motivo y tope: recepcion hasta el 50% sin la mora, un administrador sin tope
+    // el descuento extra lleva motivo y tope: hasta el 50% sin la mora, Direccion hasta todo lo que se
+    // cobra sin la mora. La mora nunca se cubre con un descuento
     const customDiscount = Number(data.customDiscount ?? 0);
     const discountError = validateCustomDiscount({
       customDiscount,
       reason: data.customDiscountReason,
-      isAdmin: currentUser.role === 'ADMIN',
+      uncapped: hasPermission(currentUser.role, 'discount.uncapped'),
       totals: computePaymentTotals(totalsInput),
     });
     if (discountError) return { success: false, error: discountError };
@@ -291,7 +294,7 @@ class SessionsUsedError extends Error {}
 const SESSIONS_USED_MESSAGE = 'Este pago compró sesiones que ya se usaron. No se puede anular sin dejar el saldo negativo.';
 
 export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('conciliation.manage');
   if (!access.ok) return { success: false, error: access.error };
   // un id-objeto ({ not: 'x' }) en este updateMany aprobaria TODAS las transferencias pendientes sin conciliar
   if (!isId(paymentId)) return { success: false, error: 'La transferencia no es válida.' };
@@ -322,7 +325,7 @@ export async function approveTransfer(paymentId: string, type: 'PATIENT' | 'SPON
 }
 
 export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONSOR') {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('conciliation.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(paymentId)) return { success: false, error: 'La transferencia no es válida.' };
   if (!isTransferType(type)) return { success: false, error: INVALID_TRANSFER_TYPE };
@@ -352,9 +355,10 @@ export async function rejectTransfer(paymentId: string, type: 'PATIENT' | 'SPONS
   }
 }
 
-// anular un pago ya registrado solo lo puede hacer un administrador
+// anular un pago ya registrado. Temporal: hasta que exista el candado de Finanzas y Comercial,
+// lo hacen directo Direccion y Sistemas
 export async function voidPayment(paymentId: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('payment.voidDirect');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(paymentId)) return { success: false, error: 'El pago no es válido.' };
   try {
@@ -376,7 +380,7 @@ export async function voidPayment(paymentId: string) {
 
 // cambia a mano el mes en que se factura un pago; un pago anulado ya no se toca
 export async function setPaymentBillingPeriod(paymentId: string, year: number, month: number) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false as const, error: access.error };
   if (!isId(paymentId)) {
     return { success: false as const, error: 'El pago no es válido.' };

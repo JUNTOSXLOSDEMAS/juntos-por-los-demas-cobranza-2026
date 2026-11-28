@@ -12,16 +12,30 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { UserPlus, Edit, UserX, UserCheck, Lock, Unlock } from 'lucide-react';
 import { createUser, unlockUser, updateUser } from '@/lib/actions/user.actions';
-import { roleLabel } from '@/lib/roles';
+import { normalizeRole, ROLE_LABELS, ROLES, roleLabel } from '@/lib/roles';
 import { toast } from 'sonner';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { runAction } from '@/lib/client/run-action';
 
+// el color sigue al rol vigente: una cuenta con un rol anterior a la matriz se ve como su equivalente
 const ROLE_BADGE: Record<string, string> = {
-  ADMIN: 'bg-purple-100 text-purple-700',
-  STAFF: 'bg-blue-100 text-blue-700',
-  CONTABILIDAD: 'bg-amber-100 text-amber-700',
+  ATENCION: 'bg-blue-100 text-blue-700',
+  FINANZAS: 'bg-amber-100 text-amber-700',
+  COMERCIAL: 'bg-emerald-100 text-emerald-700',
+  DIRECCION: 'bg-purple-100 text-purple-700',
+  SISTEMAS: 'bg-slate-200 text-slate-800',
 };
+
+// que hace cada rol, para escogerlo sin adivinar (la matriz completa esta en src/lib/permissions.ts)
+const ROLE_HELP: Record<string, string> = {
+  ATENCION: 'cobra, da de alta y pide bajas',
+  FINANZAS: 'concilia y autoriza; no cobra',
+  COMERCIAL: 'cobra y autoriza',
+  DIRECCION: 'cobra, concilia y configura',
+  SISTEMAS: 'configura, inhabilita y revierte; no cobra',
+};
+
+const roleOption = (role: string) => `${ROLE_LABELS[role as keyof typeof ROLE_LABELS]} (${ROLE_HELP[role]})`;
 
 type User = {
   id: string;
@@ -46,18 +60,18 @@ export function UsersTab({ users }: { users: User[] }) {
   const { visible, query, setQuery, sort, toggleSort, total } = useTableControls({ rows: users, searchText, sorters });
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [formData, setFormData] = useState({ name: '', username: '', role: 'STAFF', password: '' });
+  const [formData, setFormData] = useState({ name: '', username: '', role: 'ATENCION', password: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const openNewUser = () => {
     setEditingUser(null);
-    setFormData({ name: '', username: '', role: 'STAFF', password: '' });
+    setFormData({ name: '', username: '', role: 'ATENCION', password: '' });
     setIsDialogOpen(true);
   };
 
   const openEditUser = (user: User) => {
     setEditingUser(user);
-    setFormData({ name: user.name, username: user.username, role: user.role, password: '' });
+    setFormData({ name: user.name, username: user.username, role: normalizeRole(user.role) ?? '', password: '' });
     setIsDialogOpen(true);
   };
 
@@ -143,7 +157,7 @@ export function UsersTab({ users }: { users: User[] }) {
                 <TableCell className="font-medium">{u.name}</TableCell>
                 <TableCell>{u.username}</TableCell>
                 <TableCell>
-                  <span className={`px-2 py-1 rounded text-xs font-semibold ${ROLE_BADGE[u.role] ?? 'bg-slate-100 text-slate-700'}`}>
+                  <span className={`px-2 py-1 rounded text-xs font-semibold ${ROLE_BADGE[normalizeRole(u.role) ?? ''] ?? 'bg-slate-100 text-slate-700'}`}>
                     {roleLabel(u.role)}
                   </span>
                 </TableCell>
@@ -201,12 +215,16 @@ export function UsersTab({ users }: { users: User[] }) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="rol-del-sistema">Rol del Sistema</Label>
-              <Select value={formData.role} onValueChange={v => setFormData({...formData, role: (v || '') as string})}>
+              <Select
+                value={formData.role}
+                onValueChange={v => setFormData({...formData, role: (v || '') as string})}
+                items={Object.fromEntries(ROLES.map(role => [role, roleOption(role)]))}
+              >
                 <SelectTrigger id="rol-del-sistema"><SelectValue/></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="STAFF">Staff (Caja/Recepción)</SelectItem>
-                  <SelectItem value="CONTABILIDAD">Contabilidad (solo lectura)</SelectItem>
-                  <SelectItem value="ADMIN">Administrador (Todo)</SelectItem>
+                  {ROLES.map(role => (
+                    <SelectItem key={role} value={role}>{roleOption(role)}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

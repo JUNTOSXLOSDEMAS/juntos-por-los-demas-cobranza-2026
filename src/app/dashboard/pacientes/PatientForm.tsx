@@ -99,9 +99,9 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
 
     setIsSubmitting(true);
 
-    // el servidor toma servicio, modalidad y precio del catalogo con la tarifa elegida
+    // el servidor toma servicio, modalidad y precio del catalogo con la tarifa elegida;
+    // el folio lo genera el sistema y no se manda
     const dataToSave = {
-      folio: folio.trim() || undefined,
       fullName,
       servicePriceId: selectedPriceObj.id,
       quantity: isOneTime ? quantityValue : 1,

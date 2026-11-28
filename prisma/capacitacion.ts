@@ -223,7 +223,7 @@ async function catalogAndSettings() {
   const [services, settings, admin] = await Promise.all([
     prisma.service.findMany({ include: { prices: { where: { isActive: true } } } }),
     prisma.systemSettings.findFirst(),
-    prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true }, orderBy: { createdAt: 'asc' } }),
+    prisma.user.findFirst({ where: { role: { in: ['DIRECCION', 'SISTEMAS', 'ADMIN'] }, isActive: true }, orderBy: { createdAt: 'asc' } }),
   ]);
   if (services.length === 0) throw new Error('No hay servicios en el catálogo.');
   return {
@@ -328,9 +328,10 @@ async function runRevert() {
   const hoja = await prisma.reconciliationSheet.findFirst({ where: scope.sheet, select: { rows: true, updatedBy: true } });
   if (hoja) console.log(`Hoja del CRM de práctica (${PRACTICE_SHEET.month}/${PRACTICE_SHEET.year}): ${Array.isArray(hoja.rows) ? hoja.rows.length : 0} fila(s), guardada por ${hoja.updatedBy}`);
 
-  // un administrador no se borra por un prefijo: si alguien lo creo "practica-..." se revisa a mano
-  if (usuarios.some(u => u.role === 'ADMIN')) {
-    throw new Error('Uno de los usuarios que se borrarían es ADMINISTRADOR. Revísalo y, si de verdad es de práctica, cámbiale el rol antes de borrar.');
+  // una cuenta que administra la configuracion no se borra por un prefijo: si alguien la creo
+  // "practica-..." se revisa a mano (ADMIN es el rol anterior a la matriz de permisos)
+  if (usuarios.some(u => ['DIRECCION', 'SISTEMAS', 'ADMIN'].includes(u.role))) {
+    throw new Error('Uno de los usuarios que se borrarían es de Dirección o Sistemas. Revísalo y, si de verdad es de práctica, cámbiale el rol antes de borrar.');
   }
 
   // un paciente real asignado a un servicio PRUEBA impediria borrar el servicio: se avisa antes

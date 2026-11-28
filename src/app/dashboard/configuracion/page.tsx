@@ -13,10 +13,11 @@ export const metadata = {
 
 import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
+import { hasPermission } from '@/lib/permissions';
 
 export default async function ConfiguracionPage() {
   const session = await auth();
-  if (session?.user?.role !== 'ADMIN') {
+  if (!hasPermission(session?.user?.role, 'settings.manage')) {
     redirect('/dashboard/cobranza');
   }
   const [settings, services, users] = await Promise.all([

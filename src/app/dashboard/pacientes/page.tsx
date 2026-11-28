@@ -3,7 +3,7 @@ import { getSessionBalances } from '@/lib/actions/session.actions';
 import { getSystemSettings } from '@/lib/actions/settings.actions';
 import { requirePageUser } from '@/lib/auth-guards';
 import { isDemoMode } from '@/lib/demo-mode';
-import { canWrite } from '@/lib/roles';
+import { capabilitiesFor, DEMO_CAPABILITIES } from '@/lib/permissions';
 import { PatientList } from './PatientList';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,8 @@ export const metadata = { title: 'Pacientes' };
 
 export default async function PacientesPage() {
   const user = await requirePageUser();
-  const canEdit = isDemoMode() || canWrite(user?.role);
+  // permisos del rol calculados en el servidor; el servidor los vuelve a revisar en cada accion
+  const can = isDemoMode() ? DEMO_CAPABILITIES : capabilitiesFor(user?.role);
 
   const [patients, servicePrices, sessionBalances, settings] = await Promise.all([
     getPatientsWithPaymentStatus(),
@@ -32,8 +33,7 @@ export default async function PacientesPage() {
     <PatientList
       patients={patients}
       groupedServices={groupedServices}
-      canEdit={canEdit}
-      isAdmin={user?.role === 'ADMIN'}
+      can={can}
       recordedBy={user?.name || 'Desconocido'}
       sessionBalances={sessionBalances}
       defaultInscriptionFee={settings.inscriptionFee}

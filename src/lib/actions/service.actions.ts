@@ -7,6 +7,7 @@ import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isValidPrice, roundMoney } from '@/lib/billing/packages';
 import { isId } from '@/lib/utils/ids';
 import { cleanText } from '@/lib/utils/text';
+import { logAudit } from '@/lib/audit';
 
 const MAX_SERVICE_NAME = 60;
 const MAX_SCHEDULE_TYPE = 40; // el mismo tope que los tipos de horario de Reglas operativas
@@ -33,7 +34,7 @@ export async function getServicesWithPrices() {
 }
 
 export async function createService(name: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   const checked = serviceName(name);
   if (!checked.ok) return { success: false, error: checked.error };
@@ -51,7 +52,7 @@ export async function createService(name: string) {
 }
 
 export async function updateService(id: string, name: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   const checked = serviceName(name);
@@ -72,14 +73,19 @@ export async function updateService(id: string, name: string) {
 
 // marca un servicio para que nunca genere mora (ej. fisioterapia a domicilio)
 export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   if (typeof exempt !== 'boolean') return { success: false, error: 'El valor no es válido.' };
   try {
-    await prisma.service.update({
-      where: { id },
-      data: { exemptFromLateFee: exempt }
+    // un servicio exento nunca cobra mora: el cambio queda en la bitacora
+    await prisma.$transaction(async (tx) => {
+      await tx.service.update({ where: { id }, data: { exemptFromLateFee: exempt } });
+      await logAudit(tx, {
+        entity: 'Service', entityId: id, action: 'LATE_FEE_EXEMPTION_CHANGED',
+        actor: { id: access.user.id, name: access.user.name },
+        data: { exempt },
+      });
     });
     revalidatePath('/dashboard/configuracion');
     revalidatePath('/dashboard/cobranza');
@@ -92,7 +98,7 @@ export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
 
 // pago unico: se cobra por paquete en el alta o al vender, y el cron no le genera mensualidad
 export async function setServiceOneTime(id: string, isOneTime: boolean) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   if (typeof isOneTime !== 'boolean') return { success: false, error: 'El valor no es válido.' };
@@ -113,7 +119,7 @@ export async function setServiceOneTime(id: string, isOneTime: boolean) {
 
 // inscripcion propia del servicio (ej. natacion); null usa la cuota general de Configuracion
 export async function setServiceInscriptionFee(id: string, fee: number | null) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   if (fee !== null && !isValidPrice(fee)) {
@@ -134,7 +140,7 @@ export async function setServiceInscriptionFee(id: string, fee: number | null) {
 }
 
 export async function deleteService(id: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   try {
@@ -160,7 +166,7 @@ export async function upsertServicePrice(data: {
   monthlyPrice: number;
   label?: string | null;
 }) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!data || typeof data !== 'object') return { success: false, error: 'Los datos del precio no son válidos.' };
 
@@ -208,7 +214,7 @@ export async function upsertServicePrice(data: {
 }
 
 export async function deactivateServicePrice(id: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   try {
@@ -225,7 +231,7 @@ export async function deactivateServicePrice(id: string) {
 }
 
 export async function deleteServicePrice(id: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return INVALID_ID;
   try {

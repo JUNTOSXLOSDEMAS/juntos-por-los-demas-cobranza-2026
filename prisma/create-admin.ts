@@ -3,7 +3,8 @@ import bcrypt from 'bcrypt';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 
-// Crea (o actualiza) un usuario ADMIN pidiendo los datos en la terminal,
+// Crea (o actualiza) un usuario de Sistemas (administra la configuracion y las cuentas; no cobra)
+// pidiendo los datos en la terminal,
 // para que ninguna contrasena quede escrita en un archivo.
 // Uso: npx tsx prisma/create-admin.ts
 // Con --sql no se conecta a la base: imprime el INSERT para pegarlo en el SQL Editor de Supabase.
@@ -48,20 +49,20 @@ async function main() {
     console.log('\n-- Pega esto en el SQL Editor de Supabase y ejecutalo:\n');
     console.log(
       `INSERT INTO "User" ("id", "name", "username", "passwordHash", "role", "isActive")\n` +
-      `VALUES (${sqlText(randomUUID())}, ${sqlText(name)}, ${sqlText(username)}, ${sqlText(passwordHash)}, 'ADMIN', true)\n` +
+      `VALUES (${sqlText(randomUUID())}, ${sqlText(name)}, ${sqlText(username)}, ${sqlText(passwordHash)}, 'SISTEMAS', true)\n` +
       `ON CONFLICT ("username") DO UPDATE SET "name" = EXCLUDED."name", ` +
-      `"passwordHash" = EXCLUDED."passwordHash", "role" = 'ADMIN', "isActive" = true;`
+      `"passwordHash" = EXCLUDED."passwordHash", "role" = 'SISTEMAS', "isActive" = true;`
     );
     return;
   }
 
   await prisma.user.upsert({
     where: { username },
-    update: { name, passwordHash, role: 'ADMIN', isActive: true },
-    create: { name, username, passwordHash, role: 'ADMIN', isActive: true },
+    update: { name, passwordHash, role: 'SISTEMAS', isActive: true },
+    create: { name, username, passwordHash, role: 'SISTEMAS', isActive: true },
   });
 
-  console.log(`Administrador "${username}" listo.`);
+  console.log(`Usuario de Sistemas "${username}" listo. Desde Configuración crea las cuentas de los demás roles.`);
 }
 
 main()

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Receipt, Users, CheckSquare, BarChart3, Settings } from 'lucide-react';
+import { hasPermission } from '@/lib/permissions';
 
 type Props = {
   role?: string;
@@ -18,7 +19,7 @@ export function SidebarNav({ role }: Props) {
     { href: '/dashboard/pacientes', icon: Users, label: 'Pacientes' },
   ];
 
-  if (role === 'ADMIN') {
+  if (hasPermission(role, 'settings.manage')) {
     navItems.push({ href: '/dashboard/configuracion', icon: Settings, label: 'Configuración' });
   }
 

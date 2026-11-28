@@ -35,8 +35,9 @@ type Props = {
   patient: PatientRow;
   packages: SessionPackage[];
   balance: SessionBalance;
-  canEdit: boolean;
-  isAdmin: boolean;
+  canEdit: boolean; // comprar y usar sesiones (aplicar cobro)
+  canWaiveLateFee: boolean; // temporal: Direccion perdona la mora al cobrar
+  canAdjust: boolean; // ajuste manual del saldo (Configuracion)
   recordedBy: string;
   paymentRules: { quarterlyDiscountPct: number; lateFeePct: number; graceDays: number };
   onClose: () => void;
@@ -48,7 +49,7 @@ const chargeStatusLabel: Record<string, { text: string; className: string }> = {
   CANCELLED: { text: 'Cancelada', className: 'text-slate-500 bg-slate-100' }
 };
 
-export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, recordedBy, paymentRules, onClose }: Props) {
+export function SessionsModal({ patient, packages, balance, canEdit, canWaiveLateFee, canAdjust, recordedBy, paymentRules, onClose }: Props) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
@@ -129,7 +130,7 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
         patientName={patient.fullName}
         pendingCharges={paying.charges}
         recordedBy={recordedBy}
-        canWaiveLateFee={isAdmin}
+        canWaiveLateFee={canWaiveLateFee}
         quarterlyDiscountPct={paymentRules.quarterlyDiscountPct}
         lateFeePct={paymentRules.lateFeePct}
         graceDays={paymentRules.graceDays}
@@ -239,17 +240,17 @@ export function SessionsModal({ patient, packages, balance, canEdit, isAdmin, re
           </div>
         )}
 
-        {isAdmin && isActive && mode === 'none' && (
+        {canAdjust && isActive && mode === 'none' && (
           <button
             type="button"
             onClick={() => setMode('adjust')}
             className="flex items-center gap-1.5 self-start text-xs text-slate-500 hover:text-slate-800"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Ajustar saldo (administrador)
+            <SlidersHorizontal className="w-3.5 h-3.5" /> Ajustar saldo (Dirección o Sistemas)
           </button>
         )}
 
-        {isAdmin && mode === 'adjust' && (
+        {canAdjust && mode === 'adjust' && (
           <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
             <p className="text-xs text-amber-800">
               Para capturar el saldo inicial o corregir un error. Usa un número negativo para restar. Queda en el historial.

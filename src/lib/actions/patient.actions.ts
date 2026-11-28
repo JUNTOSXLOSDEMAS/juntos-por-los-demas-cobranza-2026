@@ -8,35 +8,35 @@ import { cleanText } from '@/lib/utils/text';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
+import { hasPermission, type Permission } from '@/lib/permissions';
+import { specialPriceError } from '@/lib/billing/special-price';
+import { currentReason } from '@/lib/suspension-reasons';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { computePaymentColor } from '@/lib/billing/payment-status';
 import { CONSULTATION_PATIENT_ID, CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
 import { buildPackageConcept, isValidPrice, isValidQuantity, MAX_PACKAGE_QUANTITY, MAX_PRICE, packageTotal, roundMoney } from '@/lib/billing/packages';
 
 const MAX_NAME_LENGTH = 120;
-const MAX_FOLIO_LENGTH = 30;
 const MAX_CHARGE_CONCEPT = 120;
 const MAX_SUSPEND_BATCH = 500;
 
 const isPatientStatus = (value: unknown): value is PatientStatus =>
   typeof value === 'string' && (Object.values(PatientStatus) as string[]).includes(value);
 
-// nombre, folio y tarifa del alta o de la edicion: tipos y largos revisados antes de tocar la base
+// nombre y tarifa del alta o de la edicion: tipos y largos revisados antes de tocar la base.
+// El folio no viene del navegador: lo genera el sistema y nadie lo edita
 function checkPatientInput(data: PatientInput) {
   if (!data || typeof data !== 'object') return { ok: false as const, error: 'Los datos del paciente no son válidos.' };
   const name = cleanText(data.fullName, 'El nombre del paciente', { max: MAX_NAME_LENGTH, required: true });
   if (!name.ok) return name;
-  const folio = cleanText(data.folio, 'El folio', { max: MAX_FOLIO_LENGTH });
-  if (!folio.ok) return folio;
   if (!isId(data.servicePriceId)) return { ok: false as const, error: 'La tarifa seleccionada no es válida.' };
   if (data.status !== undefined && !isPatientStatus(data.status)) {
     return { ok: false as const, error: 'El estatus del paciente no es válido.' };
   }
-  return { ok: true as const, fullName: name.value as string, folio: folio.value };
+  return { ok: true as const, fullName: name.value as string };
 }
 
 type PatientInput = {
-  folio?: string;
   fullName: string;
   servicePriceId: string;
   quantity?: number;
@@ -57,11 +57,11 @@ export async function getServicePrices() {
 }
 
 // el servicio, la modalidad y el precio salen del catalogo; del navegador solo se toma la tarifa elegida
-// Un precio especial menor a $1 (becas al 100%) solo lo pone un administrador; recepcion puede
-// conservar el que el paciente ya tiene (por ejemplo, al corregir su nombre).
-const MIN_STAFF_PRICE = 1;
+// el precio pactado sale del catalogo; uno por debajo del de lista lo revisa specialPriceError
+// (src/lib/billing/special-price.ts): solo Direccion y Sistemas, salvo conservar el que ya tiene en la misma tarifa
+type CurrentRate = { serviceId: string; frequency: number; scheduleType: string; agreedPrice: number };
 
-async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean; currentPrice?: number }) {
+async function resolveServicePrice(data: PatientInput, opts: { canSpecialPrice: boolean; current?: CurrentRate | null }) {
   const price = await prisma.servicePrice.findFirst({
     where: { id: data.servicePriceId, isActive: true },
     include: { service: true }
@@ -87,9 +87,14 @@ async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean;
     if (!isValidPrice(custom)) {
       return { ok: false as const, error: 'El precio especial no es válido.' };
     }
-    if (custom < MIN_STAFF_PRICE && !opts.isAdmin && custom !== opts.currentPrice) {
-      return { ok: false as const, error: `Un precio especial menor a $${MIN_STAFF_PRICE} (beca completa) lo autoriza un administrador.` };
-    }
+    const priceError = specialPriceError({
+      price: custom,
+      listPrice: price.monthlyPrice,
+      canSpecialPrice: opts.canSpecialPrice,
+      target: price,
+      current: opts.current,
+    });
+    if (priceError) return { ok: false as const, error: priceError };
     agreedPrice = roundMoney(custom);
   }
 
@@ -97,7 +102,7 @@ async function resolveServicePrice(data: PatientInput, opts: { isAdmin: boolean;
 }
 
 export async function createPatient(data: PatientInput) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('patient.create');
   if (!access.ok) return { success: false, error: access.error };
 
   const input = checkPatientInput(data);
@@ -105,7 +110,7 @@ export async function createPatient(data: PatientInput) {
   const { fullName } = input;
 
   try {
-    const resolved = await resolveServicePrice(data, { isAdmin: access.user.role === 'ADMIN' });
+    const resolved = await resolveServicePrice(data, { canSpecialPrice: hasPermission(access.user.role, 'patient.specialPrice') });
     if (!resolved.ok) return { success: false, error: resolved.error };
     const { price, isOneTime, quantity, agreedPrice } = resolved;
 
@@ -113,19 +118,17 @@ export async function createPatient(data: PatientInput) {
     // la inscripcion propia del servicio (ej. natacion) manda sobre la cuota general
     const inscriptionFee = price.service.inscriptionFee ?? settings?.inscriptionFee ?? 1700;
 
-    let newFolio = input.folio || undefined;
-    if (!newFolio) {
-      const lastPatient = await prisma.patient.findFirst({
-        where: { folio: { startsWith: 'PAC-' } },
-        orderBy: { createdAt: 'desc' },
-      });
-      let nextNumber = 1;
-      if (lastPatient && lastPatient.folio) {
-        const match = lastPatient.folio.match(/PAC-(\d+)/);
-        if (match) nextNumber = parseInt(match[1], 10) + 1;
-      }
-      newFolio = `PAC-${nextNumber.toString().padStart(4, '0')}`;
+    // el folio siempre lo genera el sistema; nadie lo edita ni lo escoge en el alta
+    const lastPatient = await prisma.patient.findFirst({
+      where: { folio: { startsWith: 'PAC-' } },
+      orderBy: { createdAt: 'desc' },
+    });
+    let nextNumber = 1;
+    if (lastPatient && lastPatient.folio) {
+      const match = lastPatient.folio.match(/PAC-(\d+)/);
+      if (match) nextNumber = parseInt(match[1], 10) + 1;
     }
+    const newFolio = `PAC-${nextNumber.toString().padStart(4, '0')}`;
 
     const mxNow = nowInMexico();
     const periodMonth = mxNow.getMonth() + 1;
@@ -216,14 +219,14 @@ export async function createPatient(data: PatientInput) {
   } catch (error) {
     logActionError('Error creating patient', error);
     if (isUniqueViolation(error, 'folio')) {
-      return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
+      return { success: false, error: 'Otra alta tomó el mismo folio al mismo tiempo. Intenta de nuevo.' };
     }
     return { success: false, error: 'Error al registrar el paciente' };
   }
 }
 
 export async function updatePatient(patientId: string, data: PatientInput) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('patient.edit');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
   if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
@@ -235,17 +238,28 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   try {
     const current = await prisma.patient.findUnique({
       where: { id: patientId },
-      select: { status: true, deactivatedAt: true, services: { select: { agreedPrice: true, serviceId: true, frequency: true, scheduleType: true, listPrice: true }, take: 1 } }
+      select: { status: true, deactivatedAt: true, suspensionReason: true, services: { select: { agreedPrice: true, serviceId: true, frequency: true, scheduleType: true, listPrice: true }, take: 1 } }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
 
-    const resolved = await resolveServicePrice(data, { isAdmin: access.user.role === 'ADMIN', currentPrice: current.services[0]?.agreedPrice });
+    const resolved = await resolveServicePrice(data, {
+      canSpecialPrice: hasPermission(access.user.role, 'patient.specialPrice'),
+      current: current.services[0] ?? null,
+    });
     if (!resolved.ok) return { success: false, error: resolved.error };
     const { price, quantity, agreedPrice } = resolved;
 
     const nextStatus = data.status ?? current.status;
     const reason = validateReason(nextStatus, data.suspensionReason);
     if (!reason.ok) return { success: false, error: reason.error };
+    // corregir datos no basta para dar de baja, reactivar ni cambiar el motivo de una baja (lo cuenta el
+    // reporte de bajas): cada uno pide el permiso del estado al que queda
+    // un motivo con nombre anterior (ej. "Recomendación médica") que el formulario muestra con el vigente no es un cambio
+    const reasonChanged = nextStatus !== 'ACTIVE'
+      && currentReason(reason.reason ?? '') !== currentReason(current.suspensionReason ?? '');
+    if ((nextStatus !== current.status || reasonChanged) && !hasPermission(access.user.role, statusPermission(nextStatus))) {
+      return { success: false, error: 'No tienes permiso para cambiar el estado del paciente ni el motivo de su baja.' };
+    }
 
     // si sigue en la misma tarifa conserva su precio de lista de origen; un cambio de tarifa toma el del catalogo
     const currentService = current.services[0];
@@ -259,8 +273,8 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     await prisma.$transaction([
       prisma.patient.update({
         where: { id: patientId },
+        // el folio no se edita: no se toma lo que mande el navegador
         data: {
-          folio: input.folio || undefined,
           fullName,
           ...statusChange(current, nextStatus, reason.reason)
         }
@@ -285,14 +299,16 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     return { success: true };
   } catch (error) {
     logActionError('Error updating patient', error);
-    if (isUniqueViolation(error, 'folio')) {
-      return { success: false, error: 'Este número de folio ya está asignado a otro paciente.' };
-    }
     return { success: false, error: 'Error al actualizar el paciente' };
   }
 }
 
 const MAX_REASON_LENGTH = 200;
+
+// permiso que exige pasar a un estado: dar de baja (suspension o definitiva) o reactivar
+function statusPermission(status: PatientStatus): Permission {
+  return status === 'ACTIVE' ? 'patient.reactivate' : 'baja.request';
+}
 
 // toda baja lleva motivo (lo agrupa el reporte de bajas); un paciente activo no guarda motivo
 function validateReason(status: PatientStatus, reason: string | null | undefined) {
@@ -320,11 +336,14 @@ function statusChange(
 }
 
 export async function updatePatientStatus(patientId: string, status: PatientStatus, reason?: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('baja.request');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
   if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
   if (!isPatientStatus(status)) return { success: false, error: 'El estatus del paciente no es válido.' };
+  if (!hasPermission(access.user.role, statusPermission(status))) {
+    return { success: false, error: 'No tienes permiso para cambiar el estado del paciente.' };
+  }
   const validReason = validateReason(status, reason);
   if (!validReason.ok) return { success: false, error: validReason.error };
   try {
@@ -509,7 +528,7 @@ export async function getPatientsForSuspension() {
 }
 
 export async function suspendPatients(patientIds: string[], reason: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('baja.request');
   if (!access.ok) return { success: false, error: access.error };
   // una lista invalida o un objeto en lugar de la lista no debe llegar al filtro de la base
   if (!areIds(patientIds, MAX_SUSPEND_BATCH) || patientIds.length === 0) {
@@ -537,7 +556,7 @@ export async function suspendPatients(patientIds: string[], reason: string) {
 }
 
 export async function createExtraordinaryCharge(patientId: string, concept: string, amount: number) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false, error: access.error };
 
   if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
@@ -573,7 +592,7 @@ export async function createExtraordinaryCharge(patientId: string, concept: stri
 }
 
 export async function cancelCharge(chargeId: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false, error: access.error };
   // un id-objeto ({ not: 'x' }) en este updateMany cancelaria TODOS los cargos extra pendientes
   if (!isId(chargeId)) return { success: false, error: 'El cargo no es válido.' };

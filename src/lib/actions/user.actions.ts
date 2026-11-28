@@ -6,6 +6,8 @@ import { revalidatePath } from 'next/cache';
 import bcrypt from 'bcrypt';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isRole } from '@/lib/roles';
+import { logAudit } from '@/lib/audit';
+import { accountChangeError, isSameRole, roleChangeError } from '@/lib/auth/role-changes';
 import { isLocked } from '@/lib/auth/lockout';
 import { validatePassword } from '@/lib/auth/password';
 import { logActionError } from '@/lib/utils/errors';
@@ -16,7 +18,7 @@ const MAX_NAME_LENGTH = 80;
 const MAX_USERNAME_LENGTH = 50;
 
 export async function getUsers() {
-  await assertAuthorized('ADMIN');
+  await assertAuthorized('settings.manage');
   const users = await prisma.user.findMany({
     orderBy: { createdAt: 'desc' },
     select: { id: true, name: true, username: true, role: true, isActive: true, createdAt: true, lockedUntil: true }
@@ -31,7 +33,7 @@ export async function getUsers() {
 }
 
 export async function createUser(data: { name: string; username: string; role: string; password?: string }) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
 
   if (!data || typeof data !== 'object') return { success: false, error: 'Los datos del usuario no son válidos.' };
@@ -44,6 +46,8 @@ export async function createUser(data: { name: string; username: string; role: s
   if (!isRole(data.role)) {
     return { success: false, error: 'Rol inválido.' };
   }
+  const roleError = roleChangeError({ actor: access.user, targetId: null, newRole: data.role });
+  if (roleError) return { success: false, error: roleError };
   const passwordError = validatePassword(data.password);
   if (passwordError) return { success: false, error: passwordError };
 
@@ -54,8 +58,16 @@ export async function createUser(data: { name: string; username: string; role: s
     }
 
     const passwordHash = await bcrypt.hash(data.password as string, 10);
-    await prisma.user.create({
-      data: { name, username, role: data.role, passwordHash }
+    const role = data.role;
+    await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: { name, username, role, passwordHash }
+      });
+      await logAudit(tx, {
+        entity: 'User', entityId: created.id, action: 'USER_CREATED',
+        actor: { id: access.user.id, name: access.user.name },
+        data: { username, role },
+      });
     });
 
     revalidatePath('/dashboard/configuracion');
@@ -67,7 +79,7 @@ export async function createUser(data: { name: string; username: string; role: s
 }
 
 export async function updateUser(id: string, data: { name?: string; role?: string; isActive?: boolean; password?: string }) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
 
   if (!isId(id)) return { success: false, error: 'Usuario inválido.' };
@@ -80,10 +92,7 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
     if (!name.ok) return { success: false, error: name.error };
     updateData.name = name.value as string;
   }
-  if (data.role !== undefined) {
-    if (!isRole(data.role)) return { success: false, error: 'Rol inválido.' };
-    updateData.role = data.role;
-  }
+  if (data.role !== undefined && typeof data.role !== 'string') return { success: false, error: 'Rol inválido.' };
   if (data.isActive !== undefined) {
     if (typeof data.isActive !== 'boolean') return { success: false, error: 'El estado de la cuenta no es válido.' };
     updateData.isActive = data.isActive;
@@ -101,21 +110,47 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
     updateData.sessionVersion = { increment: 1 };
   }
 
-  // evita que el sistema se quede sin administrador por error
-  if (id === access.user.id) {
-    if (updateData.role !== undefined && updateData.role !== 'ADMIN') {
-      return { success: false, error: 'No puedes quitarte el rol de administrador.' };
-    }
-    if (updateData.isActive === false) {
-      return { success: false, error: 'No puedes desactivar tu propia cuenta.' };
-    }
+  if (id === access.user.id && updateData.isActive === false) {
+    return { success: false, error: 'No puedes desactivar tu propia cuenta.' };
   }
 
   try {
-    await prisma.user.update({
-      where: { id },
-      data: updateData
+    const actor = { id: access.user.id, name: access.user.name };
+    const outcome = await prisma.$transaction(async (tx) => {
+      // se lee dentro de la transaccion: la bitacora anota el rol que de verdad tenia
+      const current = await tx.user.findUnique({ where: { id }, select: { role: true, isActive: true } });
+      if (!current) return 'Usuario no encontrado.';
+
+      // el formulario siempre manda el rol: si es el mismo (o el equivalente de un rol anterior a la
+      // matriz), no se toca; la cuenta conserva su valor hasta el SQL 014
+      const newRole = data.role !== undefined && !isSameRole(current.role, data.role) ? data.role : undefined;
+      const activeChanges = updateData.isActive !== undefined && updateData.isActive !== current.isActive;
+      if (updateData.passwordHash !== undefined || activeChanges) {
+        const accountError = accountChangeError({ actor: access.user, targetId: id, targetCurrentRole: current.role });
+        if (accountError) return accountError;
+      }
+      if (newRole !== undefined) {
+        if (!isRole(newRole)) return 'Rol inválido.';
+        const roleError = roleChangeError({ actor: access.user, targetId: id, targetCurrentRole: current.role, newRole });
+        if (roleError) return roleError;
+        updateData.role = newRole;
+      }
+
+      await tx.user.update({ where: { id }, data: updateData });
+
+      if (newRole !== undefined) {
+        await logAudit(tx, { entity: 'User', entityId: id, action: 'ROLE_CHANGED', actor, data: { from: current.role, to: newRole } });
+      }
+      // la contraseña de otra persona y la activacion tambien quedan anotadas (sin la contraseña)
+      if (updateData.passwordHash !== undefined && id !== access.user.id) {
+        await logAudit(tx, { entity: 'User', entityId: id, action: 'PASSWORD_RESET', actor });
+      }
+      if (activeChanges) {
+        await logAudit(tx, { entity: 'User', entityId: id, action: updateData.isActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED', actor });
+      }
+      return null;
     });
+    if (outcome) return { success: false, error: outcome };
 
     revalidatePath('/dashboard/configuracion');
     return { success: true };
@@ -125,15 +160,17 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
   }
 }
 
-// el administrador levanta el bloqueo de una cuenta (por ejemplo, quien olvido su contraseña)
+// Direccion o Sistemas levantan el bloqueo de una cuenta (por ejemplo, quien olvido su contraseña)
 export async function unlockUser(id: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false, error: access.error };
   if (!isId(id)) return { success: false, error: 'Usuario inválido.' };
 
   try {
-    await prisma.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
-    console.info(`Cuenta desbloqueada por ${access.user.name}: ${id}`);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { failedLogins: 0, lockedUntil: null } });
+      await logAudit(tx, { entity: 'User', entityId: id, action: 'USER_UNLOCKED', actor: { id: access.user.id, name: access.user.name } });
+    });
     revalidatePath('/dashboard/configuracion');
     return { success: true };
   } catch (error) {

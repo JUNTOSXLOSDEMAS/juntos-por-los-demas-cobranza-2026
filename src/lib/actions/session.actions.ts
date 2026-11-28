@@ -75,7 +75,7 @@ export async function getSessionHistory(patientId: string) {
 // compra de sesiones: el precio sale del paciente en la base de datos, no del navegador.
 // Crea el cargo y el movimiento juntos; las sesiones se suman al saldo cuando el cargo se paga.
 export async function buySessions(patientId: string, quantity: number, servicePriceId?: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
@@ -160,7 +160,7 @@ export async function buySessions(patientId: string, quantity: number, servicePr
 
 // resta una sesion tomada; nunca deja el saldo por debajo de cero
 export async function registerSessionUse(patientId: string, notes?: string) {
-  const access = await authorize('ADMIN', 'STAFF');
+  const access = await authorize('charge.apply');
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };
@@ -199,9 +199,9 @@ export async function registerSessionUse(patientId: string, notes?: string) {
   }
 }
 
-// ajuste manual del saldo (saldo inicial o correccion de un error): solo administrador y con motivo
+// ajuste manual del saldo (saldo inicial o correccion de un error): solo Direccion o Sistemas y con motivo
 export async function adjustSessions(patientId: string, delta: number, reason: string) {
-  const access = await authorize('ADMIN');
+  const access = await authorize('settings.manage');
   if (!access.ok) return { success: false as const, error: access.error };
 
   if (!isId(patientId)) return { success: false as const, error: INVALID_PATIENT };

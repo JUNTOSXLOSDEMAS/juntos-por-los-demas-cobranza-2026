@@ -12,7 +12,7 @@ export type TotalsCharge = {
 
 export type PaymentTotalsInput = {
   charges: TotalsCharge[];
-  waivedIds?: string[]; // cargos a los que un administrador les perdona la mora
+  waivedIds?: string[]; // cargos a los que Direccion les perdona la mora (temporal)
   quarterlyPct: number; // 0.10 = 10%
   customDiscount?: number;
 };
@@ -48,15 +48,16 @@ export function computePaymentTotals(input: PaymentTotalsInput): PaymentTotals {
   return { totalBaseAmount, totalLateFee, lateFeeWaived, quarterlyDiscount, customDiscount, subtotal, finalAmountPaid };
 }
 
-// Recepcion puede dar un descuento extra hasta la mitad de lo que se cobra sin la mora;
-// arriba de eso lo autoriza un administrador. La mora nunca se cubre con un descuento de recepcion.
+// El descuento extra llega hasta la mitad de lo que se cobra sin la mora; Direccion (uncapped) puede
+// descontar todo lo que se cobra sin la mora. La mora nunca se cubre con un descuento: solo se quita
+// con la autorizacion que corresponde.
 export const STAFF_DISCOUNT_MAX_PCT = 0.5;
 export const DISCOUNT_REASON_MIN = 3;
 export const DISCOUNT_REASON_MAX = 200;
 
-export function maxCustomDiscount(isAdmin: boolean, totals: Pick<PaymentTotals, 'subtotal' | 'totalLateFee'>): number {
-  return isAdmin
-    ? roundMoney(totals.subtotal + totals.totalLateFee)
+export function maxCustomDiscount(uncapped: boolean, totals: Pick<PaymentTotals, 'subtotal'>): number {
+  return uncapped
+    ? roundMoney(totals.subtotal)
     : roundMoney(totals.subtotal * STAFF_DISCOUNT_MAX_PCT);
 }
 
@@ -64,10 +65,10 @@ export function maxCustomDiscount(isAdmin: boolean, totals: Pick<PaymentTotals, 
 export function validateCustomDiscount(args: {
   customDiscount: number;
   reason: string | undefined;
-  isAdmin: boolean;
-  totals: Pick<PaymentTotals, 'subtotal' | 'totalLateFee'>;
+  uncapped: boolean;
+  totals: Pick<PaymentTotals, 'subtotal'>;
 }): string | null {
-  const { customDiscount, reason, isAdmin, totals } = args;
+  const { customDiscount, reason, uncapped, totals } = args;
   if (typeof customDiscount !== 'number' || !Number.isFinite(customDiscount) || customDiscount < 0) {
     return 'El descuento es inválido.';
   }
@@ -78,10 +79,10 @@ export function validateCustomDiscount(args: {
     return `Escribe el motivo del descuento (de ${DISCOUNT_REASON_MIN} a ${DISCOUNT_REASON_MAX} caracteres).`;
   }
 
-  if (customDiscount > maxCustomDiscount(isAdmin, totals) + 0.001) {
-    return isAdmin
-      ? 'El descuento no puede ser mayor al total a cobrar.'
-      : 'Un descuento mayor al 50% de lo que se cobra (sin la mora) lo autoriza un administrador.';
+  if (customDiscount > maxCustomDiscount(uncapped, totals) + 0.001) {
+    return uncapped
+      ? 'El descuento no puede ser mayor a lo que se cobra sin la mora.'
+      : 'Un descuento mayor al 50% de lo que se cobra (sin la mora) lo autoriza Dirección.';
   }
   return null;
 }
