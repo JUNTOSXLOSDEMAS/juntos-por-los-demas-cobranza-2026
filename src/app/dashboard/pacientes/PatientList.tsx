@@ -20,6 +20,7 @@ import type { SessionBalance } from '@/lib/billing/sessions';
 import { EMPTY_VALUE } from '@/lib/utils/format';
 import { categoryLabel } from '@/lib/utils/labels';
 import type { Capabilities } from '@/lib/permissions';
+import { needsNameOrder } from '@/lib/utils/patient-name';
 
 type Props = {
   patients: Awaited<ReturnType<typeof getPatientsWithPaymentStatus>>;
@@ -47,7 +48,11 @@ export function PatientList({ patients, groupedServices, can, recordedBy, sessio
   const openBaja = (patient: BajaPatient) => setBajaPatient(patient);
 
   // el paciente fijo de las consultas medicas no es una persona inscrita: solo se ve en Cobranza
-  const activePatients = useMemo(() => patients.filter(p => p.status !== 'INACTIVE' && !isConsultationPatient(p.id)), [patients]);
+  const listed = useMemo(() => patients.filter(p => p.status !== 'INACTIVE' && !isConsultationPatient(p.id)), [patients]);
+  // pacientes dados de alta antes de capturar el nombre por apellidos: se corrigen editandolos
+  const [onlyUnordered, setOnlyUnordered] = useState(false);
+  const unorderedCount = useMemo(() => listed.filter(needsNameOrder).length, [listed]);
+  const activePatients = useMemo(() => (onlyUnordered ? listed.filter(needsNameOrder) : listed), [listed, onlyUnordered]);
   const sorters = useMemo(() => ({
     folio: (p: PatientItem) => p.folio,
     fullName: (p: PatientItem) => p.fullName,
@@ -83,6 +88,16 @@ export function PatientList({ patients, groupedServices, can, recordedBy, sessio
         )}
       </PageHeader>
 
+      {unorderedCount > 0 && (
+        <label className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <input type="checkbox" className="h-4 w-4" checked={onlyUnordered} onChange={(e) => setOnlyUnordered(e.target.checked)} />
+          <span>
+            <span className="font-semibold">{unorderedCount} {unorderedCount === 1 ? 'paciente tiene' : 'pacientes tienen'} el nombre por ordenar.</span>{' '}
+            Ver solo esos. Edítalos desde Cobranza y usa «Guardar solo el nombre» para no cambiar su tarifa ni su estado.
+          </span>
+        </label>
+      )}
+
       {/* tabla: pantallas medianas y grandes */}
       <div className="hidden md:block bg-white rounded-3xl border border-slate-100 shadow-2xl shadow-blue-900/5 overflow-x-auto">
         <TableSearch value={query} onChange={setQuery} shown={visible.length} total={total} placeholder="Buscar por folio, nombre o servicio" />
@@ -101,7 +116,7 @@ export function PatientList({ patients, groupedServices, can, recordedBy, sessio
             {visible.map((patient) => (
               <TableRow key={patient.id} className="hover:bg-slate-50/80">
                 <TableCell className="font-semibold text-slate-700">{patient.folio || EMPTY_VALUE}</TableCell>
-                <TableCell className="font-medium">{patient.fullName}</TableCell>
+                <TableCell className="font-medium">{patient.fullName}{needsNameOrder(patient) && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Nombre por ordenar</span>}</TableCell>
                 <TableCell>{categoryLabel(patient.category)}</TableCell>
                 <TableCell className="text-slate-600">{patient.serviceName} ({formatModality(patient)})</TableCell>
                 <TableCell>
@@ -170,7 +185,7 @@ export function PatientList({ patients, groupedServices, can, recordedBy, sessio
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-500">{patient.folio || EMPTY_VALUE} · {categoryLabel(patient.category)}</p>
-                  <h3 className="font-semibold leading-snug text-slate-800">{patient.fullName}</h3>
+                  <h3 className="font-semibold leading-snug text-slate-800">{patient.fullName}{needsNameOrder(patient) && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Nombre por ordenar</span>}</h3>
                   <p className="text-sm text-slate-600">{patient.serviceName} ({formatModality(patient)})</p>
                 </div>
                 {can.requestBaja && (

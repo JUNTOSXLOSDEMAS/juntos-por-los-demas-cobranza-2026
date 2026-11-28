@@ -50,6 +50,7 @@ const MATRIZ: Record<string, Record<string, Permiso>> = {
     getServicePrices: CUALQUIERA,
     createPatient: TODOS,
     updatePatient: EDITAR,
+    updatePatientName: EDITAR,
     updatePatientStatus: BAJA,
     getPatientsWithPaymentStatus: CUALQUIERA,
     getPatientsForSuspension: CUALQUIERA,
