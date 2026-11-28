@@ -10,8 +10,8 @@ export const MAX_NAME_PART_LENGTH = 60;
 export function normalizeNamePart(value: string | null | undefined): string {
   return (value ?? '')
     .normalize('NFC')
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/[‐-–]/g, '-')
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .replace(/[\u2010-\u2013]/g, '-')
     .trim()
     .replace(/\s+/g, ' ')
     .toLocaleUpperCase('es-MX');

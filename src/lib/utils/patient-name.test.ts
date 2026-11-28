@@ -29,8 +29,8 @@ describe('nombre del paciente por apellidos', () => {
     expect(checkNamePart(' de la cruz ', 'X', { required: true })).toEqual({ ok: true, value: 'DE LA CRUZ' });
     expect(checkNamePart("O'Connor", 'X', { required: true })).toEqual({ ok: true, value: "O'CONNOR" });
     // el iPad escribe el apostrofo y el guion tipograficos
-    expect(checkNamePart('O’Connor', 'X', { required: true })).toEqual({ ok: true, value: "O'CONNOR" });
-    expect(checkNamePart('Pérez–Gómez', 'X', { required: true })).toEqual({ ok: true, value: 'PÉREZ-GÓMEZ' });
+    expect(checkNamePart('O\u2019Connor', 'X', { required: true })).toEqual({ ok: true, value: "O'CONNOR" });
+    expect(checkNamePart('Pérez\u2013Gómez', 'X', { required: true })).toEqual({ ok: true, value: 'PÉREZ-GÓMEZ' });
     expect(checkNamePart('Pérez-Gómez', 'X', { required: true })).toEqual({ ok: true, value: 'PÉREZ-GÓMEZ' });
     expect(checkNamePart('Ma. José', 'X', { required: true })).toEqual({ ok: true, value: 'MA. JOSÉ' });
     // el acento escrito como letra + tilde combinable se guarda en su forma compuesta
