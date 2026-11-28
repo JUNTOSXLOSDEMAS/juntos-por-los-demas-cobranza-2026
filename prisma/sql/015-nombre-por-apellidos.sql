@@ -9,10 +9,12 @@
 --
 -- ORDEN:
 --   REVISION PREVIA (solo lectura): la primera consulta debe dar 'JOSÉ ÑUÑEZ'. Si da 'JOSé ñUñEZ', la
---   base no pasa a mayusculas los acentos ni la ñ: NO corras el bloque 2 y avisa (hay que cambiar
---   upper(...) por upper(... COLLATE "und-x-icu")).
---   BLOQUE 1 ANTES de desplegar el codigo nuevo: agrega las tres columnas. El codigo nuevo las lee en
---   Cobranza y Pacientes; sin ellas esas pantallas no cargan.
+--   base no pasa a mayusculas los acentos ni la ñ: NO corras el bloque 2 y avisa. Habria que cambiar
+--   TODAS las apariciones de upper("fullName") (revision, WHERE y SET del bloque 2 y verificacion) por
+--   upper("fullName" COLLATE "und-x-icu"); si solo se cambia el SET, el WHERE no encuentra los nombres.
+--   BLOQUE 1 ANTES de desplegar el codigo nuevo: agrega las tres columnas. El codigo nuevo lee pacientes
+--   con todas sus columnas en casi todo el sistema (Cobranza, Pacientes, cobros, conciliacion, sesiones,
+--   reportes, altas y la generacion mensual): sin ellas, todo eso falla.
 --   BLOQUE 2 DESPUES de desplegar (si se corre antes, las altas que entren mientras tanto quedan en
 --   minusculas; se puede volver a correr). No toca al paciente fijo de consultas.
 --
@@ -53,7 +55,8 @@ COMMIT;
 
 
 -- ===== Verificacion (solo lectura) =====
--- columnas = 3; en_minusculas = 0; por_ordenar = pacientes que falta capturar por apellidos.
+-- columnas = 3; en_minusculas = 0; por_ordenar = pacientes que falta capturar por apellidos (incluye las
+-- bajas definitivas, que Pacientes no muestra; esas se ordenan desde Cobranza).
 --
 -- SELECT
 --   (SELECT count(*) FROM information_schema.columns
