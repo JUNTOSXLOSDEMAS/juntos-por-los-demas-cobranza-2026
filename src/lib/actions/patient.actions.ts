@@ -10,6 +10,7 @@ import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, t
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { hasPermission, type Permission } from '@/lib/permissions';
 import { specialPriceError } from '@/lib/billing/special-price';
+import { currentReason } from '@/lib/suspension-reasons';
 import { paymentBillingPeriod } from '@/lib/billing/billing-period';
 import { computePaymentColor } from '@/lib/billing/payment-status';
 import { CONSULTATION_PATIENT_ID, CONSULTATION_PATIENT_LOCKED, CONSULTATION_SERVICE_ID, isConsultationPatient } from '@/lib/billing/consultation';
@@ -253,7 +254,9 @@ export async function updatePatient(patientId: string, data: PatientInput) {
     if (!reason.ok) return { success: false, error: reason.error };
     // corregir datos no basta para dar de baja, reactivar ni cambiar el motivo de una baja (lo cuenta el
     // reporte de bajas): cada uno pide el permiso del estado al que queda
-    const reasonChanged = nextStatus !== 'ACTIVE' && reason.reason !== current.suspensionReason;
+    // un motivo con nombre anterior (ej. "Recomendación médica") que el formulario muestra con el vigente no es un cambio
+    const reasonChanged = nextStatus !== 'ACTIVE'
+      && currentReason(reason.reason ?? '') !== currentReason(current.suspensionReason ?? '');
     if ((nextStatus !== current.status || reasonChanged) && !hasPermission(access.user.role, statusPermission(nextStatus))) {
       return { success: false, error: 'No tienes permiso para cambiar el estado del paciente ni el motivo de su baja.' };
     }
