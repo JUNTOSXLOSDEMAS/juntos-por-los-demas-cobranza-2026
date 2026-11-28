@@ -12,7 +12,7 @@ import { BarChartView } from '@/components/reports/charts/BarChartView';
 import { SERIES_COLORS } from '@/components/reports/charts/colors';
 import { roundMoney } from '@/lib/billing/packages';
 import { CONSULTATION_PATIENT_ID, consultationNameFromConcept } from '@/lib/billing/consultation';
-import { cashTotalsByDay } from '@/lib/reports/cash';
+import { cashTotalsByDay, mexicoDayKey } from '@/lib/reports/cash';
 import { mexicoYearMonth, toMexicoTime } from '@/lib/utils/financial-rules';
 import { EMPTY_VALUE, formatMXN, MONTH_NAMES } from '@/lib/utils/format';
 
@@ -33,8 +33,6 @@ const DAY_COLUMNS: DataColumn[] = [
   { key: 'count', label: 'Cobros', type: 'number', align: 'right' },
   { key: 'total', label: 'Total en efectivo', type: 'money', align: 'right', className: 'font-bold text-slate-800' },
 ];
-
-const dayKey = (date: Date) => format(toMexicoTime(date), 'yyyy-MM-dd');
 
 export default async function CobranzaEfectivoPage({ searchParams }: { searchParams: Promise<{ m?: string; y?: string }> }) {
   await requirePageUser();
@@ -65,7 +63,7 @@ export default async function CobranzaEfectivoPage({ searchParams }: { searchPar
   });
 
   const total = roundMoney(payments.reduce((acc, p) => acc + p.finalAmountPaid, 0));
-  const days = cashTotalsByDay(payments, dayKey);
+  const days = cashTotalsByDay(payments, mexicoDayKey);
 
   // grafica: por dia si se ve un mes, por mes si se ve el año completo
   const chart = month
@@ -121,7 +119,7 @@ export default async function CobranzaEfectivoPage({ searchParams }: { searchPar
     <div className="space-y-6">
       <PageHeader
         title="Cobranza en Efectivo"
-        subtitle={`Cobros confirmados en efectivo de ${period}, con el total de cada día para cuadrar la caja.`}
+        subtitle={`Cobros confirmados en efectivo de ${period}, con el total de cada día para cuadrar la caja. No incluye donativos de padrinos ni cobros anulados.`}
         backHref="/dashboard/reportes"
       >
         <MonthYearPicker year={year} month={month} years={reportYears(current.year)} />

@@ -71,7 +71,8 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
   const timeChart = month
     ? Array.from({ length: Math.ceil(new Date(year, month, 0).getDate() / 7) }, (_, i) => ({ periodo: `Semana ${i + 1}`, ingresos: 0 }))
     : MONTH_NAMES.map(name => ({ periodo: name.slice(0, 3), ingresos: 0 }));
-  for (const p of realPayments) {
+  // "Cobranza" son los cobros a pacientes: los donativos de padrinos suman en el total de ingresos, no aqui
+  for (const p of realPayments.filter(p => p.type === 'PATIENT')) {
     const index = month
       ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
       : mexicoYearMonth(p.paymentDate).month - 1;
@@ -240,8 +241,8 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
               data={timeChart}
               categoryKey="periodo"
               valueFormat="currency"
-              ariaLabel={`Gráfica de barras: cobranza ${month ? 'por semana' : 'por mes'} en ${period}`}
-              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+              ariaLabel={`Gráfica de barras: cobranza ${month ? 'por semana' : 'por mes'} en ${period}, sin donativos de padrinos`}
+              series={[{ key: 'ingresos', name: 'Cobranza', color: SERIES_COLORS.blue }]}
             />
           </div>
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">

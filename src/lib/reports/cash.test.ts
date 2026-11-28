@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashTotalsByDay } from './cash';
+import { cashTotalsByDay, mexicoDayKey } from './cash';
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 const pago = (iso: string, monto: number) => ({ paymentDate: new Date(iso), finalAmountPaid: monto });
@@ -26,6 +26,13 @@ describe('cashTotalsByDay (Cobranza en Efectivo)', () => {
     // 01:30 UTC del 3 de noviembre es todavia 2 de noviembre en Mexico
     const mexico = (d: Date) => new Date(d.getTime() - 6 * 3600 * 1000).toISOString().slice(0, 10);
     expect(cashTotalsByDay([pago('2026-11-03T01:30:00Z', 500)], mexico)[0].day).toBe('2026-11-02');
+  });
+
+  it('mexicoDayKey: un cobro entre las 00:00 y las 06:00 UTC es del dia anterior en Mexico', () => {
+    expect(mexicoDayKey(new Date('2026-11-03T01:30:00Z'))).toBe('2026-11-02');
+    expect(mexicoDayKey(new Date('2026-11-01T05:59:00Z'))).toBe('2026-10-31');
+    expect(mexicoDayKey(new Date('2026-11-01T06:00:00Z'))).toBe('2026-11-01');
+    expect(cashTotalsByDay([pago('2026-11-03T01:30:00Z', 500)], mexicoDayKey)[0].day).toBe('2026-11-02');
   });
 
   it('sin cobros regresa una lista vacia', () => {

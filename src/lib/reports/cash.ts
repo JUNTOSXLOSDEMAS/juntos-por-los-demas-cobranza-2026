@@ -1,4 +1,11 @@
+import { format } from 'date-fns';
 import { roundMoney } from '@/lib/billing/packages';
+import { toMexicoTime } from '@/lib/utils/financial-rules';
+
+// dia de un cobro en hora de Mexico ("aaaa-mm-dd"), sin importar la zona del servidor
+export function mexicoDayKey(date: Date): string {
+  return format(toMexicoTime(date), 'yyyy-MM-dd');
+}
 
 export type CashDay = { day: string; count: number; total: number };
 
