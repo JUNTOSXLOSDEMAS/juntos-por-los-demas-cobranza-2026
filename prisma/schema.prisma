@@ -14,7 +14,7 @@ model User {
   name         String
   username     String   @unique
   passwordHash String
-  role         String   @default("STAFF") // ADMIN | STAFF | CONTABILIDAD (solo lectura)
+  role         String   @default("ATENCION") // ATENCION | FINANZAS | COMERCIAL | DIRECCION | SISTEMAS (src/lib/roles.ts)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   failedLogins Int      @default(0) // intentos fallidos seguidos; se reinicia al entrar bien
@@ -279,6 +279,22 @@ model Expense {
   notes            String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+}
+
+// bitacora de acciones sensibles (cambios de rol, autorizaciones, reversiones): quien hizo que y
+// cuando. Solo se agregan filas; nada la edita ni la borra. Ver prisma/sql/014
+model AuditLog {
+  id        String   @id @default(cuid())
+  entity    String   // que se toco, ej. "User"
+  entityId  String
+  action    String   // que se hizo, ej. "ROLE_CHANGED"
+  actorId   String?  // usuario que lo hizo; nulo si fue el sistema
+  actorName String
+  data      Json?    // detalle, ej. { "from": "STAFF", "to": "ATENCION" }
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
 }
 
 // hoja editable de conciliacion: una por mes, donde se pega lo que sale del CRM
