@@ -5,6 +5,7 @@ import prisma from '@/lib/prisma';
 import { isUniqueViolation, logActionError } from '@/lib/utils/errors';
 import { areIds, isId } from '@/lib/utils/ids';
 import { cleanText } from '@/lib/utils/text';
+import { buildFullName, MAX_NAME_PART_LENGTH, normalizeNamePart } from '@/lib/utils/patient-name';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
@@ -24,20 +25,36 @@ const isPatientStatus = (value: unknown): value is PatientStatus =>
   typeof value === 'string' && (Object.values(PatientStatus) as string[]).includes(value);
 
 // nombre y tarifa del alta o de la edicion: tipos y largos revisados antes de tocar la base.
+// El nombre llega por apellidos y se guarda en mayusculas; fullName se arma aqui, no en el navegador.
 // El folio no viene del navegador: lo genera el sistema y nadie lo edita
 function checkPatientInput(data: PatientInput) {
   if (!data || typeof data !== 'object') return { ok: false as const, error: 'Los datos del paciente no son válidos.' };
-  const name = cleanText(data.fullName, 'El nombre del paciente', { max: MAX_NAME_LENGTH, required: true });
-  if (!name.ok) return name;
+  const lastName1 = cleanText(data.lastName1, 'El apellido paterno', { max: MAX_NAME_PART_LENGTH, required: true });
+  if (!lastName1.ok) return lastName1;
+  const lastName2 = cleanText(data.lastName2, 'El apellido materno', { max: MAX_NAME_PART_LENGTH });
+  if (!lastName2.ok) return lastName2;
+  const firstNames = cleanText(data.firstNames, 'El nombre', { max: MAX_NAME_PART_LENGTH, required: true });
+  if (!firstNames.ok) return firstNames;
   if (!isId(data.servicePriceId)) return { ok: false as const, error: 'La tarifa seleccionada no es válida.' };
   if (data.status !== undefined && !isPatientStatus(data.status)) {
     return { ok: false as const, error: 'El estatus del paciente no es válido.' };
   }
-  return { ok: true as const, fullName: name.value as string };
+  const parts = {
+    lastName1: normalizeNamePart(lastName1.value),
+    lastName2: normalizeNamePart(lastName2.value) || null,
+    firstNames: normalizeNamePart(firstNames.value),
+  };
+  const fullName = buildFullName(parts);
+  if (fullName.length > MAX_NAME_LENGTH) {
+    return { ok: false as const, error: `El nombre completo no puede pasar de ${MAX_NAME_LENGTH} caracteres.` };
+  }
+  return { ok: true as const, fullName, nameParts: parts };
 }
 
 type PatientInput = {
-  fullName: string;
+  lastName1: string;
+  lastName2?: string | null;
+  firstNames: string;
   servicePriceId: string;
   quantity?: number;
   customPrice?: number | null; // precio especial pactado; null usa el del catalogo
@@ -107,7 +124,7 @@ export async function createPatient(data: PatientInput) {
 
   const input = checkPatientInput(data);
   if (!input.ok) return { success: false, error: input.error };
-  const { fullName } = input;
+  const { fullName, nameParts } = input;
 
   try {
     const resolved = await resolveServicePrice(data, { canSpecialPrice: hasPermission(access.user.role, 'patient.specialPrice') });
@@ -171,6 +188,7 @@ export async function createPatient(data: PatientInput) {
         data: {
           folio: newFolio,
           fullName,
+          ...nameParts,
           services: {
             create: {
               serviceId: price.serviceId,
@@ -233,7 +251,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
 
   const input = checkPatientInput(data);
   if (!input.ok) return { success: false, error: input.error };
-  const { fullName } = input;
+  const { fullName, nameParts } = input;
 
   try {
     const current = await prisma.patient.findUnique({
@@ -276,6 +294,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
         // el folio no se edita: no se toma lo que mande el navegador
         data: {
           fullName,
+          ...nameParts,
           ...statusChange(current, nextStatus, reason.reason)
         }
       }),
@@ -473,6 +492,10 @@ export async function getPatientsWithPaymentStatus() {
       id: p.id,
       folio: p.folio,
       fullName: p.fullName,
+      // apellidos por separado para el formulario de edicion; nulos en pacientes anteriores
+      lastName1: p.lastName1,
+      lastName2: p.lastName2,
+      firstNames: p.firstNames,
       category: p.category,
       status: p.status,
       suspensionReason: p.suspensionReason,

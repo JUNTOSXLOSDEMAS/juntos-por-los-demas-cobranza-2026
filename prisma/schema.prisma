@@ -50,7 +50,10 @@ model ServicePrice {
 model Patient {
   id               String          @id @default(cuid())
   folio            String?         @unique // ejemplo de folio
-  fullName         String
+  fullName         String          // "PATERNO MATERNO NOMBRES" en mayusculas, armado con los tres campos de abajo
+  lastName1        String?         // apellido paterno; nulo en pacientes anteriores al 20 de noviembre de 2026
+  lastName2        String?         // apellido materno (opcional)
+  firstNames       String?         // nombre(s)
   category         String          @default("PARTICULAR") // categoria que cambia
   status           PatientStatus   @default(ACTIVE)
   

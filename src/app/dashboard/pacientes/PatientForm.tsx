@@ -16,6 +16,7 @@ import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib
 import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 import { formatMXN } from '@/lib/utils/format';
 import { PATIENT_STATUS_ITEMS, patientStatusLabel } from '@/lib/utils/labels';
+import { buildFullName, MAX_NAME_PART_LENGTH, needsNameOrder } from '@/lib/utils/patient-name';
 
 type ServicePriceData = {
   id: string;
@@ -38,6 +39,10 @@ type Props = {
     id: string;
     folio: string | null;
     fullName: string;
+    // nulos en pacientes dados de alta antes de capturar el nombre por apellidos
+    lastName1?: string | null;
+    lastName2?: string | null;
+    firstNames?: string | null;
     serviceName: string;
     priceId: string;
     agreedPrice: number;
@@ -61,7 +66,13 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const folio = initialData?.folio || '';
-  const [fullName, setFullName] = useState(initialData?.fullName || '');
+  // el nombre se captura por apellidos y se ve en mayusculas mientras se escribe; el servidor lo vuelve a armar
+  const [lastName1, setLastName1] = useState(initialData?.lastName1 || '');
+  const [lastName2, setLastName2] = useState(initialData?.lastName2 || '');
+  const [firstNames, setFirstNames] = useState(initialData?.firstNames || '');
+  const upper = (value: string) => value.toLocaleUpperCase('es-MX');
+  const fullNamePreview = buildFullName({ lastName1, lastName2, firstNames });
+  const previousName = initialData && needsNameOrder(initialData) ? initialData.fullName : null;
   const [chargeInscription, setChargeInscription] = useState(true);
   const [selectedServiceName, setSelectedServiceName] = useState<string>(initialData?.serviceName || '');
   const [selectedPriceId, setSelectedPriceId] = useState<string>(initialData?.priceId || '');
@@ -102,7 +113,9 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
     // el servidor toma servicio, modalidad y precio del catalogo con la tarifa elegida;
     // el folio lo genera el sistema y no se manda
     const dataToSave = {
-      fullName,
+      lastName1,
+      lastName2: lastName2.trim() ? lastName2 : null,
+      firstNames,
       servicePriceId: selectedPriceObj.id,
       quantity: isOneTime ? quantityValue : 1,
       customPrice: customPrice === '' ? null : Number(customPrice),
@@ -177,10 +190,31 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor="fullName">Nombre Completo del Paciente</Label>
-        <Input id="fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Ej. Juan Pérez López" />
-      </div>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium">Nombre del Paciente</legend>
+        {previousName && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
+            Nombre anterior: <span className="font-semibold">{previousName}</span>. Captúralo por apellidos para guardarlo.
+          </p>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="lastName1" className="text-xs">Apellido paterno</Label>
+            <Input id="lastName1" required maxLength={MAX_NAME_PART_LENGTH} value={lastName1} onChange={(e) => setLastName1(upper(e.target.value))} placeholder="PÉREZ" autoComplete="off" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lastName2" className="text-xs">Apellido materno (opcional)</Label>
+            <Input id="lastName2" maxLength={MAX_NAME_PART_LENGTH} value={lastName2} onChange={(e) => setLastName2(upper(e.target.value))} placeholder="LÓPEZ" autoComplete="off" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="firstNames" className="text-xs">Nombre(s)</Label>
+            <Input id="firstNames" required maxLength={MAX_NAME_PART_LENGTH} value={firstNames} onChange={(e) => setFirstNames(upper(e.target.value))} placeholder="JUAN" autoComplete="off" />
+          </div>
+        </div>
+        {fullNamePreview && (
+          <p className="text-xs text-slate-500">Se guarda como: <span className="font-semibold text-slate-700">{fullNamePreview}</span></p>
+        )}
+      </fieldset>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t">
         <div className="space-y-2">
