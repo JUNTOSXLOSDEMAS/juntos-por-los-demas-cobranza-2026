@@ -124,8 +124,15 @@ COMMIT;
 --
 -- BEGIN;
 -- ALTER TABLE "User" DROP CONSTRAINT IF EXISTS "User_role_check";
--- UPDATE "User" u SET "role" = m.anterior
--- FROM (VALUES ('DIRECCION', 'ADMIN'), ('SISTEMAS', 'ADMIN'), ('ATENCION', 'STAFF'), ('COMERCIAL', 'STAFF'), ('FINANZAS', 'CONTABILIDAD')) AS m(nuevo, anterior)
--- WHERE u."role" = m.nuevo;
+-- WITH regreso AS (
+--   UPDATE "User" u SET "role" = m.anterior
+--   FROM (VALUES ('DIRECCION', 'ADMIN'), ('SISTEMAS', 'ADMIN'), ('ATENCION', 'STAFF'), ('COMERCIAL', 'STAFF'), ('FINANZAS', 'CONTABILIDAD')) AS m(nuevo, anterior)
+--   WHERE u."role" = m.nuevo
+--   RETURNING u."id", m.nuevo, m.anterior
+-- )
+-- INSERT INTO "AuditLog" ("id", "entity", "entityId", "action", "actorId", "actorName", "data")
+-- SELECT gen_random_uuid()::text, 'User', r."id", 'ROLE_CHANGED', NULL, 'SQL 014 (deshacer)',
+--        jsonb_build_object('from', r.nuevo, 'to', r.anterior)
+-- FROM regreso r;
 -- ALTER TABLE "User" ALTER COLUMN "role" SET DEFAULT 'STAFF';
 -- COMMIT;
