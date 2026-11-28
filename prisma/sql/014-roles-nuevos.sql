@@ -9,7 +9,8 @@
 -- ORDEN:
 --   REVISION PREVIA (solo lectura): lista las cuentas y su rol actual.
 --   BLOQUE 1 ANTES de desplegar el codigo nuevo: crea la bitacora. El codigo nuevo la escribe al crear
---   una cuenta o al cambiarle el rol; sin la tabla, esas dos acciones fallan.
+--   una cuenta, cambiarle el rol o la contraseña, activarla o desactivarla, desbloquearla, guardar las
+--   reglas operativas y marcar un servicio sin mora; sin la tabla, todas esas acciones fallan.
 --   BLOQUE 2 DESPUES de desplegar, y solo cuando Vercel confirme que el despliegue de produccion salio
 --   ("Deployment has completed"). El codigo viejo solo entiende ADMIN, STAFF y CONTABILIDAD: si este
 --   bloque se corre antes, nadie puede cobrar ni configurar. El codigo nuevo funciona con los dos: trata
