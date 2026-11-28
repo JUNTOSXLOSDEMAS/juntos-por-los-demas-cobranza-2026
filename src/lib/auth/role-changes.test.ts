@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSameRole, roleChangeError } from './role-changes';
+import { accountChangeError, isSameRole, roleChangeError } from './role-changes';
 
 const direccion = { id: 'd1', role: 'DIRECCION' as const };
 const sistemas = { id: 's1', role: 'SISTEMAS' as const };
@@ -25,6 +25,15 @@ describe('cambios de rol en Cuentas de Personal', () => {
     expect(roleChangeError({ actor: sistemas, targetId: 'u2', targetCurrentRole: 'STAFF', newRole: 'COMERCIAL' })).toBeNull();
     expect(roleChangeError({ actor: direccion, targetId: 'u2', targetCurrentRole: 'ATENCION', newRole: 'DIRECCION' })).toBeNull();
     expect(roleChangeError({ actor: direccion, targetId: 'u2', targetCurrentRole: 'DIRECCION', newRole: 'SISTEMAS' })).toBeNull();
+  });
+
+  it('la contraseña o la activacion de una cuenta de Direccion solo la cambia Direccion', () => {
+    expect(accountChangeError({ actor: sistemas, targetId: 'u2', targetCurrentRole: 'DIRECCION' })).toMatch(/Solo Dirección/);
+    expect(accountChangeError({ actor: sistemas, targetId: 'u2', targetCurrentRole: 'ADMIN' })).toMatch(/Solo Dirección/);
+    expect(accountChangeError({ actor: direccion, targetId: 'u2', targetCurrentRole: 'DIRECCION' })).toBeNull();
+    expect(accountChangeError({ actor: sistemas, targetId: 'u2', targetCurrentRole: 'ATENCION' })).toBeNull();
+    // cada quien cambia su propia contraseña
+    expect(accountChangeError({ actor: sistemas, targetId: 's1', targetCurrentRole: 'SISTEMAS' })).toBeNull();
   });
 
   it('el rol equivalente al anterior no cuenta como cambio', () => {

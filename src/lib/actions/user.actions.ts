@@ -7,7 +7,7 @@ import bcrypt from 'bcrypt';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isRole } from '@/lib/roles';
 import { logAudit } from '@/lib/audit';
-import { isSameRole, roleChangeError } from '@/lib/auth/role-changes';
+import { accountChangeError, isSameRole, roleChangeError } from '@/lib/auth/role-changes';
 import { isLocked } from '@/lib/auth/lockout';
 import { validatePassword } from '@/lib/auth/password';
 import { logActionError } from '@/lib/utils/errors';
@@ -124,6 +124,11 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
       // el formulario siempre manda el rol: si es el mismo (o el equivalente de un rol anterior a la
       // matriz), no se toca; la cuenta conserva su valor hasta el SQL 014
       const newRole = data.role !== undefined && !isSameRole(current.role, data.role) ? data.role : undefined;
+      const activeChanges = updateData.isActive !== undefined && updateData.isActive !== current.isActive;
+      if (updateData.passwordHash !== undefined || activeChanges) {
+        const accountError = accountChangeError({ actor: access.user, targetId: id, targetCurrentRole: current.role });
+        if (accountError) return accountError;
+      }
       if (newRole !== undefined) {
         if (!isRole(newRole)) return 'Rol inválido.';
         const roleError = roleChangeError({ actor: access.user, targetId: id, targetCurrentRole: current.role, newRole });
@@ -140,7 +145,7 @@ export async function updateUser(id: string, data: { name?: string; role?: strin
       if (updateData.passwordHash !== undefined && id !== access.user.id) {
         await logAudit(tx, { entity: 'User', entityId: id, action: 'PASSWORD_RESET', actor });
       }
-      if (updateData.isActive !== undefined && updateData.isActive !== current.isActive) {
+      if (activeChanges) {
         await logAudit(tx, { entity: 'User', entityId: id, action: updateData.isActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED', actor });
       }
       return null;

@@ -17,6 +17,22 @@ export function roleChangeError(args: {
   return null;
 }
 
+// La contraseña y la activacion de una cuenta de Direccion tambien las cambia solo Direccion: con la
+// contraseña de otra persona se puede entrar como ella y cobrar, perdonar mora o descontar a su nombre.
+// Cada quien puede cambiar su propia contraseña.
+export function accountChangeError(args: {
+  actor: { id: string; role: Role };
+  targetId: string;
+  targetCurrentRole: string | null | undefined;
+}): string | null {
+  const { actor, targetId, targetCurrentRole } = args;
+  if (targetId === actor.id) return null;
+  if (normalizeRole(targetCurrentRole) === 'DIRECCION' && actor.role !== 'DIRECCION') {
+    return 'Solo Dirección puede cambiar la contraseña o activar o desactivar una cuenta de Dirección.';
+  }
+  return null;
+}
+
 // el rol que manda el formulario equivale al que ya tiene la cuenta (tambien si es uno anterior a la
 // matriz, que se muestra como su equivalente): no hay cambio que aplicar
 export function isSameRole(stored: string | null | undefined, requested: string): boolean {
