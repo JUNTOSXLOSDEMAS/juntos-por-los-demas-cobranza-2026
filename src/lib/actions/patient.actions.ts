@@ -5,7 +5,8 @@ import prisma from '@/lib/prisma';
 import { isUniqueViolation, logActionError } from '@/lib/utils/errors';
 import { areIds, isId } from '@/lib/utils/ids';
 import { cleanText } from '@/lib/utils/text';
-import { buildFullName, MAX_NAME_PART_LENGTH, normalizeNamePart } from '@/lib/utils/patient-name';
+import { buildFullName, checkNamePart, type NameParts } from '@/lib/utils/patient-name';
+import { logAudit } from '@/lib/audit';
 import { revalidatePath } from 'next/cache';
 import { computeLateFee, getBusinessDays, isPatientLateFeeExempt, nowInMexico, toMexicoTime } from '@/lib/utils/financial-rules';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
@@ -24,31 +25,35 @@ const MAX_SUSPEND_BATCH = 500;
 const isPatientStatus = (value: unknown): value is PatientStatus =>
   typeof value === 'string' && (Object.values(PatientStatus) as string[]).includes(value);
 
+// El nombre llega por apellidos y se guarda en mayusculas; fullName se arma aqui, nunca se toma del
+// navegador. Cada parte solo lleva letras, espacios, punto, apostrofo o guion (checkNamePart)
+function checkNameInput(data: Partial<NameParts> | null | undefined) {
+  if (!data || typeof data !== 'object') return { ok: false as const, error: 'Los datos del paciente no son válidos.' };
+  const lastName1 = checkNamePart(data.lastName1, 'El apellido paterno', { required: true });
+  if (!lastName1.ok) return lastName1;
+  const lastName2 = checkNamePart(data.lastName2, 'El apellido materno', { required: false });
+  if (!lastName2.ok) return lastName2;
+  const firstNames = checkNamePart(data.firstNames, 'El nombre', { required: true });
+  if (!firstNames.ok) return firstNames;
+  const nameParts = { lastName1: lastName1.value as string, lastName2: lastName2.value, firstNames: firstNames.value as string };
+  const fullName = buildFullName(nameParts);
+  if (fullName.length > MAX_NAME_LENGTH) {
+    return { ok: false as const, error: `El nombre completo no puede pasar de ${MAX_NAME_LENGTH} caracteres.` };
+  }
+  return { ok: true as const, fullName, nameParts };
+}
+
 // nombre y tarifa del alta o de la edicion: tipos y largos revisados antes de tocar la base.
-// El nombre llega por apellidos y se guarda en mayusculas; fullName se arma aqui, no en el navegador.
 // El folio no viene del navegador: lo genera el sistema y nadie lo edita
 function checkPatientInput(data: PatientInput) {
   if (!data || typeof data !== 'object') return { ok: false as const, error: 'Los datos del paciente no son válidos.' };
-  const lastName1 = cleanText(data.lastName1, 'El apellido paterno', { max: MAX_NAME_PART_LENGTH, required: true });
-  if (!lastName1.ok) return lastName1;
-  const lastName2 = cleanText(data.lastName2, 'El apellido materno', { max: MAX_NAME_PART_LENGTH });
-  if (!lastName2.ok) return lastName2;
-  const firstNames = cleanText(data.firstNames, 'El nombre', { max: MAX_NAME_PART_LENGTH, required: true });
-  if (!firstNames.ok) return firstNames;
+  const name = checkNameInput(data);
+  if (!name.ok) return name;
   if (!isId(data.servicePriceId)) return { ok: false as const, error: 'La tarifa seleccionada no es válida.' };
   if (data.status !== undefined && !isPatientStatus(data.status)) {
     return { ok: false as const, error: 'El estatus del paciente no es válido.' };
   }
-  const parts = {
-    lastName1: normalizeNamePart(lastName1.value),
-    lastName2: normalizeNamePart(lastName2.value) || null,
-    firstNames: normalizeNamePart(firstNames.value),
-  };
-  const fullName = buildFullName(parts);
-  if (fullName.length > MAX_NAME_LENGTH) {
-    return { ok: false as const, error: `El nombre completo no puede pasar de ${MAX_NAME_LENGTH} caracteres.` };
-  }
-  return { ok: true as const, fullName, nameParts: parts };
+  return name;
 }
 
 type PatientInput = {
@@ -256,7 +261,7 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   try {
     const current = await prisma.patient.findUnique({
       where: { id: patientId },
-      select: { status: true, deactivatedAt: true, suspensionReason: true, services: { select: { agreedPrice: true, serviceId: true, frequency: true, scheduleType: true, listPrice: true }, take: 1 } }
+      select: { fullName: true, status: true, deactivatedAt: true, suspensionReason: true, services: { select: { agreedPrice: true, serviceId: true, frequency: true, scheduleType: true, listPrice: true }, take: 1 } }
     });
     if (!current) return { success: false, error: 'Paciente no encontrado.' };
 
@@ -309,7 +314,9 @@ export async function updatePatient(patientId: string, data: PatientInput) {
           listPrice,
           quantity
         }
-      })
+      }),
+      // el nombre sale en los recibos reimpresos: si cambia, queda el anterior en la bitacora
+      ...(current.fullName !== fullName ? [nameChangedLog(patientId, current.fullName, fullName, access.user)] : []),
     ]);
 
     revalidatePath('/dashboard/pacientes');
@@ -319,6 +326,37 @@ export async function updatePatient(patientId: string, data: PatientInput) {
   } catch (error) {
     logActionError('Error updating patient', error);
     return { success: false, error: 'Error al actualizar el paciente' };
+  }
+}
+
+function nameChangedLog(patientId: string, from: string, to: string, actor: { id: string; name: string }) {
+  return logAudit(prisma, { entity: 'Patient', entityId: patientId, action: 'NAME_CHANGED', actor, data: { from, to } });
+}
+
+// Ordenar por apellidos el nombre de un paciente anterior sin tocar nada mas: la edicion completa
+// vuelve a guardar tarifa, precio, estado y motivo, y en un paciente con una tarifa que ya no existe
+// o con una baja sin motivo eso cambiaria su cobro o el reporte de bajas
+export async function updatePatientName(patientId: string, data: NameParts) {
+  const access = await authorize('patient.edit');
+  if (!access.ok) return { success: false, error: access.error };
+  if (!isId(patientId)) return { success: false, error: 'El paciente no es válido.' };
+  if (isConsultationPatient(patientId)) return { success: false, error: CONSULTATION_PATIENT_LOCKED };
+  const name = checkNameInput(data);
+  if (!name.ok) return { success: false, error: name.error };
+
+  try {
+    const current = await prisma.patient.findUnique({ where: { id: patientId }, select: { fullName: true } });
+    if (!current) return { success: false, error: 'Paciente no encontrado.' };
+    await prisma.$transaction([
+      prisma.patient.update({ where: { id: patientId }, data: { fullName: name.fullName, ...name.nameParts } }),
+      ...(current.fullName !== name.fullName ? [nameChangedLog(patientId, current.fullName, name.fullName, access.user)] : []),
+    ]);
+    revalidatePath('/dashboard/pacientes');
+    revalidatePath('/dashboard/cobranza');
+    return { success: true };
+  } catch (error) {
+    logActionError('Error al guardar el nombre del paciente', error);
+    return { success: false, error: 'Error al guardar el nombre del paciente' };
   }
 }
 

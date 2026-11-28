@@ -93,7 +93,7 @@ export function PatientList({ patients, groupedServices, can, recordedBy, sessio
           <input type="checkbox" className="h-4 w-4" checked={onlyUnordered} onChange={(e) => setOnlyUnordered(e.target.checked)} />
           <span>
             <span className="font-semibold">{unorderedCount} {unorderedCount === 1 ? 'paciente tiene' : 'pacientes tienen'} el nombre por ordenar.</span>{' '}
-            Ver solo esos. Edítalos desde Cobranza para capturar apellidos y nombre.
+            Ver solo esos. Edítalos desde Cobranza y usa «Guardar solo el nombre» para no cambiar su tarifa ni su estado.
           </span>
         </label>
       )}

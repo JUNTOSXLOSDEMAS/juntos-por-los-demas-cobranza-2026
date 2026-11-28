@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { QuantityStepper } from '@/components/cobranza/QuantityStepper';
-import { createPatient, updatePatient } from '@/lib/actions/patient.actions';
+import { createPatient, updatePatient, updatePatientName } from '@/lib/actions/patient.actions';
 import { SUSPENSION_REASONS, OTHER_REASON, splitReason, joinReason } from '@/lib/suspension-reasons';
 import { MAX_PACKAGE_QUANTITY, packageLabel, packageTotal } from '@/lib/billing/packages';
 import { formatMXN } from '@/lib/utils/format';
@@ -136,6 +136,22 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
       } else {
         router.push('/dashboard/cobranza');
       }
+    }
+  };
+
+  // guarda solo los apellidos y el nombre: para ordenar el nombre de un paciente anterior sin volver a
+  // guardar su tarifa, precio, estado ni motivo de baja
+  const handleSaveNameOnly = async () => {
+    if (!initialData) return;
+    setIsSubmitting(true);
+    const res = await runAction(
+      () => updatePatientName(initialData.id, { lastName1, lastName2: lastName2.trim() ? lastName2 : null, firstNames }),
+      { success: 'Nombre guardado' }
+    );
+    setIsSubmitting(false);
+    if (res) {
+      if (onSuccess) onSuccess();
+      else router.push('/dashboard/cobranza');
     }
   };
 
@@ -341,6 +357,17 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
         </div>
       )}
 
+      {initialData && (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={isSubmitting || !lastName1.trim() || !firstNames.trim()}
+          onClick={handleSaveNameOnly}
+        >
+          Guardar solo el nombre
+        </Button>
+      )}
       <Button type="submit" className="w-full" disabled={isSubmitting || !selectedPriceId}>
         {isSubmitting ? (initialData ? 'Actualizando...' : 'Registrando...') : (initialData ? 'Guardar Cambios' : 'Registrar Paciente')}
       </Button>
