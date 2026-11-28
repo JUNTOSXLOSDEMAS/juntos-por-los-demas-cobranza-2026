@@ -5,7 +5,7 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
+import { Banknote, ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
 
 import { requirePageUser } from '@/lib/auth-guards';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
@@ -165,6 +165,12 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
                   Reporte Área Comercial
                 </DropdownMenuItem>
               </Link>
+              <Link href="/dashboard/reportes/efectivo">
+                <DropdownMenuItem className="cursor-pointer">
+                  <Banknote className="w-4 h-4 mr-2" />
+                  Cobranza en Efectivo
+                </DropdownMenuItem>
+              </Link>
               <Link href="/dashboard/reportes/consultas-medicas">
                 <DropdownMenuItem className="cursor-pointer">
                   <Stethoscope className="w-4 h-4 mr-2" />
@@ -197,6 +203,9 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
         <div className="hidden xl:flex flex-wrap justify-end gap-3">
           <Link href="/dashboard/reportes/comercial">
             <Button variant="outline">Reporte Área Comercial</Button>
+          </Link>
+          <Link href="/dashboard/reportes/efectivo">
+            <Button variant="outline">Cobranza en Efectivo</Button>
           </Link>
           <Link href="/dashboard/reportes/consultas-medicas">
             <Button variant="outline">Ver Consultas Médicas</Button>
