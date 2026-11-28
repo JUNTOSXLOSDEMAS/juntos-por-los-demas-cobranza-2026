@@ -77,7 +77,7 @@ export default async function BajasPage({ searchParams }: { searchParams: Promis
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label={month ? 'Bajas del mes' : 'Bajas del año'} value={churn.length.toLocaleString('es-MX')} tone="orange" />
         <StatCard
-          label="Ingreso mensual que se dejó de percibir"
+          label="Importe mensual de bajas"
           value={formatMXN(totalLoss)}
           detail="Suma de las mensualidades de quienes se dieron de baja"
           tone="red"

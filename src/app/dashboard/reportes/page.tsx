@@ -226,12 +226,12 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
       {realPayments.length > 0 && (
         <div className="grid gap-6 xl:grid-cols-2">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
-            <h2 className="text-lg font-bold text-slate-800">{month ? 'Ingresos por semana' : 'Ingresos por mes'}</h2>
+            <h2 className="text-lg font-bold text-slate-800">{month ? 'Cobranza por semana' : 'Cobranza por mes'}</h2>
             <BarChartView
               data={timeChart}
               categoryKey="periodo"
               valueFormat="currency"
-              ariaLabel={`Gráfica de barras: ingresos ${month ? 'por semana' : 'por mes'} en ${period}`}
+              ariaLabel={`Gráfica de barras: cobranza ${month ? 'por semana' : 'por mes'} en ${period}`}
               series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
             />
           </div>
