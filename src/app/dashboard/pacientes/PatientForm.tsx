@@ -364,8 +364,9 @@ export function PatientForm({ groupedServices, initialData, defaultInscriptionFe
           className="w-full"
           disabled={isSubmitting || !lastName1.trim() || !firstNames.trim()}
           onClick={handleSaveNameOnly}
+          title="Guarda solo apellidos y nombre; los demás cambios del formulario no se guardan"
         >
-          Guardar solo el nombre
+          Guardar solo el nombre (sin los demás cambios)
         </Button>
       )}
       <Button type="submit" className="w-full" disabled={isSubmitting || !selectedPriceId}>

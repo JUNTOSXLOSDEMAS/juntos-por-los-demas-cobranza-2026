@@ -5,9 +5,16 @@
 export const MAX_NAME_PART_LENGTH = 60;
 
 // una parte del nombre: sin espacios de mas, con los acentos en su forma compuesta (NFC) y en
-// mayusculas de español (conserva acentos y ñ)
+// mayusculas de español (conserva acentos y ñ). El apostrofo y el guion tipograficos (los que escriben
+// el iPad y el celular, como en O’Connor) se guardan como los simples
 export function normalizeNamePart(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es-MX');
+  return (value ?? '')
+    .normalize('NFC')
+    .replace(/[‘’ʼ]/g, "'")
+    .replace(/[‐-–]/g, '-')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleUpperCase('es-MX');
 }
 
 // letras (con acentos), espacios, punto, apostrofo y guion; empieza con letra. Deja fuera los
