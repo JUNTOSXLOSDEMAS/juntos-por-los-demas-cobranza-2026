@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { generateMonthlyCharges } from '@/lib/billing/monthly-charges';
 import { validateSettings, type SettingsInput } from '@/lib/settings-validation';
+import { logAudit } from '@/lib/audit';
 
 export async function getSystemSettings() {
   await assertAuthorized();
@@ -40,9 +41,14 @@ export async function updateSystemSettings(data: SettingsInput) {
   const checked = validateSettings(data);
   if (!checked.ok) return { success: false, error: checked.error };
   try {
-    await prisma.systemSettings.update({
-      where: { id: 1 },
-      data: checked.value
+    // las reglas mueven dinero (mora, descuentos, dias de gracia): cada cambio queda en la bitacora
+    await prisma.$transaction(async (tx) => {
+      await tx.systemSettings.update({ where: { id: 1 }, data: checked.value });
+      await logAudit(tx, {
+        entity: 'SystemSettings', entityId: '1', action: 'SETTINGS_CHANGED',
+        actor: { id: access.user.id, name: access.user.name },
+        data: JSON.parse(JSON.stringify(checked.value)),
+      });
     });
     revalidatePath('/', 'layout');
     return { success: true };

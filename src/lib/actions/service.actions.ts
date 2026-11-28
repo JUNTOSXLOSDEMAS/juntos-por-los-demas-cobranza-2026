@@ -7,6 +7,7 @@ import { assertAuthorized, authorize } from '@/lib/auth-guards';
 import { isValidPrice, roundMoney } from '@/lib/billing/packages';
 import { isId } from '@/lib/utils/ids';
 import { cleanText } from '@/lib/utils/text';
+import { logAudit } from '@/lib/audit';
 
 const MAX_SERVICE_NAME = 60;
 const MAX_SCHEDULE_TYPE = 40; // el mismo tope que los tipos de horario de Reglas operativas
@@ -77,9 +78,14 @@ export async function setServiceLateFeeExemption(id: string, exempt: boolean) {
   if (!isId(id)) return INVALID_ID;
   if (typeof exempt !== 'boolean') return { success: false, error: 'El valor no es válido.' };
   try {
-    await prisma.service.update({
-      where: { id },
-      data: { exemptFromLateFee: exempt }
+    // un servicio exento nunca cobra mora: el cambio queda en la bitacora
+    await prisma.$transaction(async (tx) => {
+      await tx.service.update({ where: { id }, data: { exemptFromLateFee: exempt } });
+      await logAudit(tx, {
+        entity: 'Service', entityId: id, action: 'LATE_FEE_EXEMPTION_CHANGED',
+        actor: { id: access.user.id, name: access.user.name },
+        data: { exempt },
+      });
     });
     revalidatePath('/dashboard/configuracion');
     revalidatePath('/dashboard/cobranza');

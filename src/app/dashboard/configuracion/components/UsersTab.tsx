@@ -71,7 +71,7 @@ export function UsersTab({ users }: { users: User[] }) {
 
   const openEditUser = (user: User) => {
     setEditingUser(user);
-    setFormData({ name: user.name, username: user.username, role: normalizeRole(user.role) ?? 'ATENCION', password: '' });
+    setFormData({ name: user.name, username: user.username, role: normalizeRole(user.role) ?? '', password: '' });
     setIsDialogOpen(true);
   };
 
