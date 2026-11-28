@@ -4,9 +4,35 @@
 
 export const MAX_NAME_PART_LENGTH = 60;
 
-// una parte del nombre: sin espacios de mas y en mayusculas de español (conserva acentos y ñ)
+// una parte del nombre: sin espacios de mas, con los acentos en su forma compuesta (NFC) y en
+// mayusculas de español (conserva acentos y ñ)
 export function normalizeNamePart(value: string | null | undefined): string {
-  return (value ?? '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es-MX');
+  return (value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('es-MX');
+}
+
+// letras (con acentos), espacios, punto, apostrofo y guion; empieza con letra. Deja fuera los
+// caracteres invisibles o que invierten el texto, que harian un nombre ilegible en el recibo
+const NAME_PART_PATTERN = /^\p{L}[\p{L}\p{M} .'-]*$/u;
+
+// revisa una parte del nombre tal como llega del navegador y la regresa lista para guardar.
+// El largo se mide ya en mayusculas: algunas letras crecen al pasar a mayusculas (ej. ß -> SS)
+export function checkNamePart(
+  value: unknown,
+  label: string,
+  { required }: { required: boolean }
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (value !== undefined && value !== null && typeof value !== 'string') {
+    return { ok: false, error: `${label} no es válido.` };
+  }
+  const part = normalizeNamePart(value as string | null | undefined);
+  if (!part) return required ? { ok: false, error: `${label} es obligatorio.` } : { ok: true, value: null };
+  if (part.length > MAX_NAME_PART_LENGTH) {
+    return { ok: false, error: `${label} no puede pasar de ${MAX_NAME_PART_LENGTH} caracteres.` };
+  }
+  if (!NAME_PART_PATTERN.test(part)) {
+    return { ok: false, error: `${label} solo puede llevar letras, espacios, punto, apóstrofo o guion.` };
+  }
+  return { ok: true, value: part };
 }
 
 export type NameParts = { lastName1: string; lastName2?: string | null; firstNames: string };
