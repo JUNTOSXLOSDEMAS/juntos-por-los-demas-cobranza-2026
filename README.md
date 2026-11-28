@@ -39,13 +39,19 @@ El sistema calcula mora y descuentos de acuerdo con sus reglas configuradas. Los
 
 ## Roles y acceso
 
+Los roles salen de la hoja «Permisos Cobranza Web» (noviembre de 2026). La matriz completa vive en [src/lib/permissions.ts](src/lib/permissions.ts) y es el único lugar donde se decide un permiso.
+
 | Rol | Acceso principal |
 |---|---|
-| `ADMIN` | Cobranza y operación completas; configuración, usuarios, anulación de pagos, perdón de mora y ajuste de sesiones. |
-| `STAFF` | Alta y edición de pacientes, cobros, venta y registro de sesiones, conciliación y hoja del CRM, dentro de los límites asignados. |
-| `CONTABILIDAD` | Consulta de cobranza, pacientes, conciliación y reportes; sin acciones de cobro o edición ni acceso a configuración. |
+| `ATENCION` (Atn. a Clientes) | Cobra, da de alta y corrige pacientes, vende y registra sesiones y da de baja. No concilia ni configura. |
+| `FINANZAS` | Los mismos permisos que tenía Contabilidad: consulta todo y no cobra, no edita pacientes ni configura. Además concilia transferencias y la hoja del CRM y da de alta pacientes. |
+| `COMERCIAL` | Cobra y corrige pacientes. No da de baja, no concilia ni configura. |
+| `DIRECCION` | Cobra, concilia, da de baja y configura (tarifas, reglas y cuentas). Único con descuento sin el tope de 50 % y, mientras llegan los candados, perdón de mora directo. |
+| `SISTEMAS` | Configura (tarifas, reglas y cuentas), corrige pacientes y da de baja. No cobra ni concilia. |
 
-Los permisos se comprueban en el servidor. Las sesiones usan credenciales de la aplicación; tras cinco intentos fallidos la cuenta se bloquea temporalmente y un administrador puede desbloquearla. El cambio de contraseña o la desactivación de una cuenta invalida sus sesiones anteriores.
+Un precio por debajo del de lista solo lo ponen Dirección y Sistemas. Ningún descuento cubre la mora. El folio del paciente lo genera el sistema y nadie lo edita. Mientras no se corra el bloque 2 del SQL 014, las cuentas con rol anterior funcionan como su equivalente: `ADMIN` como Dirección, `STAFF` como Atn. a Clientes y `CONTABILIDAD` como Finanzas.
+
+Los permisos se comprueban en el servidor. Las sesiones usan credenciales de la aplicación; tras cinco intentos fallidos la cuenta se bloquea temporalmente y Dirección o Sistemas pueden desbloquearla. El cambio de contraseña o la desactivación de una cuenta invalida sus sesiones anteriores.
 
 ## Tecnología y requisitos
 
@@ -96,7 +102,7 @@ Este comando modifica la base indicada; no lo uses como procedimiento de actuali
 
 `db push` y el seed no preparan por sí solos una instalación de Supabase para producción: revisa configuración, permisos, RLS, respaldos y los requisitos operativos del entorno antes de usar datos reales.
 
-### 4. Cargar catálogo y crear administrador
+### 4. Cargar catálogo y crear la cuenta de Sistemas
 
 Con el esquema preparado y la conexión de desarrollo confirmada:
 
@@ -105,9 +111,9 @@ npx tsx --env-file=.env.local prisma/seed.ts
 npx tsx --env-file=.env.local prisma/create-admin.ts
 ```
 
-El seed crea registros iniciales faltantes y conserva valores existentes; no es una actualización general de precios. El administrador se solicita por terminal: el script crea la cuenta o actualiza la que tenga el mismo nombre de usuario. Para cambios posteriores de contraseña utiliza Configuración.
+El seed crea registros iniciales faltantes y conserva valores existentes; no es una actualización general de precios. La cuenta de Sistemas se solicita por terminal: el script crea la cuenta o actualiza la que tenga el mismo nombre de usuario. Sistemas configura y crea las demás cuentas, pero no cobra. Para cambios posteriores de contraseña o rol utiliza Configuración.
 
-Si necesitas generar el SQL del administrador para el editor de Supabase, usa `npx tsx --env-file=.env.local prisma/create-admin.ts --sql` y revisa el resultado antes de ejecutarlo.
+Si necesitas generar el SQL de esa cuenta para el editor de Supabase, usa `npx tsx --env-file=.env.local prisma/create-admin.ts --sql` y revisa el resultado antes de ejecutarlo.
 
 Next.js carga `.env.local` al arrancar, pero los scripts ejecutados fuera de Next.js necesitan recibir explícitamente el entorno, como en los comandos anteriores. `npx prisma db seed` por sí solo no garantiza la carga de `.env.local`.
 
@@ -150,6 +156,7 @@ Los archivos de [prisma/sql/](prisma/sql/) son actualizaciones incrementales par
 | [`011`](prisma/sql/011-consulta-medica.sql) | Servicio CONSULTA MÉDICA a $700 (pago único, sin mora) y el paciente fijo «Juntos por un Caminar» con folio CONSULTAS. Idempotente; no cambia el precio si ya existe. Puede correrse antes o después del código: sin él, el botón avisa que falta. |
 | [`012`](prisma/sql/012-metodos-de-pago.sql) | Agrega los métodos de pago Débito, Crédito y American Express al tipo `PaymentMethod`; correr cada `ALTER TYPE` por separado y sin transacción. Va **antes** de desplegar el código: sin ellos, esos cobros fallan. Conserva Tarjeta para los pagos anteriores. |
 | [`013`](prisma/sql/013-retirar-natacion.sql) | Borra el servicio «NATACIÓN» a secas (quedan individual, grupal y especial) y sus tarifas, solo si ningún paciente lo tiene. Correr primero la revisión previa: debe dar 0 filas. No se puede deshacer. |
+| [`014`](prisma/sql/014-roles-nuevos.sql) | Roles de la matriz de permisos y bitácora `AuditLog`. El bloque 1 (bitácora) va **antes** del código: sin ella fallan crear cuentas y cambiar roles. El bloque 2 (pasar ADMIN, STAFF y CONTABILIDAD a sus roles nuevos y restringir los valores) va **después**, solo cuando Vercel confirme el despliegue de producción. Trae un bloque comentado para deshacer el bloque 2. |
 
 No ejecutes indiscriminadamente todos los bloques sobre una base ya operativa: algunos modifican datos o vuelven a fijar precios. Verifica respaldos, estado actual y orden de despliegue. El SQL 009 incluye una consulta de comprobación de columna, permisos y RLS; su bloque de permisos no activa RLS por sí mismo.
 
@@ -187,7 +194,7 @@ npx tsx prisma/capacitacion.ts --revert --desde <fecha> --confirmar-produccion=<
 
 Mientras existan, los cobros de práctica **suman en el Reporte de Ingresos** y usan folios `REC-` reales. Al borrarlos esos folios quedan sin usar, y si eran los últimos el siguiente cobro real vuelve a usar uno que ya se imprimió en un recibo de práctica: los recibos de práctica se tiran. **Bórralos antes del día 1 del mes siguiente**, cuando el cron genera mensualidades también a los pacientes de práctica.
 
-`--revert` se niega si uno de los usuarios que borraría es administrador. `--verificar` lista lo que cambió en pacientes reales, los pagos sin paciente, los gastos y los padrinos, para revisar con quien practicó que fue trabajo real.
+`--revert` se niega si uno de los usuarios que borraría es de Dirección o Sistemas. `--verificar` lista lo que cambió en pacientes reales, los pagos sin paciente, los gastos y los padrinos, para revisar con quien practicó que fue trabajo real.
 
 **Consultas médicas de práctica.** Una Consulta Médica se cobra siempre a «Juntos por un Caminar», el paciente fijo **real** que crea el SQL 011; este script no lo crea ni lo borra. Por eso la práctica de ese caso (C17) funciona así: quien practica anota un nombre que empiece con `PRUEBA ` (con espacio) y el cargo queda con el concepto «Consulta médica - PRUEBA …». Con `--desde`, `--revert` borra esos cargos y sus pagos, los lista uno por uno con su monto, y **se niega** si un mismo pago vigente cubre una consulta de práctica junto con otro cargo (una consulta real, por ejemplo), porque se llevaría dinero real: en ese caso hay que anular ese pago desde el historial del paciente fijo y volver a correrlo. El pago anulado se conserva con su historial y deja de bloquear; solo se le quita la asignación a la consulta de práctica. El borrado se hace en una transacción que vuelve a leer las consultas y no borra nada si alguien cobró mientras se preparaba. Una consulta cuyo nombre no empieza con `PRUEBA ` nunca se borra y `--verificar` la lista como cambio real, sin imprimir el nombre de la persona atendida (dato de salud) y marcando como MIXTO el pago que mezcla una consulta de práctica con otra. Sin `--desde` no se borra ninguna consulta. Si una consulta de práctica queda sin cobrar, hay que borrar el cargo desde la ventana de cobro de «Juntos por un Caminar»: no cobrarlo junto con una consulta real.
 
@@ -234,7 +241,7 @@ Vitest cubre reglas financieras, fechas, tablas, reportes, conciliación y permi
 
 [vercel.json](vercel.json) programa `GET /api/cron/generate-charges` con `0 7 1 * *`: el día 1 de cada mes a las **07:00 UTC**. Vercel envía `CRON_SECRET` en `Authorization`; no se debe publicar el secreto en la URL ni en registros.
 
-La aplicación calcula periodos en hora de **Ciudad de México**, mientras que Todos Santos está una hora detrás. Alrededor de la medianoche local, la fecha o el mes que aplica el sistema puede diferir del reloj de recepción. Si falla la generación automática, un administrador puede generar las mensualidades faltantes desde Configuración; verifica el entorno y el resultado antes de repetir cualquier operación.
+La aplicación calcula periodos en hora de **Ciudad de México**, mientras que Todos Santos está una hora detrás. Alrededor de la medianoche local, la fecha o el mes que aplica el sistema puede diferir del reloj de recepción. Si falla la generación automática, Dirección o Sistemas pueden generar las mensualidades faltantes desde Configuración; verifica el entorno y el resultado antes de repetir cualquier operación.
 
 ## Estructura
 
@@ -269,6 +276,6 @@ Los textos y commits se redactan en español; los identificadores de código se 
 | Un script no encuentra `DATABASE_URL` | Ejecuta el script con `--env-file=.env.local` o carga las variables explícitamente; Next.js y los procesos independientes no cargan el entorno de la misma manera. |
 | Prisma no conecta | Confirma host, puerto, credenciales, red y que `DATABASE_URL` / `DIRECT_URL` apunten al entorno esperado. No compartas las cadenas completas al pedir ayuda. |
 | Nadie puede iniciar sesión tras desplegar | Revisa conectividad, `AUTH_SECRET` y las columnas de los SQL 008 y 009. Comprueba el despliegue y la base antes de modificarla. |
-| Faltan mensualidades | Consulta el estado y los registros del cron, `CRON_SECRET`, servicios de pago único y pacientes activos. Un administrador puede ejecutar la recuperación desde Configuración. |
+| Faltan mensualidades | Consulta el estado y los registros del cron, `CRON_SECRET`, servicios de pago único y pacientes activos. Dirección o Sistemas pueden ejecutar la recuperación desde Configuración. |
 | Un cambio fusionado no aparece | Comprueba que el despliegue de producción esté listo y corresponda al commit de `master`; revisa los mensajes de Vercel y GitHub. |
 | La impresión no cabe como se espera | Revisa papel carta, escala y márgenes del navegador. Prueba con los conceptos habituales y acepta el resultado con la impresora de operación. |
