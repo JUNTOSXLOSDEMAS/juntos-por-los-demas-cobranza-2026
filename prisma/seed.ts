@@ -37,7 +37,7 @@ async function main() {
 }
   });
 
-  // 2. Usuarios: no se siembran. El administrador se crea con
+  // 2. Usuarios: no se siembran. La primera cuenta (Sistemas) se crea con
   // `npx tsx prisma/create-admin.ts` para no dejar contrasenas en el repo.
 
   // 3. Servicios

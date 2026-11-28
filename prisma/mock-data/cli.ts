@@ -130,7 +130,7 @@ export async function runMockCli(lote: Lote) {
     const [services, settings, admin] = await Promise.all([
       prisma.service.findMany({ include: { prices: { where: { isActive: true } } } }),
       prisma.systemSettings.findFirst(),
-      prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true }, orderBy: { createdAt: 'asc' } }),
+      prisma.user.findFirst({ where: { role: { in: ['DIRECCION', 'SISTEMAS', 'ADMIN'] }, isActive: true }, orderBy: { createdAt: 'asc' } }),
     ]);
     if (services.length === 0) throw new Error('No hay servicios en el catalogo. Corre primero el seed.');
 
