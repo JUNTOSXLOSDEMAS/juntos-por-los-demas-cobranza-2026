@@ -5,7 +5,7 @@ import { es } from 'date-fns/locale';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
+import { Banknote, ChevronDown, FileText, UserX, AlertTriangle, Stethoscope, TrendingUp } from 'lucide-react';
 
 import { requirePageUser } from '@/lib/auth-guards';
 import { currentMexicoMonth, FIRST_REPORT_YEAR, parseIntParam, parseMonthFilter, periodLabel, periodRange, reportYears } from '@/lib/reports/params';
@@ -71,7 +71,8 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
   const timeChart = month
     ? Array.from({ length: Math.ceil(new Date(year, month, 0).getDate() / 7) }, (_, i) => ({ periodo: `Semana ${i + 1}`, ingresos: 0 }))
     : MONTH_NAMES.map(name => ({ periodo: name.slice(0, 3), ingresos: 0 }));
-  for (const p of realPayments) {
+  // "Cobranza" son los cobros a pacientes: los donativos de padrinos suman en el total de ingresos, no aqui
+  for (const p of realPayments.filter(p => p.type === 'PATIENT')) {
     const index = month
       ? Math.ceil(toMexicoTime(p.paymentDate).getDate() / 7) - 1
       : mexicoYearMonth(p.paymentDate).month - 1;
@@ -165,6 +166,12 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
                   Reporte Área Comercial
                 </DropdownMenuItem>
               </Link>
+              <Link href="/dashboard/reportes/efectivo">
+                <DropdownMenuItem className="cursor-pointer">
+                  <Banknote className="w-4 h-4 mr-2" />
+                  Cobranza en Efectivo
+                </DropdownMenuItem>
+              </Link>
               <Link href="/dashboard/reportes/consultas-medicas">
                 <DropdownMenuItem className="cursor-pointer">
                   <Stethoscope className="w-4 h-4 mr-2" />
@@ -198,6 +205,9 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
           <Link href="/dashboard/reportes/comercial">
             <Button variant="outline">Reporte Área Comercial</Button>
           </Link>
+          <Link href="/dashboard/reportes/efectivo">
+            <Button variant="outline">Cobranza en Efectivo</Button>
+          </Link>
           <Link href="/dashboard/reportes/consultas-medicas">
             <Button variant="outline">Ver Consultas Médicas</Button>
           </Link>
@@ -226,13 +236,13 @@ export default async function ReportesPage({ searchParams }: { searchParams: Pro
       {realPayments.length > 0 && (
         <div className="grid gap-6 xl:grid-cols-2">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">
-            <h2 className="text-lg font-bold text-slate-800">{month ? 'Ingresos por semana' : 'Ingresos por mes'}</h2>
+            <h2 className="text-lg font-bold text-slate-800">{month ? 'Cobranza por semana' : 'Cobranza por mes'}</h2>
             <BarChartView
               data={timeChart}
               categoryKey="periodo"
               valueFormat="currency"
-              ariaLabel={`Gráfica de barras: ingresos ${month ? 'por semana' : 'por mes'} en ${period}`}
-              series={[{ key: 'ingresos', name: 'Ingresos', color: SERIES_COLORS.blue }]}
+              ariaLabel={`Gráfica de barras: cobranza ${month ? 'por semana' : 'por mes'} en ${period}, sin donativos de padrinos`}
+              series={[{ key: 'ingresos', name: 'Cobranza', color: SERIES_COLORS.blue }]}
             />
           </div>
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 space-y-2">

@@ -133,7 +133,7 @@ export default async function ReporteComercialPage({ searchParams }: { searchPar
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Ingreso mensual perdido por bajas"
+          label="Importe mensual de bajas"
           value={formatMXN(lost)}
           detail={plural(churn.length, 'baja', 'bajas')}
           tone="orange"
